@@ -13,6 +13,8 @@ import type { TaskPriceSnapshot, TaskUsageFacts, TaskTerminalEvidence } from '..
 import type { PriceSnapshot, PricingUsage } from '../pricing/pricing.types.js';
 import type { SecretsService } from '../../common/secrets.service.js';
 import { redeemWalletCredit, transferAffiliateCredit } from './wallet-accounting.js';
+import { applyCreationCredits, readCreationPolicy } from './account-creation-accounting.js';
+import type { AccountCreationCreditInput, AccountCreationPolicy, AccountCreationReceipt } from './account-creation.types.js';
 
 /** 已校验的上游 token 用量；只接受完整、非负安全整数。 */
 export interface TokenUsage extends PricingUsage {}
@@ -78,6 +80,12 @@ export class BillingService {
    * @param database 用户/令牌/流水共享的数据库。
    */
   constructor(private readonly database: DatabaseService) {}
+
+  /** @param client 创建账户同一活动事务，须在邮箱/actor行锁之前调用。 @param secrets 解码当前Go配置。 @returns 持有共享设置锁并冻结非秘密策略；非法金额拒绝。 */
+  readAccountCreationPolicy(client: SqlTransaction, secrets: SecretsService): Promise<AccountCreationPolicy> { return readCreationPolicy(this.database, client, secrets); }
+
+  /** @param input 服务端真实创建上下文。 @param client 已持设置/身份锁的新用户事务。 @param secrets 共享配置解码。 @returns 同事务资金/系统日志收据；精确重试不重发，任一失败由宿主整体回滚。 */
+  applyAccountCreationCredits(input: AccountCreationCreditInput, client: SqlTransaction, secrets: SecretsService): Promise<AccountCreationReceipt> { return applyCreationCredits(this.database, input, client, secrets); }
 
   /** @param userId 当前本人owner。 @param codeHash 兑换码SHA256，不记录明文。 @param secrets 既有支付gate解码。 @returns 同事务CAS及钱包入账成功的正额度；失败不消耗码。 */
   redeemWalletCode(userId:number,codeHash:string,secrets:SecretsService):Promise<number>{return redeemWalletCredit(this.database,userId,codeHash,secrets);}

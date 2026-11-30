@@ -40,10 +40,15 @@ test('registration verification and password recovery preserve Go contracts and 
    deliveryFails = true; const sent = await request('/api/verification?email=owner@example.test'); assert.equal(sent.json.success, false); assert.equal(sent.status, 200, 'Go common.ApiError returns an HTTP200 business error'); assert.ok(!JSON.stringify(sent).includes('do not disclose'));
    assert.deepEqual((await request('/api/reset_password?email=missing@example.test')).json, { success: true, message: '' }); assert.equal(captured.length, 0);
   });
-  await suite.test('registration switches and unsupported rewards fail explicitly', async () => {
+  await suite.test('registration switches reject disabled entrypoints and Billing applies configured base credit', async () => {
    await set({ RegisterEnabled: 'false' }); assert.equal((await request('/api/user/register', { method: 'POST', body: { username: 'blocked', password } })).json.success, false);
    await set({ RegisterEnabled: 'true', PasswordRegisterEnabled: 'false' }); assert.equal((await request('/api/user/register', { method: 'POST', body: { username: 'blocked', password } })).json.success, false);
-   await set({ PasswordRegisterEnabled: 'true', QuotaForNewUser: '500000' }); assert.equal((await request('/api/user/register', { method: 'POST', body: { username: 'blocked', password } })).status, 501); await set({ QuotaForNewUser: '0' });
+   await set({ PasswordRegisterEnabled: 'true', QuotaForNewUser: '500000' });
+   // credit在同一创建事务真实入账；恢复模块不再把已装配的非零基额当未支持能力。
+   const credited = await request('/api/user/register', { method: 'POST', body: { username: 'blocked', password } });
+   assert.equal(credited.status, 200); assert.equal(credited.json.success, true);
+   assert.equal((await db.query("SELECT quota FROM users WHERE username='blocked'")).rows[0].quota, '500000');
+   await set({ QuotaForNewUser: '0' });
   });
   await suite.test('unverified registration ignores email and privilege input without issuing a session', async () => {
    const registered = await request('/api/user/register', { method: 'POST', body: { username: '  fixture-owner  ', password, email: 'owner@example.test', role: 100, status: 2, quota: 999999 } }); assert.equal(registered.json.success, true); assert.equal(registered.json.data, undefined);

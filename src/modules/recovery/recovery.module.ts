@@ -8,7 +8,8 @@ import { RecoveryService } from './recovery.service.js';
 import { RecoveryController } from './recovery.controller.js';
 import { EmailBindingService } from './email-binding.service.js';
 import { EmailBindingController } from './email-binding.controller.js';
+import { BillingModule } from '../billing/billing.module.js';
 
 /** 根协调者显式装配后才公开注册/恢复；唯一数据库与当前加密选项，不创建独立邮件配置。 */
-@Module({ imports: [AuthModule, DatabaseModule, CommonModule], controllers: [RecoveryController, EmailBindingController], providers: [RecoveryService, EmailBindingService, AccountMailService, CriticalRateLimitService], exports: [RecoveryService, AccountMailService] })
+@Module({ imports: [AuthModule, DatabaseModule, CommonModule, BillingModule], controllers: [RecoveryController, EmailBindingController], providers: [RecoveryService, EmailBindingService, AccountMailService, CriticalRateLimitService], exports: [RecoveryService, AccountMailService] })
 export class RecoveryModule {}

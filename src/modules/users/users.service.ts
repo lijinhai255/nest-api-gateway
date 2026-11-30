@@ -10,6 +10,8 @@ import { id, integer, object, pagination, string, unsupported, type Input } from
 import type { GatewayUser } from '../auth/auth.types.js';
 import { ensureEmailAvailable, lockNormalizedEmail } from '../recovery/email-ownership.js';
 import { normalizeEmail } from '../recovery/recovery-policy.js';
+import { BillingService } from '../billing/billing.service.js';
+import { randomUUID } from 'node:crypto';
 
 /** UserRecord 是管理用户页白名单，不暴露登录提示或权限内部结构。 */
 type UserRecord = Omit<GatewayUser, 'has_password' | 'permissions'>;
@@ -24,8 +26,9 @@ export class UsersService {
    * @param database 共享 PostgreSQL 服务，事务保证额度调整原子性。
    * @param auth 管理端认证、口令派生与单次 proof 服务。
    * @param secrets 解密Go分组设置，不向用户响应输出密文或主密钥。
+   * @param billing 账户创建同一事务发放初始额度的唯一资金入口。
    */
-  constructor(private readonly database: DatabaseService, private readonly auth: AuthService, private readonly secrets: SecretsService) {}
+  constructor(private readonly database: DatabaseService, private readonly auth: AuthService, private readonly secrets: SecretsService, private readonly billing: BillingService) {}
 
   /**
    * 序列化列表资料，仅保留现有前端 User 契约允许的字段。
@@ -150,7 +153,7 @@ export class UsersService {
   }
 
   /**
-   * root 创建实际可登录的普通用户，初始额度固定为零。
+   * root 创建实际可登录普通用户；先插入零余额，再由Billing同事务按当前政策发放基额。
    * @param req root 请求；普通用户无权创建其它账户。
    * @param input 原始前端用户表单。
    * @returns 创建后白名单用户资料。
@@ -175,14 +178,18 @@ export class UsersService {
     const passwordHash = await this.auth.hashPassword(string(body, 'password', undefined, 512));
     try {
       return await this.database.transaction(async (client) => {
-        // 固定顺序邮箱→actor用户；与注册/绑定共享锁，禁止创建重复或已软删邮箱。
+        // 固定顺序设置shared→邮箱→actor→新用户；不能持有actor后再等待管理员设置exclusive。
+        await this.billing.readAccountCreationPolicy(client, this.secrets);
         await lockNormalizedEmail(client, email); const currentActor = await this.auth.assertSecurityActor(client, actor);
         if (Number(currentActor.role) !== 100) throw new ForbiddenException('Root permission required');
         // 保留已有重复用户名409优先级；同一表单同时重复邮箱时不改成邮箱业务错误。
         if ((await client.query('SELECT id FROM users WHERE username=$1 LIMIT 1', [username])).rows[0]) throw new ConflictException('Username already exists');
         await ensureEmailAvailable(client, email);
-        const result = await client.query('INSERT INTO users(username,display_name,password_hash,email,remark) VALUES($1,$2,$3,$4,$5) RETURNING *', [username, displayName, passwordHash, email, remark]);
-        return this.present(result.rows[0]!);
+        // result先插入quota0，仅主键交给Billing；返回重新读取的真实入账后余额。
+        const result = await client.query('INSERT INTO users(username,display_name,password_hash,email,remark,quota) VALUES($1,$2,$3,$4,$5,0) RETURNING id', [username, displayName, passwordHash, email, remark]);
+        const userId = Number(result.rows[0]!.id);
+        await this.billing.applyAccountCreationCredits({ creationId: randomUUID(), userId, entrypoint: 'admin_create', actorId: Number(currentActor.id) }, client, this.secrets);
+        return this.present((await client.query('SELECT * FROM users WHERE id=$1', [userId])).rows[0]!);
       });
     } catch (error) {
       if (typeof error === 'object' && error && 'code' in error && error.code === '23505') throw new ConflictException('Username already exists');

@@ -28,13 +28,14 @@ export function validateAccountEmail(input: unknown, options: Record<string, str
  * 判断本轮注册的真实开关和未装配副作用；不直接授予额度或创建API Key。
  * @param options 当前加密Go选项；注册/口令注册缺省true、邮箱验证缺省false。
  * @param generateDefaultToken Go环境GENERATE_DEFAULT_TOKEN的解析结果，当前未装配默认Key生成时true明确拒绝。
+ * @param allowBillingRewards 默认false保留未装配调用的501；仅同事务已接Billing的注册入口显式传true。
  * @returns 邮箱验证是否必须执行；其余客户端role/status/quota不得作为注册权限。
- * @throws 禁止注册为Go业务失败；非零奖励/默认Token/未装配Turnstile为501，不能静默忽略。
+ * @throws 禁止注册为Go业务失败；未接Billing的非零奖励、默认Token、未装配Turnstile为501，不能静默忽略。
  */
-export function registrationPolicy(options: Record<string, string>, generateDefaultToken: boolean): { verifyEmail: boolean } {
+export function registrationPolicy(options: Record<string, string>, generateDefaultToken: boolean, allowBillingRewards = false): { verifyEmail: boolean } {
  if ((options.RegisterEnabled ?? 'true') !== 'true') recoveryError('REGISTRATION_DISABLED', 'New user registration has been disabled by administrator');
  if ((options.PasswordRegisterEnabled ?? 'true') !== 'true') recoveryError('PASSWORD_REGISTRATION_DISABLED', 'Password registration has been disabled by administrator, please use third-party account verification');
- for (const key of ['QuotaForNewUser', 'QuotaForInviter', 'QuotaForInvitee']) if (options[key] !== undefined && !/^0+$/u.test(options[key])) throw new NotImplementedException('Registration quota rewards require the Billing registration integration');
+ if (!allowBillingRewards) for (const key of ['QuotaForNewUser', 'QuotaForInviter', 'QuotaForInvitee']) if (options[key] !== undefined && !/^0+$/u.test(options[key])) throw new NotImplementedException('Registration quota rewards require the Billing registration integration');
  if (generateDefaultToken) throw new NotImplementedException('Automatic registration API keys are not implemented');
  if (options.TurnstileCheckEnabled === 'true') throw new NotImplementedException('Registration Turnstile verification is not implemented');
  return { verifyEmail: options.EmailVerificationEnabled === 'true' };
