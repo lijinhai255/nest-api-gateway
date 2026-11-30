@@ -1,0 +1,7 @@
+The JavaScript plugin sources and sidecar icons in this directory are copied
+without modification from QuantumNous/new-api/plugins/tasks.
+Copyright (C) 2023-2026 QuantumNous.
+Licensed under GNU Affero General Public License version 3 or later; see LICENSE.
+Upstream: https://github.com/QuantumNous/new-api
+The NestJS host/runtime is a separate implementation; copying a factory plugin
+does not imply that every Go host capability or protocol is available here.

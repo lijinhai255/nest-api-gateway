@@ -1,0 +1,66 @@
+import { Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
+import { readdir, readFile } from 'node:fs/promises';
+import { DatabaseService } from '../../infrastructure/database/database.service.js';
+import { SecretsService } from '../../common/secrets.service.js';
+import { readGoOptions } from '../../infrastructure/settings/go-options.js';
+import type { Input } from '../../common/input.js';
+import { PluginEngineService } from './runtime/plugin-engine.service.js';
+import { metadata, sourceHash } from './plugin.validation.js';
+import { pluginStages, type PluginVersion } from './plugin.types.js';
+
+/** 内置工厂与持久override的分层注册表，每次读取数据库而不依赖过期全局缓存。 */
+@Injectable()
+export class PluginRegistryService implements OnModuleInit {
+ /** factories原样保留Go内置源码；不会往task_plugins伪造工厂行。 */ readonly factories = new Map<string, PluginVersion>();
+ /** publishedAt仅代表本进程实际完成首次编译的时刻。 */ private publishedAt = '';
+ /** currentRevision/generation追踪本进程实际读取到的版本变化，不伪造多实例generation。 */ private currentRevision = ''; private generation = 0;
+ /** @param database 唯一TypeORM池。 @param secrets 加密设置解码。 @param engine 独立编译执行器。 */
+ constructor(readonly database: DatabaseService, readonly secrets: SecretsService, readonly engine: PluginEngineService) {}
+ /** @returns 全部工厂实际编译后完成；坏源码阻止启动而不是伪造registered。 */
+ async onModuleInit(): Promise<void> {
+  const directory = new URL('./builtin/', import.meta.url); const keys = (await readdir(directory, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  for (const key of keys) {
+   const source = await readFile(new URL(`${key}/plugin.js`, directory), 'utf8'); const inspected = await this.engine.inspect(source); const meta = metadata(inspected); let icon = '';
+   for (const [file, mime] of [['icon.svg', 'image/svg+xml'], ['icon.png', 'image/png']]) { try { icon = `data:${mime};base64,${(await readFile(new URL(`${key}/${file}`, directory))).toString('base64')}`; break; } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; } }
+   if (meta.key !== key) throw new Error('Factory key does not match directory');
+   this.factories.set(key, { ...inspected, meta, key, version: String(meta.version), source, source_hash: sourceHash(source), layer: 'factory', icon });
+  }
+  this.publishedAt = new Date().toISOString();
+ }
+ /** @param row 参数化SQL读取的受信数据库行。 @returns 已持久编译的override。 */
+ fromRow(row: Input): PluginVersion { return { key: String(row.key), version: String(row.version), meta: row.meta as Input, hooks: row.hooks as string[], members: (row.meta as Input).__members as Record<string, string[]> ?? {}, source: String(row.source), source_hash: String(row.source_hash), icon: String(row.icon), row, layer: 'override' }; }
+ /** @param key 已验证插件键。 @param version 可选版本；空表示有效override或工厂。 @returns 实际持久/工厂版本；无则404。 */
+ async get(key: string, version?: string): Promise<PluginVersion> {
+  const row = (await this.database.query(`SELECT * FROM task_plugins WHERE key=$1 ${version ? 'AND version=$2' : 'AND active'} ORDER BY id DESC LIMIT 1`, version ? [key, version] : [key])).rows[0];
+  if (row) return this.fromRow(row);
+  const factory = this.factories.get(key); if (factory && (!version || factory.version === version)) return factory;
+  throw new NotFoundException('Plugin version not found');
+ }
+ /** @returns 当前Go设置，未保存值由各调用方应用明确Go缺省。 */
+ options(): Promise<Record<string, string>> { return readGoOptions(this.database, this.secrets); }
+ /** @param plugin 已编译版本。 @returns 真正可执行的请求处理能力；task/provider需后续宿主调度，不虚报。 */
+ parts(plugin: PluginVersion) { const hooks = pluginStages.filter((hook) => plugin.hooks.includes(hook)); return { task: Boolean(plugin.meta.fetchMode), provider: Array.isArray(plugin.meta.relay) && plugin.meta.relay.length > 0, transform: hooks.length > 0, transform_hooks: hooks, login: false, refresh: false }; }
+ /** @param plugin 编译版本。 @returns 当前是否已提供实际完整宿主能力。 */
+ executable(plugin: PluginVersion): boolean { return this.parts(plugin).transform && !plugin.meta.fetchMode && !(Array.isArray(plugin.meta.relay) && plugin.meta.relay.length) && (!this.factories.has(plugin.key) || ['request-filter', 'request-redact', 'auto-reasoning'].includes(plugin.key)); }
+ /** @param plugin 当前版本。 @param options 已解密Go选项。 @returns 是否被关闭；override关闭可回退factory但工厂关闭集合独立控制。 */
+ enabled(plugin: PluginVersion, options: Record<string, string>): boolean { if (plugin.layer === 'override') return plugin.row?.enabled === true; const disabled: unknown = JSON.parse(options.TaskPluginDisabledFactoryKeys ?? '[]'); if (!Array.isArray(disabled)) throw new Error('Invalid factory settings'); return !disabled.includes(plugin.key); }
+ /** @returns 所有键的当前版本和实际运行状态，不产生请求或扣费。 */
+ async list() {
+  const rows = (await this.database.query('SELECT * FROM task_plugins WHERE active ORDER BY key')).rows; const options = await this.options();
+  const keys = [...new Set([...this.factories.keys(), ...rows.map((row) => String(row.key))])].sort();
+  const counts = (await this.database.query("SELECT platform,count(*)::text AS count FROM task_history WHERE status NOT IN('SUCCESS','FAILURE') GROUP BY platform")).rows;
+  const channels = (await this.database.query('SELECT id,name,type,payload FROM channels WHERE status=1')).rows;
+  return keys.map((key) => {
+   const row = rows.find((entry) => entry.key === key); const plugin = row ? this.fromRow(row) : this.factories.get(key)!; const factory = this.factories.get(key); const enabled = this.enabled(plugin, options);
+   const effective = enabled ? plugin : factory && this.enabled(factory, options) ? factory : undefined; const executable = effective && this.executable(effective);
+   const meta = { ...plugin.meta }; delete meta.__members;
+   return { meta, source: row ? factory ? 'override_over_factory' : 'override' : 'factory', enabled, active: true, source_hash: plugin.source_hash, has_icon: Boolean(plugin.icon), remark: row?.remark ?? '', runtime_status: !effective ? 'disabled' : !executable ? 'not_registered' : enabled ? 'registered' : 'disabled_fallback', ...(!effective || executable ? {} : { runtime_error: 'This plugin requires host task/provider capabilities that are not installed' }), ...(row && factory ? { factory_meta: factory.meta } : {}), channel_count: channels.filter((channel) => this.bound(channel, key)).length, in_flight_count: Number(counts.find((entry) => entry.platform === key)?.count ?? 0), skipped_routes: [], ...this.parts(effective ?? plugin) };
+  }).sort((a, b) => Number(b.meta.sortPriority) - Number(a.meta.sortPriority) || String(a.meta.key).localeCompare(String(b.meta.key)));
+ }
+ /** @param channel 只包含安全渠道配置的行。 @param key 要检查的插件。 @returns 是否实际绑定主/扩展插件。 */
+ bound(channel: Input, key: string): boolean { const settings = ((channel.payload as Input)?.setting ?? {}) as Input; return settings.task_plugin_key === key || Array.isArray(settings.task_extend_plugin_keys) && settings.task_extend_plugin_keys.includes(key); }
+ /** @returns 与Go相同绑定选项字段，仅列实际可执行版本。 */
+ async bindOptions() { const items = await this.list(); return items.filter((row) => row.runtime_status === 'registered' || row.runtime_status === 'disabled_fallback').map((row) => ({ key: row.meta.key, name: row.meta.name, ...(row.meta.name_i18n ? { name_i18n: row.meta.name_i18n } : {}), description: row.meta.description ?? null, icon: row.meta.icon ?? '', hasIcon: row.has_icon, baseUrl: row.meta.baseUrl ?? '', sortPriority: row.meta.sortPriority, website: row.meta.website ?? '', models: row.meta.models, channelTypes: row.meta.channelTypes, upstreams: row.meta.upstreams ?? null, usageSchema: row.meta.usageSchema ?? null, usageProfiles: row.meta.usageProfiles ?? null, configSchema: row.meta.configSchema ?? null, task: false, provider: false, transform: row.transform, transform_hooks: row.transform_hooks, samples: row.meta.samples ?? [], optional: row.meta.optional ?? false, scope: row.meta.scope ?? null, login: false, refresh: false, channelConfig: row.meta.channelConfig ?? null, keyHint: null, checkKey: false, balance: false, relayPaths: [], relayRoutes: [], responsesWebsocket: false })); }
+ /** @returns 本进程真实编译状态，数据库revision由源码hash集合派生。 */
+ async runtime() { const rows = await this.list(); const revision = sourceHash(JSON.stringify(rows.map((row) => [row.meta.key, row.source_hash, row.enabled, row.runtime_status]))); if (revision !== this.currentRevision) { this.currentRevision = revision; this.generation++; this.publishedAt = new Date().toISOString(); } const errors = Object.fromEntries(rows.filter((row) => row.runtime_error).map((row) => [String(row.meta.key), row.runtime_error])); return { current_generation: this.generation, generation_published_at: this.publishedAt, database_revision: revision, last_rebuild: { status: Object.keys(errors).length ? 'partial' : 'success', attempted_at: this.publishedAt, generation: this.generation, database_revision: revision, plugin_error_count: Object.keys(errors).length }, plugin_errors: errors }; }
+}
