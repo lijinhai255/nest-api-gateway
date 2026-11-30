@@ -292,3 +292,9 @@ Root Writer、来源激活与原渠道字符串backfill已完成固定树42项�
 ### U4候选已接线，最终整合与发布待验
 
 低层生命周期、Users/Auth HTTP及当前身份/历史查询/Worker已完成各域冻结与定向回归，源码待同一固定Git整合验证。Go重复soft版本/首时间与hard Scoped顺序已实际取golden；Root批准私有金融user/Key父行，hard真正销毁live密文/hash并释放身份，soft仍保留身份/Key。已关闭worker等待user锁时deadline过期仍POST及Auth两会话撤销session→user-FK反序的实际PG问题，原反例保留，不把旧候选绿测冒称可发布。030切换先停旧API/Worker，旧writer即使零purged也不兼容partial username，回退门禁止重放旧财务备份。当前公网仍7eb/schema029；U5、其它厂商/协议/支付与总计划未勾项继续。
+
+### U4已受控发布，继续U5
+
+后端aa31aaa（固定源码树204d43bd）完整481unit/16contract/842真实PGHTTP/5smoke全绿，实际复制库026–030原SHA/索引/约束/023 FK核验通过。旧API/Worker停稳后才应用030，原财务/账户配置不变；170审计和5渠道原文仅verify，root credit0/setup1，未执行真实账号删除。API/Worker同镜像、前后端源码包SHA与公网Swagger/页脚、原Go200均核对。030旧writer即使零purged也不兼容，回退门保留新库/流水且要求同能力版本。来源/权限/凭证/完整集合/任务准入和在途结算的三个独立域审查通过；27运维故障模拟不冒称真实公开回退演练。详见U4发布记录。
+
+下一U5只读来源准备已确认真实TOTP、GitHub和email清绑定范围；Go15项业务样本/单独stats舍入样本及Unicode/float64标准库向量与Node私有原型不等同于Node宿主已实现。U5产品尚未接线，Passkey/其它OAuth、其它厂商/协议/支付与总计划未勾项继续，全量Go迁移未完成。

@@ -10,4 +10,4 @@
 
 锁序：GO shared→policy exclusive→旧规范邮箱→原GitHub subject→affiliate分配namespace→升序actor/target用户→原credential；与既有namespace相同。不在user锁后取job/ledger锁，不跨网络持锁。preview身份变化固定409；所有DML结束后核完整用户/认证/Key集合、同client原规则计划和原金融投影。SQL JSON文本保留timestamp微秒与旧NUMERIC/int64，不用Number舍入来掩盖改写；日志合法postcommit性能采样列及无费用任务进度不作财务变更。
 
-所有验证仅合成随机PG schema/本地样本，正式接线/发布另由Root验收；本片hold stage/commit/push。
+所有验证仅合成随机PG schema/本地样本，正式接线/发布另由Root验收；本模块已随aa31aaa受控发布，完整481unit/16contract/842PGHTTP/5smoke及实际030/源码验证见[U4记录](../../../docs/releases/2026-12-01-preview-aa31aaa.md)；未执行真实账号删除。

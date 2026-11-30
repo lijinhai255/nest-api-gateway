@@ -213,7 +213,7 @@ assert.equal(canPermission(2,10,{resource:'channel',action:'unknown'},[]),false)
 - [x] manage delete使用delete scope，Root拒绝；同Tx软删+推进版本+删除PAT及浏览器撤销，旧relay Key仍存但认证拒绝。真实Go重复soft golden及Nest HTTP通过；list/search保留soft、详情404，enable不能恢复，soft继续占身份。
 - [x] ledger/usage/wallet/journal/redemption/creation receipt保留；任务构造后以当前身份、原fence和末尾DB实时时钟准入，删除后不发新POST；已准入成功/拒绝/UNKNOWN按原账本结算，历史读取保留原授权。
 - [x] Root审核金融/导入约束后实现硬清理：私有users/Key purged标记、live凭证真正NULL销毁、完整本地认证材料清除、释放用户名/外部身份并可新ID重建；保留不可认证金融父行和023 Key FK，明确与Go物理行删除的存储差异。仅live低级目标允许hard，soft目标仍先Scoped拒绝。030必须停旧身份writer后切换，零purged也不能回退旧writer。
-- [ ] 同一固定Git完成删除、API Key/PAT/Session、wallet/task/history/import完整整合并提交/发布；独立审查发现的worker锁等待到期P2和两会话撤销40P01均有真实RED→GREEN。最终发布记录另补；外部provider注销、归档/备份级擦除、Passkey等未实现宿主仍不冒称完成，U5仍未完成。
+- [x] 同一固定Git树204d43bd完成481unit/16contract/842PGHTTP/5smoke，提交aa31aaa并实际发布/验证030；删除、API Key/PAT/Session、wallet/task/history/import完整整合；独立审查发现的worker锁等待到期P2和两会话撤销40P01均有真实RED→GREEN。发布记录见docs/releases/2026-12-01-preview-aa31aaa.md；外部provider注销、归档/备份级擦除、Passkey等未实现宿主仍不冒称完成，U5仍未完成。
 
 ### U5：管理安全重置/绑定的目标层级统一接线
 
