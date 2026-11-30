@@ -1,4 +1,4 @@
-import { Controller, Get, Query, Req } from '@nestjs/common';
+import { BadRequestException, Controller, ForbiddenException, Get, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service.js';
@@ -23,7 +23,8 @@ export class UsageController {
    */
   private async owner(req: Request): Promise<number | undefined> {
     if (req.path.split('/').includes('self')) return (await this.auth.requireUser(req)).user.id;
-    await this.auth.requireRoot(req);
+    const context = await this.auth.requireUser(req);
+    if (context.user.role < 10) throw new ForbiddenException('Administrator permission required');
     return undefined;
   }
 
@@ -40,7 +41,12 @@ export class UsageController {
   @ApiQuery({ name: 'model_name', required: false })
   @ApiQuery({ name: 'start_timestamp', required: false, type: Number })
   @ApiQuery({ name: 'end_timestamp', required: false, type: Number })
-  async logs(@Req() req: Request, @Query() query: Record<string, string>) { return { success: true, data: await this.usage.logs(query, await this.owner(req)) }; }
+  async logs(@Req() req: Request, @Query() query: Record<string, string>) {
+    // context/owner固定真实身份；普通用户本人日志受Go时间窗口限制。
+    const context = await this.auth.requireUser(req); const owner = await this.owner(req);
+    const bounded = owner !== undefined && context.user.role < 10 ? await this.usage.bounded(query) : query;
+    return { success: true, data: await this.usage.logs(bounded, owner, context.user.role) };
+  }
 
   /**
    * 读取费用汇总及最近一分钟吞吐。
@@ -50,7 +56,12 @@ export class UsageController {
    */
   @Get(['log/stat', 'log/self/stat'])
   @ApiOperation({ summary: '汇总费用及最近一分钟请求/token' })
-  async stats(@Req() req: Request, @Query() query: Record<string, string>) { return { success: true, data: await this.usage.stats(query, await this.owner(req)) }; }
+  async stats(@Req() req: Request, @Query() query: Record<string, string>) {
+    // context/owner保留本人范围，普通用户的费用日期沿用Go查询上限。
+    const context = await this.auth.requireUser(req); const owner = await this.owner(req);
+    const bounded = owner !== undefined && context.user.role < 10 ? await this.usage.bounded(query) : query;
+    return { success: true, message: '', data: await this.usage.stats(bounded, owner) };
+  }
 
   /**
    * 返回仪表盘时序、用户或调用流向聚合。
@@ -60,7 +71,14 @@ export class UsageController {
    */
   @Get(['data', 'data/self', 'data/flow', 'data/flow/self', 'data/users'])
   @ApiOperation({ summary: '读取仪表盘聚合；/self仅当前用户' })
-  async data(@Req() req: Request, @Query() query: Record<string, string>) { return { success: true, data: await this.usage.data(query, await this.owner(req), req.path.includes('/flow')) }; }
+  async data(@Req() req: Request, @Query() query: Record<string, string>) {
+    // context/owner决定SQL投影，路径决定flow/users维度，客户端参数不能提高可见级别。
+    const context = await this.auth.requireUser(req); const owner = await this.owner(req);
+    const flow = req.path.includes('/flow');
+    if (flow && (!Number.isSafeInteger(Number(query.start_timestamp)) || Number(query.start_timestamp) <= 0 || !Number.isSafeInteger(Number(query.end_timestamp)) || Number(query.end_timestamp) < Number(query.start_timestamp))) throw new BadRequestException('Invalid flow time range');
+    const bounded = owner !== undefined ? await this.usage.bounded(query) : query;
+    return { success: true, message: '', data: await this.usage.data(bounded, owner, flow, req.path.endsWith('/users'), context.user.role) };
+  }
 
   /**
    * 让 root 查看异常/崩溃遗留预留，避免未知费用被无声忽略。

@@ -1,92 +1,174 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
+import { SecretsService } from '../../common/secrets.service.js';
+import { readGoOptions } from '../../infrastructure/settings/go-options.js';
 import { id, pagination } from '../../common/input.js';
 
-/** 用户用量与管理员统计，只查询持久化流水，不生成虚拟请求记录。 */
+/** logFields仅公开Go Log协议字段，禁止通过展开数据库行泄露内部计费快照。 */
+const logFields = `l.id,l.user_id,l.created_at,l.type,l.content,l.model_name,l.quota,l.prompt_tokens,l.completion_tokens,l.use_time,l.is_stream,l.channel,l.token_id,l.group_name AS "group",l.ip,l.upstream_request_id,l.other,
+CASE WHEN l.is_historical THEN l.source_username ELSE COALESCE(u.username,'') END AS username,
+CASE WHEN l.is_historical THEN l.source_token_name ELSE COALESCE(k.name,'') END AS token_name,
+CASE WHEN l.is_historical THEN l.source_request_id ELSE COALESCE(l.request_id::text,'') END AS request_id,COALESCE(c.name,'') AS channel_name`;
+/** logJoin保留已删除用户、令牌的历史，关联仅补实时名称。 */
+const logJoin = 'FROM usage_logs l LEFT JOIN users u ON u.id=l.user_id LEFT JOIN api_keys k ON k.id=l.token_id LEFT JOIN channels c ON c.id=l.channel';
+
+/**
+ * 按Go可见级别投影other，Node24原始JSON数值保留超出JS安全范围的整数。
+ * @param value 数据库原始other JSON字符串。
+ * @param role 自身投影为1，管理员10，root100。
+ * @returns 保留公共字段的JSON；无效JSON只允许root读取原文。
+ */
+function visibleOther(value: string, role: number): string {
+ if (!value) return '';
+ try {
+  // parser/raw保留原数值词法，不把大整数经过IEEE754往返。
+  const parser = JSON.parse as (text: string, reviver: (key: string, value: unknown, context: { source?: string }) => unknown) => Record<string, unknown>;
+  const raw = (JSON as unknown as { rawJSON(value: string): unknown }).rawJSON;
+  const fields = parser(value, (_key, item, context) => typeof item === 'number' && context.source ? raw(context.source) : item);
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) throw new Error('Invalid log metadata');
+  // changed避免无改动时重新格式化Go保存的原始字符串。
+  let changed = false;
+  if (role < 10) {
+   for (const key of ['admin_info','root_info','audit_info','channel_id','channel_name','channel_type','reject_reason']) if (Object.hasOwn(fields,key)) { delete fields[key]; changed=true; }
+  } else {
+   if (Object.hasOwn(fields,'reject_reason')) {
+    // adminInfo合并旧拒绝原因，已有作用域值优先；不扩散到公共字段。
+    const adminInfo = fields.admin_info && typeof fields.admin_info === 'object' && !Array.isArray(fields.admin_info) ? fields.admin_info as Record<string, unknown> : {};
+    if (!Object.hasOwn(adminInfo,'reject_reason')) adminInfo.reject_reason=fields.reject_reason;
+    fields.admin_info=adminInfo; delete fields.reject_reason; changed=true;
+   }
+   if (role < 100 && Object.hasOwn(fields,'root_info')) { delete fields.root_info; changed=true; }
+  }
+  return changed ? JSON.stringify(fields) : value;
+ } catch { return role >= 100 ? value : '{}'; }
+}
+
+/** 用户日志和仪表盘使用Go历史快照加Nest新流水，历史聚合不重复从日志生成。 */
 @Injectable()
 export class UsageService {
-  /**
-   * 注入账务日志所用数据库。
-   * @param database 保存 usage_logs 和用户资料的 PostgreSQL 服务。
-   */
-  constructor(private readonly database: DatabaseService) {}
+ /** @param database 独立账务库。 @param secrets 解密服务端日志设置，不向响应输出。 */
+ constructor(private readonly database: DatabaseService, private readonly secrets: SecretsService) {}
 
-  /**
-   * 构造有参数绑定的查询条件，用户自身查询总是强制 user_id。
-   * @param query 来自 HTTP 的筛选参数。
-   * @param ownerId 自身查询的用户 ID；root 全站查询省略。
-   * @returns SQL 条件和独立参数数组，绝不拼接客户端列名。
-   */
-  private filter(query: Record<string, string>, ownerId?: number) {
-    // clauses/values 逐项绑定筛选；表别名由服务固定，不接受任意 SQL。
-    const clauses: string[] = [];
-    const values: unknown[] = [];
-    /** 将一个受控字段表达式与外部参数绑定。 */
-    const add = (column: string, value: unknown, operator = '=') => { values.push(value); clauses.push(`${column}${operator}$${values.length}`); };
-    if (ownerId !== undefined) add('l.user_id', ownerId);
-    for (const [field, column] of [['model_name', 'l.model_name'], ['username', 'u.username'], ['token_name', 'k.name'], ['request_id', 'l.request_id::text']] as const) if (query[field]) add(column, query[field]);
-    if (query.channel) add('l.channel', id(query.channel));
-    if (query.type && query.type !== '0') add('l.type', id(query.type));
-    if (query.group && query.group !== 'default') clauses.push('false');
-    if (query.upstream_request_id) throw new BadRequestException('Upstream request ID filtering is not supported');
-    for (const [field, operator] of [['start_timestamp', '>='], ['end_timestamp', '<=']] as const) {
-      if (query[field] && query[field] !== '0') add('l.created_at', id(query[field]), operator);
-    }
-    return { where: clauses.length ? clauses.join(' AND ') : 'true', values };
+ /**
+  * 构造参数化日志筛选；自身忽略管理员专用username/channel，显式百分号才做模糊查询。
+  * @param query HTTP筛选参数。
+  * @param ownerId 固定本人ID，管理员全局省略。
+  * @param time true包含日期和type；false用于实时RPM/TPM独立窗口。
+  * @returns 固定列SQL与绑定参数。
+  */
+ private filter(query: Record<string,string>, ownerId?: number, time=true) {
+  // clauses/values分别保存固定SQL表达式和外部参数，列名不接受外部输入。
+  const clauses: string[]=[]; const values: unknown[]=[];
+  /** @param column 固定受控列。 @param value 绑定值。 @param operator 固定比较操作。 @returns 无返回；追加本次条件。 */
+  const add=(column:string,value:unknown,operator='=')=>{values.push(value);clauses.push(`${column}${operator}$${values.length}`);};
+  /** @param column 固定文本表达式。 @param value 外部模型/用户名。 @returns 无返回；Go兼容精确/显式模糊筛选。 */
+  const text=(column:string,value?:string)=>{
+   if (!value) return;
+   if (!value.includes('%')) { add(column,value); return; }
+   if (value.includes('%%') || value.split('%').length>3 || Buffer.byteLength(value.replaceAll('%',''))<2) throw new BadRequestException('Invalid wildcard search pattern');
+   values.push(value.replaceAll('!','!!').replaceAll('_','!_')); clauses.push(`${column} LIKE $${values.length} ESCAPE '!'`);
+  };
+  if(ownerId!==undefined) add('l.user_id',ownerId);
+  text('l.model_name',query.model_name);
+  if(ownerId===undefined) { text("CASE WHEN l.is_historical THEN l.source_username ELSE COALESCE(u.username,'') END",query.username); if(query.channel&&query.channel!=='0')add('l.channel',id(query.channel)); }
+  if(query.token_name)add("CASE WHEN l.is_historical THEN l.source_token_name ELSE COALESCE(k.name,'') END",query.token_name);
+  if(query.group)add('l.group_name',query.group);
+  if(time) {
+   if(query.request_id)add("CASE WHEN l.is_historical THEN l.source_request_id ELSE COALESCE(l.request_id::text,'') END",query.request_id);
+   if(query.upstream_request_id)add('l.upstream_request_id',query.upstream_request_id);
+   if(query.type&&query.type!=='0')add('l.type',id(query.type));
+   for(const [field,operator] of [['start_timestamp','>='],['end_timestamp','<=']] as const)if(query[field]&&query[field]!=='0')add('l.created_at',id(query[field]),operator);
   }
+  return {where:clauses.length?clauses.join(' AND '):'true',values};
+ }
 
-  /**
-   * 查询分页请求日志，保持前端字段与数字类型一致。
-   * @param query 筛选和分页请求。
-   * @param ownerId 自身查询身份；root 可省略以查看全站。
-   * @returns 管理端分页数据，包含真实 token、费用、耗时及不确定账务原因。
-   */
-  async logs(query: Record<string, string>, ownerId?: number) {
-    // filter/page/join 为本次查询共用条件、分页和固定关联结构。
-    const filter = this.filter(query, ownerId);
-    const page = pagination(query);
-    const join = 'FROM usage_logs l JOIN users u ON u.id=l.user_id LEFT JOIN api_keys k ON k.id=l.token_id LEFT JOIN channels c ON c.id=l.channel';
-    const count = await this.database.query(`SELECT count(*) AS total ${join} WHERE ${filter.where}`, filter.values);
-    const records = await this.database.query(`SELECT l.*,u.username,COALESCE(k.name,'') AS token_name,COALESCE(c.name,'') AS channel_name ${join} WHERE ${filter.where} ORDER BY l.id DESC LIMIT $${filter.values.length + 1} OFFSET $${filter.values.length + 2}`, [...filter.values, page.page_size, page.offset]);
-    return { ...page, offset: undefined, total: Number(count.rows[0].total), items: records.rows.map((row) => ({ ...row, id: Number(row.id), user_id: Number(row.user_id), token_id: row.token_id === null ? 0 : Number(row.token_id), channel: Number(row.channel), created_at: Number(row.created_at), quota: Number(row.quota), use_time: Number(row.use_time), group: 'default', other: '{}' })) };
-  }
+ /**
+  * 按配置限制本人查询范围，管理员日志不受此限制；仪表盘本人均受限制。
+  * @param query 原始查询，不原地修改。
+  * @returns 缺省start补最长窗口，显式超范围拒绝。
+  */
+ async bounded(query:Record<string,string>) {
+  // options/days仅服务端解密配置，默认365天与Go一致。
+  const options=await readGoOptions(this.database,this.secrets);
+  const configured=Number(options['log_setting.max_range_days']??365);
+  const days=Number.isSafeInteger(configured)&&configured>=1?configured:365;
+  const end=Math.min(Math.floor(Date.now()/1000),Number(query.end_timestamp)||Infinity);
+  const start=Number(query.start_timestamp)||0;
+  if(start&&end-start>days*86400)throw new BadRequestException(`The time range cannot exceed ${days} days`);
+  return {...query,start_timestamp:String(start||Math.max(1,end-days*86400))};
+ }
 
-  /**
-   * 汇总筛选范围内费用及最近一分钟请求/token。
-   * @param query 同日志筛选条件。
-   * @param ownerId 强制自身身份；root 可省略。
-   * @returns quota 为范围总费用，rpm/tpm 为其中最近60秒的成功量。
-   */
-  async stats(query: Record<string, string>, ownerId?: number) {
-    // filter 限定身份与时间窗口，结果只使用成功结算记录。
-    const filter = this.filter(query, ownerId);
-    const record = (await this.database.query(`SELECT COALESCE(sum(l.quota),0) AS quota,count(*) FILTER(WHERE l.created_at>=extract(epoch FROM now())-60 AND l.type=2) AS rpm,COALESCE(sum(l.prompt_tokens+l.completion_tokens) FILTER(WHERE l.created_at>=extract(epoch FROM now())-60 AND l.type=2),0) AS tpm FROM usage_logs l JOIN users u ON u.id=l.user_id LEFT JOIN api_keys k ON k.id=l.token_id WHERE ${filter.where}`, filter.values)).rows[0];
-    return { quota: Number(record.quota), rpm: Number(record.rpm), tpm: Number(record.tpm) };
-  }
+ /** @param query 分页筛选。 @param ownerId 本人ID，管理员省略。 @param role 管理员展示级别，默认root；本人始终按用户投影。 @returns 仅Go协议字段的分页日志。 */
+ async logs(query:Record<string,string>,ownerId?:number,role=100) {
+  // filter/page共享查询范围；两条查询均不因历史资源删除而丢失记录。
+  const filter=this.filter(query,ownerId); const page=pagination(query);
+  const count=await this.database.query(`SELECT count(*) AS total ${logJoin} WHERE ${filter.where}`,filter.values);
+  const records=await this.database.query(`SELECT ${logFields} ${logJoin} WHERE ${filter.where} ORDER BY ${ownerId===undefined?'l.created_at DESC,':''}l.id DESC LIMIT $${filter.values.length+1} OFFSET $${filter.values.length+2}`,[...filter.values,page.page_size,page.offset]);
+  return {...page,offset:undefined,total:Number(count.rows[0]!.total),items:records.rows.map((row,index)=>{
+   // projected仅来自显式字段SELECT，数字归一后再按身份移除root元信息。
+   const projected:Record<string,unknown>={...row};
+   for(const field of ['id','user_id','created_at','type','quota','prompt_tokens','completion_tokens','use_time','channel','token_id'])projected[field]=Number(row[field]??0);
+   if(ownerId!==undefined) {projected.id=page.offset+index+1;projected.channel_name='';}
+   if(!projected.request_id)delete projected.request_id;if(!projected.upstream_request_id)delete projected.upstream_request_id;
+   projected.other=visibleOther(String(row.other??''),ownerId!==undefined?1:role);
+   return projected;
+  })};
+ }
 
-  /**
-   * 聚合仪表盘时序或调用流向，均来自成功账务记录。
-   * @param query 时间窗口和用户筛选。
-   * @param ownerId 自身查询用户；root 全站查询省略。
-   * @param flow true 返回用户/令牌/渠道维度，false 返回小时模型维度。
-   * @returns 真实聚合数组，空数据库返回空数组。
-   */
-  async data(query: Record<string, string>, ownerId: number | undefined, flow: boolean) {
-    // filter/dimensions 固定聚合维度，客户端不能注入 GROUP BY 内容。
-    const filter = this.filter(query, ownerId);
-    const dimensions = flow ? "l.user_id,u.username,l.token_id,COALESCE(k.name,'') AS token_name,l.channel AS channel_id,COALESCE(c.name,'') AS channel_name,l.model_name" : 'floor(l.created_at/3600)*3600 AS created_at,l.user_id,u.username,l.model_name';
-    const groups = flow ? "l.user_id,u.username,l.token_id,k.name,l.channel,c.name,l.model_name" : 'floor(l.created_at/3600)*3600,l.user_id,u.username,l.model_name';
-    const records = await this.database.query(`SELECT ${dimensions},sum(l.prompt_tokens+l.completion_tokens) AS token_used,count(*) AS count,sum(l.quota) AS quota FROM usage_logs l JOIN users u ON u.id=l.user_id LEFT JOIN api_keys k ON k.id=l.token_id LEFT JOIN channels c ON c.id=l.channel WHERE l.type=2 AND ${filter.where} GROUP BY ${groups} ORDER BY min(l.created_at)`, filter.values);
-    return records.rows.map((row) => ({ ...row, user_id: Number(row.user_id), ...(flow ? { token_id: Number(row.token_id ?? 0), channel_id: Number(row.channel_id), use_group: 'default' } : { created_at: Number(row.created_at) }), token_used: Number(row.token_used), count: Number(row.count), quota: Number(row.quota) }));
-  }
+ /** @param query 费用筛选，type与请求ID不改变Go消耗统计定义。 @param ownerId 本人固定身份。 @returns 消耗总额与独立最近60秒RPM/TPM。 */
+ async stats(query:Record<string,string>,ownerId?:number) {
+  // spending只统计type2消耗；live不受历史日期和type输入影响。
+  const spending=this.filter({...query,type:'2',request_id:'',upstream_request_id:''},ownerId);
+  const live=this.filter(query,ownerId,false);
+  const amount=await this.database.query(`SELECT COALESCE(sum(l.quota),0) AS quota ${logJoin} WHERE ${spending.where}`,spending.values);
+  const rate=await this.database.query(`SELECT count(*) AS rpm,COALESCE(sum(l.prompt_tokens+l.completion_tokens),0) AS tpm ${logJoin} WHERE l.type=2 AND l.created_at>=extract(epoch FROM now())-60 AND ${live.where}`,live.values);
+  return {quota:Number(amount.rows[0]!.quota),rpm:Number(rate.rows[0]!.rpm),tpm:Number(rate.rows[0]!.tpm)};
+ }
 
-  /**
-   * 列出尚未确认费用的预留，供 root 对账，不自动退款。
-   * @returns 最多100条未结算流水；不含秘密、提示词或模型输出。
-   */
-  async pending() {
-    // records 按创建先后列出未知账务，进程崩溃残留的 reserved 同样可见。
-    const records = await this.database.query("SELECT request_id,user_id,key_id,channel_id,model_name,state,reserved,created_at FROM billing_ledger WHERE state IN ('reserved','pending') ORDER BY created_at LIMIT 100");
-    return records.rows.map((row) => ({ ...row, user_id: Number(row.user_id), key_id: row.key_id === null ? null : Number(row.key_id), channel_id: Number(row.channel_id), reserved: Number(row.reserved) }));
-  }
+ /**
+  * 合并原Go quota_data与仅新Nest成功日志，避免把历史日志再次计费统计。
+  * @param query 仪表盘小时窗口；用户名仅管理员可筛选。
+  * @param ownerId 本人固定ID。
+  * @param flow true按调用流向聚合，false按小时。
+  * @param users true为管理员按用户名小时图。
+  * @param role 管理员流向可见级别，默认root；本人始终隐藏渠道/主机/用户维度。
+  * @returns Go QuotaData或FlowQuotaData数组，空库返回空数组。
+  */
+ async data(query:Record<string,string>,ownerId:number|undefined,flow:boolean,users=false,role=100) {
+  // filters/values只作用于合并后的真实维度；时序使用小时桶而非原请求秒时间。
+  const filters:string[]=[];const values:unknown[]=[];
+  /** @param column 固定字段。 @param value 绑定值。 @param op 固定比较符。 @returns 无返回；加入外层筛选。 */
+  const add=(column:string,value:unknown,op='=')=>{values.push(value);filters.push(`${column}${op}$${values.length}`);};
+  if(ownerId!==undefined)add('q.user_id',ownerId);else if(query.username)add('q.username',query.username);
+  for(const [field,op] of [['start_timestamp','>='],['end_timestamp','<=']] as const)if(query[field]&&query[field]!=='0')add('q.created_at',id(query[field]),op);
+  if(flow)filters.push("q.use_group<>''");
+  // dimensions完全由服务端路径和角色决定，自身查询从SQL层就不暴露渠道/主机维度。
+  const dimensions=flow?(ownerId!==undefined?'q.token_id,q.use_group,q.model_name':role>=100?'q.user_id,q.username,q.node_name,q.token_id,q.use_group,q.model_name,q.channel_id':'q.user_id,q.username,q.use_group,q.model_name,q.channel_id'):(users?'q.username,q.created_at':ownerId!==undefined||query.username?'q.user_id,q.username,q.model_name,q.created_at':'q.model_name,q.created_at');
+  const rows=await this.database.query(`WITH q AS (
+   SELECT user_id,username,model_name,created_at,use_group,token_id,channel_id,node_name,token_used,count,quota,cache_read_tokens,cache_creation_tokens FROM go_quota_data
+   UNION ALL
+   SELECT l.user_id,COALESCE(u.username,''),l.model_name,l.created_at-l.created_at%3600,l.group_name,COALESCE(l.token_id,0),l.channel,$${values.length+1}::text,l.prompt_tokens+l.completion_tokens,1,l.quota,
+   COALESCE((b.usage->>'cache_read_input_tokens')::bigint,(b.usage->'prompt_tokens_details'->>'cached_tokens')::bigint,0),COALESCE((b.usage->>'cache_creation_input_tokens')::bigint,(b.usage->'prompt_tokens_details'->>'cache_creation_tokens')::bigint,(b.usage->'prompt_tokens_details'->>'cache_write_tokens')::bigint,0)
+   FROM usage_logs l LEFT JOIN users u ON u.id=l.user_id LEFT JOIN billing_ledger b USING(request_id) WHERE NOT l.is_historical AND l.type=2
+  ) SELECT ${dimensions},sum(q.token_used) AS token_used,sum(q.count) AS count,sum(q.quota) AS quota${flow?'':',sum(q.cache_read_tokens) AS cache_read_tokens,sum(q.cache_creation_tokens) AS cache_creation_tokens'} FROM q WHERE ${filters.join(' AND ')||'true'} GROUP BY ${dimensions} ORDER BY ${flow?'sum(q.quota) DESC': 'q.created_at ASC'}`,[...values,process.env.NODE_NAME??'']);
+  // tokenNames/channelNames只解析本次涉及ID，已删除渠道保留Go的channel-ID标签。
+  const tokenIds=flow&& (ownerId!==undefined||role>=100)?[...new Set(rows.rows.map(row=>Number(row.token_id)).filter(Boolean))]:[];
+  const channelIds=flow&&ownerId===undefined?[...new Set(rows.rows.map(row=>Number(row.channel_id)).filter(Boolean))]:[];
+  const tokenNames=new Map((tokenIds.length?(await this.database.query('SELECT id,name FROM api_keys WHERE id=ANY($1::bigint[]) AND deleted_at IS NULL',[tokenIds])).rows:[]).map(row=>[Number(row.id),String(row.name)]));
+  const channelNames=new Map((channelIds.length?(await this.database.query('SELECT id,name FROM channels WHERE id=ANY($1::bigint[])',[channelIds])).rows:[]).map(row=>[Number(row.id),String(row.name)]));
+  return rows.rows.map(row=>{
+   // projected补齐Go无omitempty的QuotaData字段；Flow只包含当前角色选中的非空维度。
+   const projected:Record<string,unknown>=flow?{...row}:{id:0,user_id:0,username:'',model_name:'',created_at:0,use_group:'',token_id:0,channel_id:0,node_name:'',...row};
+   for(const field of ['id','user_id','created_at','token_id','channel_id','token_used','count','quota','cache_read_tokens','cache_creation_tokens'])if(Object.hasOwn(projected,field))projected[field]=Number(projected[field]??0);
+   if(flow){if(projected.token_id&&tokenNames.has(Number(projected.token_id)))projected.token_name=tokenNames.get(Number(projected.token_id));if(projected.channel_id)projected.channel_name=channelNames.get(Number(projected.channel_id))??`channel-${projected.channel_id}`;for(const field of ['user_id','username','node_name','token_id','channel_id'])if(!projected[field])delete projected[field];}
+   return projected;
+  });
+ }
+
+ /** @returns root可见待对账记录；不自动扣退、不含凭证或模型输入输出。 */
+ async pending() {
+  // records保留未知账务与崩溃预留，按最早创建排序供人工核对。
+  const records=await this.database.query("SELECT request_id,user_id,key_id,channel_id,model_name,state,reserved,created_at FROM billing_ledger WHERE state IN ('reserved','pending') ORDER BY created_at LIMIT 100");
+  return records.rows.map(row=>({...row,user_id:Number(row.user_id),key_id:row.key_id===null?null:Number(row.key_id),channel_id:Number(row.channel_id),reserved:Number(row.reserved)}));
+ }
 }
