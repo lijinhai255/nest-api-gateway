@@ -1,0 +1,67 @@
+src/modules/auth/auth.types.ts
+  s_e6eaad37b04dd0::t_80deb6f731a0d0 25-28
+src/modules/auth/auth.service.ts
+  s_e6eaad37b04dd0::t_80deb6f731a0d0 2,7,91-94,99-100,114,119-122,124,241,245-246,283,330
+src/modules/users/README.md
+  s_e6eaad37b04dd0::t_b1016658274a3b 3,12,20-25
+src/modules/users/users.controller.ts
+  s_e6eaad37b04dd0::t_494181670fa9b7 28-39
+  s_862e82700784cc::t_910a7aeedbe04e 27
+src/modules/api-keys/api-keys.controller.ts
+  s_e6eaad37b04dd0::t_d4f21a79bfbd90 14,144
+  s_e6eaad37b04dd0::t_494181670fa9b7 26,85,98,100-101,103,178,192
+src/modules/users/users.service.ts
+  s_e6eaad37b04dd0::t_494181670fa9b7 64-101,200,238,274
+  s_862e82700784cc::t_4f1177a18be15f 63
+src/modules/auth/README.md
+  s_e6eaad37b04dd0::t_b1016658274a3b 3,5-13
+test/integration/identity-parity.test.mjs
+  s_862e82700784cc::t_bb0582a234cf3e 1-9,11-81,83-93,98-115
+  s_e6eaad37b04dd0::t_d4f21a79bfbd90 10,94-97
+  s_862e82700784cc::t_28e96fb7f66d02 82
+test/integration/api-keys.test.mjs
+  s_862e82700784cc::t_28e96fb7f66d02 62,137
+src/modules/api-keys/README.md
+  s_e6eaad37b04dd0::t_b1016658274a3b 7,9,15,18-19
+src/infrastructure/database/entities/identity.entities.ts
+  s_e6eaad37b04dd0::t_80deb6f731a0d0 9,18-33,49-52
+src/modules/api-keys/api-keys.service.ts
+  s_e6eaad37b04dd0::t_d4f21a79bfbd90 120-124
+  s_862e82700784cc::t_28e96fb7f66d02 156
+  s_e6eaad37b04dd0::t_494181670fa9b7 1,38,81-91,99,102,106,119,137,153,165-167,181,183,186-188,194
+src/infrastructure/database/entities/key.entities.ts
+  s_e6eaad37b04dd0::t_80deb6f731a0d0 11,20-26,36
+src/modules/api-keys/api-keys.input.ts
+  s_e6eaad37b04dd0::t_d4f21a79bfbd90 20-23,71-72,77
+  s_e6eaad37b04dd0::t_494181670fa9b7 18-19,61-62,67
+src/modules/auth/account-password.ts
+  s_e6eaad37b04dd0::t_80deb6f731a0d0 1-36
+test/unit/account-password.test.mjs
+  s_e6eaad37b04dd0::t_d4f21a79bfbd90 1-18
+database/migrations/006-identity-parity.sql
+  s_e6eaad37b04dd0::t_80deb6f731a0d0 1-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7d744ae5f8a5c3ddbb12cc2b00a63b9c5569c6b5",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
