@@ -1,0 +1,33 @@
+docs/superpowers/plans/2026-12-01-user-security-u5-host.md
+  s_862e82700784cc::t_247230c0a93312 11-15
+docs/superpowers/plans/2026-11-30-user-administration-authorization.md
+  s_862e82700784cc::t_247230c0a93312 255,261-264
+docs/superpowers/plans/2026-11-30-go-nest-full-parity.md
+  s_862e82700784cc::t_247230c0a93312 11-14,312-316
+README.md
+  s_862e82700784cc::t_247230c0a93312 9-10
+docs/verification.md
+  s_862e82700784cc::t_247230c0a93312 161-175
+docs/compatibility/baseline.md
+  s_862e82700784cc::t_247230c0a93312 19-20
+docs/superpowers/plans/2026-12-01-admin-user-security-protocol.md
+  s_862e82700784cc::t_247230c0a93312 38,55-57
+docs/auth-security.md
+  s_862e82700784cc::t_247230c0a93312 94-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ca838284904c0c852d5d41c25be6c7a24ae4cd8e",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
