@@ -1,0 +1,194 @@
+.env.example
+  s_e6eaad37b04dd0::t_cbbde3403c3c9d 23-30
+  s_e6eaad37b04dd0::t_0a6738892863a4 31-33
+src/infrastructure/database/entities/billing.entities.ts
+  s_e6eaad37b04dd0::t_0aac805b348314 24-25,37-38
+src/modules/usage/usage.service.ts
+  s_e6eaad37b04dd0::t_256bcc15cca4b6 11-12,92-93,196
+  s_e6eaad37b04dd0::t_4204b5cb564ee2 1-2,48-64,126-161
+  s_e6eaad37b04dd0::t_c85768be5d26ac 9
+test/unit/settings.test.mjs
+  s_e6eaad37b04dd0::t_f692a4466a633f 34
+  s_862e82700784cc::t_5b817d875af495 52-56
+  s_e6eaad37b04dd0::t_b5fd91d359109e 57-62
+  s_e6eaad37b04dd0::t_d59ece693aa321 10
+  s_e6eaad37b04dd0::t_36ed268c6e2457 1-9,11-33,35-51
+docs/verification.md
+  s_862e82700784cc::t_2d2caf03e551ce 62-76
+  s_e6eaad37b04dd0::t_ea403168f199d7 52-61
+src/modules/models/models.module.ts
+  s_e6eaad37b04dd0::t_3bdf45d47ce234 1,10
+test/unit/settings-optional-auth.test.mjs
+  s_e6eaad37b04dd0::t_54244d81e36a2a 1-14
+src/openapi.ts
+  s_e6eaad37b04dd0::t_ae5bc717c96118 16
+  s_e6eaad37b04dd0::t_0a6738892863a4 10-12,17-18,20-21
+README.md
+  s_e6eaad37b04dd0::t_ea403168f199d7 16-17,24
+  s_862e82700784cc::t_2d2caf03e551ce 183-192
+  s_862e82700784cc::t_f3f674f59f613f 14,26,29,35-62
+  s_e6eaad37b04dd0::t_7c02c7365f2187 63
+src/modules/channels/channel.service.ts
+  s_e6eaad37b04dd0::t_3bdf45d47ce234 3,155-158,161-163
+src/modules/pricing/pricing.decimal.ts
+  h_490cfe78535d7b 14,17-18,31,34
+  s_862e82700784cc::t_a53f0e72a048f5 2,10-13,15-16,19,22-24,26-28,30,32-33,35
+package.json
+  s_e6eaad37b04dd0::t_0a6738892863a4 3,31
+  s_e6eaad37b04dd0::t_ae5bc717c96118 17,19-20
+src/modules/pricing/pricing.plugins.ts
+  h_490cfe78535d7b 1-2,4,32-33,35-36,38
+  s_862e82700784cc::t_860b817c87a340 6,9-19,22-24,26-28,30-31,34,37,39-41
+src/modules/models/models.controller.ts
+  s_e6eaad37b04dd0::t_3bdf45d47ce234 5,20,57-58
+  s_862e82700784cc::t_e22e58a06b094b 18
+src/modules/usage/README.md
+  s_862e82700784cc::t_f3f674f59f613f 6-14
+src/infrastructure/database/entities/index.ts
+  s_e6eaad37b04dd0::t_0aac805b348314 11-12
+  s_e6eaad37b04dd0::t_9c767982755e81 1,20
+deploy/README.md
+  s_e6eaad37b04dd0::t_cbbde3403c3c9d 70-80
+src/modules/observability/observability.module.ts
+  s_e6eaad37b04dd0::t_3bdf45d47ce234 1,9
+docs/superpowers/plans/2026-11-30-go-nest-full-parity.md
+  s_862e82700784cc::t_2d2caf03e551ce 176,186-188
+  s_e6eaad37b04dd0::t_ea403168f199d7 25,177-185
+src/modules/settings/README.md
+  s_862e82700784cc::t_f3f674f59f613f 7,14-15
+  s_862e82700784cc::t_2ccc6b3673d0b7 1-6,8-13
+docs/compatibility/baseline.md
+  s_862e82700784cc::t_2d2caf03e551ce 24-26
+test/integration/observability.test.mjs
+  s_e6eaad37b04dd0::t_3bdf45d47ce234 29-31
+src/modules/pricing/pricing.service.ts
+  s_e6eaad37b04dd0::t_c41b12d8ef57e1 90
+  s_862e82700784cc::t_a9123e9a0312da 110,115,136
+src/modules/status/status.controller.ts
+  s_e6eaad37b04dd0::t_17f11407e3e731 1,3,5-7,11-27,39-40
+src/worker.module.ts
+  s_862e82700784cc::t_57886f445e5319 1-3,11-17,19
+test/unit/task-option-flags.test.mjs
+  s_862e82700784cc::t_a5806576038c30 1-13
+AGENTS.md
+  s_e6eaad37b04dd0::t_ae5bc717c96118 9
+src/modules/pricing/runtime-plugin-source.module.ts
+  s_862e82700784cc::t_e22e58a06b094b 13,16,20
+  s_e6eaad37b04dd0::t_9460f30a5b6096 1-12,14-15,17-19,21-30
+src/app.module.ts
+  s_e6eaad37b04dd0::t_9c767982755e81 1-5,29
+src/modules/task-runtime/task-jobs.service.ts
+  s_862e82700784cc::t_1af1f5d31d90d9 66,76,154
+  s_e6eaad37b04dd0::t_5c634a67ccb705 31,156
+docs/superpowers/plans/2026-11-30-log-export.md
+  s_e6eaad37b04dd0::t_3e06c177a9ba34 1-7
+test/integration/channels.test.mjs
+  s_e6eaad37b04dd0::t_3bdf45d47ce234 127-132
+src/modules/settings/settings.validation.ts
+  s_e6eaad37b04dd0::t_e832f91f27f316 62
+  s_e6eaad37b04dd0::t_d59ece693aa321 78,83
+  s_e6eaad37b04dd0::t_17f11407e3e731 2-61,63-64,66-77,79-82,84-120
+  s_862e82700784cc::t_a9123e9a0312da 65
+  s_862e82700784cc::t_fcbaadf4d9d18e 1
+src/modules/task-runtime/README.md
+  s_e6eaad37b04dd0::t_cbbde3403c3c9d 5,15
+test/integration/settings.test.mjs
+  s_862e82700784cc::t_2ccc6b3673d0b7 34-45,53
+  s_862e82700784cc::t_a76c991a764e2a 7,15-18,46-52
+  s_862e82700784cc::t_ca40ed779f17dd 1-6,8-14,19-31,33,60-61,64-72,75,80-93
+  s_862e82700784cc::t_a9123e9a0312da 32
+  s_e6eaad37b04dd0::t_e832f91f27f316 62-63,73
+  s_862e82700784cc::t_9cb7cc40267354 54-59,74,76-79
+test/integration/usage-export.test.mjs
+  s_e6eaad37b04dd0::t_4204b5cb564ee2 33,41-42,48-52
+  s_e6eaad37b04dd0::t_3e06c177a9ba34 1-18,21-32,34-40,54-61
+  s_e6eaad37b04dd0::t_c85768be5d26ac 43-47
+  s_862e82700784cc::t_4506802d777a7c 19-20
+  s_862e82700784cc::t_739c12a5c9fe51 53
+src/modules/settings/public-content.ts
+  s_862e82700784cc::t_b541ade4b91018 1-31
+src/modules/usage/usage-export.controller.ts
+  s_e6eaad37b04dd0::t_4204b5cb564ee2 1-51
+src/modules/api-keys/api-keys.controller.ts
+  h_490cfe78535d7b 13-21,25-26,30,32-42,45-65,77,79-83,87,89,91-100,102,104,106-108,112-113,117,121-123,127-128,130-133,142,152-153,155-156,159,168-170,172-175,185-187,191,193-196,200,209-213,216-218,227-229,231,233,244-245,250,261-262,264,270,273-275,277-280,283,285-289,291,293-294,297,301,304,313,315-317,321,330,332-333,337,340-344,349,358,360-361,365-367,369,373,382-385,388
+  s_e6eaad37b04dd0::t_940c387e7cbbe0 1-12,24,27,29,31,43-44,66,72-74,76,78,84,86,88,90,101,103,105,109,111,114-116,118-120,124,135-141,143,145-151,154,157-158,160,162-167,171,176-178,180-184,188-190,192,197-199,201,203-208,214-215,219,221-226,230,232,234,236-243,246-249,251,253-260,263,265-269,271-272,276,281-282,284,290,292,295-296,298-300,302-303,305,307-312,314,318-320,322,324-329,331,334-336,338-339,345-348,350,352-357,359,362-364,368,370-372,374,376-381,386-387,389
+test/integration/worker-startup.test.mjs
+  s_862e82700784cc::t_8ea895d35944eb 1-21,23-24
+  s_862e82700784cc::t_57886f445e5319 22
+src/modules/settings/settings.module.ts
+  s_e6eaad37b04dd0::t_17f11407e3e731 2-9,11
+  s_862e82700784cc::t_a9123e9a0312da 1,10
+deploy/compose.yaml
+  s_e6eaad37b04dd0::t_cbbde3403c3c9d 35,45-49,69-90
+  s_e6eaad37b04dd0::t_0a6738892863a4 50
+  s_862e82700784cc::t_b4707351d7fa1f 91-92
+src/modules/settings/settings.service.ts
+  s_862e82700784cc::t_a9123e9a0312da 10-11,25,55-56,58-61,121
+  s_862e82700784cc::t_b541ade4b91018 14,120
+  s_862e82700784cc::t_d4a81ff6c5eed1 117
+  s_e6eaad37b04dd0::t_17f11407e3e731 2-9,12-13,15-19,21-23,26-29,31-34,36-38,40,43-46,48-50,52-53,62-66,68-76,78,80-84,93-97,99,108-111,113-115,118-119,122-124
+  s_862e82700784cc::t_2ccc6b3673d0b7 103,112
+  s_e6eaad37b04dd0::t_9460f30a5b6096 20,41,104-106
+  s_862e82700784cc::t_e22e58a06b094b 24,30,35,39,47,51,54,57,67,77,79,98,102
+  s_e6eaad37b04dd0::t_e832f91f27f316 85-86,100-101,107,116
+  s_862e82700784cc::t_f4b2f78ed03d17 1,42,87-92
+src/modules/plugins/plugin-registry.service.ts
+  s_862e82700784cc::t_1af1f5d31d90d9 56,72-73,75
+src/modules/observability/observability.controller.ts
+  s_e6eaad37b04dd0::t_3bdf45d47ce234 4,10,22,38-39,77-78
+  s_862e82700784cc::t_e22e58a06b094b 20
+src/modules/settings/settings.controller.ts
+  s_e6eaad37b04dd0::t_3bdf45d47ce234 1,21
+  s_e6eaad37b04dd0::t_17f11407e3e731 2-20,22-23
+docs/superpowers/plans/2026-11-30-system-settings.md
+  s_862e82700784cc::t_b666328c9454b6 1-36
+test/integration/plugin-jobs.test.mjs
+  s_862e82700784cc::t_6fc50658ce6ccd 7,21-23
+  s_862e82700784cc::t_887068c7dfc38e 48-55
+  s_e6eaad37b04dd0::t_5c634a67ccb705 62-65
+package-lock.json
+  s_862e82700784cc::t_e1bab6d8c509ea 3,9,19,2437-2445
+src/modules/settings/settings.defaults.ts
+  s_862e82700784cc::t_78c4fcf8e9d69a 1-25
+src/modules/task-runtime/task-runtime.controller.ts
+  s_e6eaad37b04dd0::t_007b8d08c5d93b 28
+src/modules/task-runtime/task-runtime.types.ts
+  s_e6eaad37b04dd0::t_7d71892293915c 1,7
+src/modules/usage/usage-export.types.ts
+  s_e6eaad37b04dd0::t_3a520cb48add0f 1-17
+src/modules/usage/usage.module.ts
+  s_e6eaad37b04dd0::t_8a6d3d5a628ae9 1,8
+src/worker.ts
+  s_862e82700784cc::t_e9d713d5a3a544 8,15-20
+test/unit/runtime-plugin-source.test.mjs
+  s_862e82700784cc::t_ae8ef452f985fd 1-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1cf9a1f610011aa274517e9769c809b169e2dfb4",
+  "prompts": {},
+  "humans": {
+    "h_490cfe78535d7b": {
+      "author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  },
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
