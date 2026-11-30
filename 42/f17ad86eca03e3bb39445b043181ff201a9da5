@@ -1,0 +1,37 @@
+src/infrastructure/settings/group-policy.ts
+  s_e6eaad37b04dd0::t_42c9eba6d37002 3,70
+  s_e6eaad37b04dd0::t_9c19ea596a0a86 1-2,4-69,71
+src/modules/observability/performance.service.ts
+  s_862e82700784cc::t_369e1ba1667caa 2-4,15,17,51,53-60,99,102-104,108-131,135,138-139,142,144,146-151,158,161,167
+src/modules/observability/observability.controller.ts
+  s_e6eaad37b04dd0::t_97126c01a6d1df 37,56,64,75-76
+  s_e6eaad37b04dd0::t_66fa4cef59da0e 9,23,31,36
+test/unit/group-policy.test.mjs
+  s_e6eaad37b04dd0::t_940a55320ef6ca 1-23
+test/integration/observability.test.mjs
+  s_862e82700784cc::t_19c84bd60d6dc5 19,130-147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "42f17ad86eca03e3bb39445b043181ff201a9da5",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
