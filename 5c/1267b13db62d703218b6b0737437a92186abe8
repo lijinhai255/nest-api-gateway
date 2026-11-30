@@ -1,0 +1,52 @@
+src/modules/usage/usage.service.ts
+  s_e6eaad37b04dd0::t_aa2ba657af724b 9-20,99-100,103
+test/integration/gateway.test.mjs
+  s_862e82700784cc::t_98e3bf241615ff 127
+  s_862e82700784cc::t_0de14cfa1b0186 102-105
+docs/verification.md
+  s_862e82700784cc::t_3b397018188169 101-113
+docs/superpowers/plans/2026-11-30-go-nest-full-parity.md
+  s_862e82700784cc::t_3b397018188169 38,65,227-233
+src/infrastructure/database/entities/index.ts
+  s_e6eaad37b04dd0::t_aa2ba657af724b 1,19,24
+test/integration/manual-log-assembly.test.mjs
+  s_e6eaad37b04dd0::t_4315a81fe44acc 1-59
+README.md
+  s_862e82700784cc::t_3b397018188169 17,19,192
+src/infrastructure/database/entities/wallet.entities.ts
+  s_e6eaad37b04dd0::t_aa2ba657af724b 24
+src/modules/settings/settings.defaults.ts
+  s_e6eaad37b04dd0::t_aa2ba657af724b 11,23
+src/modules/billing/SIGNED_WALLET.md
+  s_862e82700784cc::t_3b397018188169 17
+src/infrastructure/database/entities/billing.entities.ts
+  s_e6eaad37b04dd0::t_aa2ba657af724b 26-27,41-42
+test/integration/identity-parity.test.mjs
+  s_862e82700784cc::t_7ca76ca64cf540 91
+test/unit/settings.test.mjs
+  s_e6eaad37b04dd0::t_0683da5123140f 78-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5c1267b13db62d703218b6b0737437a92186abe8",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
