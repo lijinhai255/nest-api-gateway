@@ -1,0 +1,3072 @@
+{
+  "schema_version": 1,
+  "source": {
+    "commit": "f7561205e2b0da1ce72b885cd917b8baf07ffac0",
+    "dirty": false,
+    "files_sha256": {
+      "pluginkit/routing.go": "f478463234beab482d9bdbb5bfda8edef5752e7e2356e95379749a726d46b32d",
+      "plugins/tasks/alibaba/plugin.js": "c5f7397f7fa6a2062f80341a2155d7528e837f4debf1e1acc1783c9d762b41d2",
+      "plugins/tasks/auto-reasoning/plugin.js": "9cdcd8c5a89670172d155c53c4135b48d5848c4b83683ba017f7434de2d44b1a",
+      "plugins/tasks/content-moderation/plugin.js": "898ccc77ca26668d9a8eb970894ab9ddbb32ec17aa5721becab67f39f890df0e",
+      "plugins/tasks/doubao/plugin.js": "8b3c9de6b03dc4ca4aff2e2848f60563aa9f07d020449211903de056c85dbfa6",
+      "plugins/tasks/google/plugin.js": "deb68290adbda09cf98314260df661439e35d8bd912ec42cd475dab714d00179",
+      "plugins/tasks/hailuo/plugin.js": "e19ca34b2382f41f289adb7ffa70dba40aae7af8688a24615f27014f54ea80b8",
+      "plugins/tasks/image-compress/plugin.js": "c3ad30dbcb9676cbce6aaa20a5bb24c372e918525db33adb037f707ec7cd5f77",
+      "plugins/tasks/jimeng/plugin.js": "ca30e406dcfeea7af6d3cb3e17b9ee7fb1b6d24164ab657489435902d5909682",
+      "plugins/tasks/jimeng-omnihuman/plugin.js": "0f8c2f006e6e05b82ac368efee60fa153783b31389cd732c534647cb287db49c",
+      "plugins/tasks/kling/plugin.js": "cb2e13a029fc11358334b282a61a0ce6ed9da1ac0ddf12a7ecac8a5723a7bd90",
+      "plugins/tasks/param-override/plugin.js": "eebca4cd4863597ad0646d3d56f82c7d96a0d9cf92d98363eec2188e1662f20f",
+      "plugins/tasks/request-filter/plugin.js": "db47c87a60f813cdeb2d4fbf7b933fc1424fa5b62ff6a85fcdfa58323b0bdb17",
+      "plugins/tasks/request-redact/plugin.js": "4edd19826e51b19a612d749d9d8ff116e902174f8d47b4ee10c5696d39410d0a",
+      "plugins/tasks/seed3d/plugin.js": "4ea0697fbc65a0b889b2e1265d7e9ff4b24b83f191cf5342e7a03dac441cabe2",
+      "plugins/tasks/sora/plugin.js": "0ffd66fdf389c7eff407dede145da9409b185c248e89e93e686c97ac3ba15c4e",
+      "plugins/tasks/sunoapi/plugin.js": "a4679364a8a8f119ab993ae5064b727d9e0af91e4075f6d0bb32d9297ef5285a",
+      "plugins/tasks/vertex-ai/plugin.js": "6efae5949e8f5ab8225c9a900c24d8daae34688c45505290a1d3dae3d7bb9257",
+      "plugins/tasks/vidu/plugin.js": "ccac5c99d596c5cc2eae7b6698ddb3415cbeb4772c7174087e90becd5064f865",
+      "plugins/tasks/vidu-image/plugin.js": "23043c7fd40f4270ae6b37f5236d583dbeb79189838bc12eb6b3fd7590d6b092",
+      "plugins/tasks/xai/plugin.js": "74aa8a13b63f6a9130372bcd6b26aa3cf20e2b01019973315d454666ed915ce4",
+      "plugins/tasks/zhipu-video/plugin.js": "95a1639c41467731c8eebff29f6c00cbe5aad39a31361e7e2c97bfbec5a16db5",
+      "router/main.go": "f10096d5a680b31baebac11633d1f3b3dc2e31782feb75ca2ec88ff4f81fee72",
+      "router/web-router.go": "7d6422d43387f9cf251699aab452076b3e979127430b6227b4e6f0f84d100416",
+      "router/plugin-router.go": "75b125a9a2add3e82b4ad7a142f49c4f8d10d22f2cad8c06647a0183e8feabfd",
+      "router/task-plugin-protocol-router.go": "8472323db88783ff78eb338a6a4e489edc77bf138b492738999cc956c8bfcbf2",
+      "pkg/jsplugin/registry.go": "2f4d604eed91252f7f99114cffbd269df6d9e58aeca925875388baf5df1bc144",
+      "pkg/jsplugin/routing.go": "4d39614abff8f6e8dbc6b9c52fc77c268c55be2a53b0eee3626c27c45d7b2746",
+      "pluginkit/engine.go": "57f5af88100cc09577ca8c5c5897cbd0c641a2a36c11d94a7aa5ea42965b8539",
+      "plugins/embed.go": "6882ad89ff76c14f31a613ad75263dcce715e36da7f42e96cb6690723766f3ab",
+      "middleware/task_plugin.go": "f69d1c7058d9752068c37378c0e719e5e116db82f78e08552d6de7f486b3ecd6",
+      "main.go": "abbdc28ddc8588d0c6e499339959220ee7fed226fcbde573091cf34cf42ff8e9"
+    }
+  },
+  "scope": "Pure source route candidates and fallback rules; not runtime admission, provider readiness or business parity",
+  "host_protocol_routes": [
+    {
+      "protocol": "openai_responses",
+      "operation": "create",
+      "method": "POST",
+      "path": "/v1/responses",
+      "source": {
+        "file": "pluginkit/routing.go",
+        "line": 86
+      },
+      "handler_evidence": {
+        "source": {
+          "file": "router/task-plugin-protocol-router.go",
+          "line": 29
+        },
+        "middleware_calls": [
+          "middleware.RouteTag",
+          "middleware.SystemPerformanceCheck",
+          "middleware.TokenAuth",
+          "middleware.ModelRequestRateLimit",
+          "middleware.RouteTaskPluginEndpoint",
+          "middleware.PrepareTaskPluginEndpoint",
+          "middleware.Distribute"
+        ],
+        "handler_behavior": "Resolver source only; no business handler request was executed"
+      },
+      "provider_candidates": [
+        "alibaba",
+        "doubao",
+        "google",
+        "hailuo",
+        "jimeng",
+        "kling",
+        "sora",
+        "sunoapi",
+        "vertex-ai",
+        "vidu",
+        "xai"
+      ]
+    },
+    {
+      "protocol": "openai_responses",
+      "operation": "retrieve",
+      "method": "GET",
+      "path": "/v1/responses/:response_id",
+      "source": {
+        "file": "pluginkit/routing.go",
+        "line": 87
+      },
+      "handler_evidence": {
+        "source": {
+          "file": "router/task-plugin-protocol-router.go",
+          "line": 51
+        },
+        "middleware_calls": [
+          "middleware.RouteTag",
+          "middleware.TokenAuth"
+        ],
+        "handler_behavior": "Resolver source only; no business handler request was executed"
+      },
+      "provider_candidates": [
+        "alibaba",
+        "doubao",
+        "google",
+        "hailuo",
+        "jimeng",
+        "kling",
+        "sora",
+        "sunoapi",
+        "vertex-ai",
+        "vidu",
+        "xai"
+      ]
+    },
+    {
+      "protocol": "openai_video",
+      "operation": "create",
+      "method": "POST",
+      "path": "/v1/videos",
+      "source": {
+        "file": "pluginkit/routing.go",
+        "line": 90
+      },
+      "handler_evidence": {
+        "source": {
+          "file": "router/task-plugin-protocol-router.go",
+          "line": 45
+        },
+        "middleware_calls": [
+          "middleware.RouteTag",
+          "middleware.TokenAuth",
+          "middleware.SystemPerformanceCheck",
+          "middleware.RouteTaskPluginEndpoint",
+          "middleware.TaskPluginEndpointOnly",
+          "middleware.ModelRequestRateLimit",
+          "middleware.PrepareTaskPluginEndpoint",
+          "middleware.Distribute"
+        ],
+        "handler_behavior": "Resolver source only; no business handler request was executed"
+      },
+      "provider_candidates": [
+        "alibaba",
+        "doubao",
+        "google",
+        "hailuo",
+        "jimeng",
+        "jimeng-omnihuman",
+        "kling",
+        "sora",
+        "vertex-ai",
+        "vidu",
+        "xai",
+        "zhipu-video"
+      ]
+    },
+    {
+      "protocol": "openai_video",
+      "operation": "retrieve",
+      "method": "GET",
+      "path": "/v1/videos/:task_id",
+      "source": {
+        "file": "pluginkit/routing.go",
+        "line": 91
+      },
+      "handler_evidence": {
+        "source": {
+          "file": "router/task-plugin-protocol-router.go",
+          "line": 53
+        },
+        "middleware_calls": [
+          "middleware.RouteTag",
+          "middleware.TokenAuth",
+          "middleware.Distribute"
+        ],
+        "handler_behavior": "Resolver source only; no business handler request was executed"
+      },
+      "provider_candidates": [
+        "alibaba",
+        "doubao",
+        "google",
+        "hailuo",
+        "jimeng",
+        "jimeng-omnihuman",
+        "kling",
+        "sora",
+        "vertex-ai",
+        "vidu",
+        "xai",
+        "zhipu-video"
+      ]
+    },
+    {
+      "protocol": "openai_video",
+      "operation": "content",
+      "method": "GET",
+      "path": "/v1/videos/:task_id/content",
+      "source": {
+        "file": "pluginkit/routing.go",
+        "line": 92
+      },
+      "handler_evidence": {
+        "source": {
+          "file": "router/task-plugin-protocol-router.go",
+          "line": 55
+        },
+        "middleware_calls": [
+          "middleware.RouteTag",
+          "middleware.TokenAuth"
+        ],
+        "handler_behavior": "Resolver source only; no business handler request was executed"
+      },
+      "provider_candidates": [
+        "alibaba",
+        "doubao",
+        "google",
+        "hailuo",
+        "jimeng",
+        "jimeng-omnihuman",
+        "kling",
+        "sora",
+        "vertex-ai",
+        "vidu",
+        "xai",
+        "zhipu-video"
+      ]
+    },
+    {
+      "protocol": "openai_video",
+      "operation": "content",
+      "method": "HEAD",
+      "path": "/v1/videos/:task_id/content",
+      "source": {
+        "file": "pluginkit/routing.go",
+        "line": 92
+      },
+      "handler_evidence": {
+        "source": {
+          "file": "router/task-plugin-protocol-router.go",
+          "line": 55
+        },
+        "middleware_calls": [
+          "middleware.RouteTag",
+          "middleware.TokenAuth"
+        ],
+        "handler_behavior": "Resolver source only; no business handler request was executed"
+      },
+      "provider_candidates": [
+        "alibaba",
+        "doubao",
+        "google",
+        "hailuo",
+        "jimeng",
+        "jimeng-omnihuman",
+        "kling",
+        "sora",
+        "vertex-ai",
+        "vidu",
+        "xai",
+        "zhipu-video"
+      ]
+    },
+    {
+      "protocol": "openai_image",
+      "operation": "generate",
+      "method": "POST",
+      "path": "/v1/images/generations",
+      "source": {
+        "file": "pluginkit/routing.go",
+        "line": 98
+      },
+      "handler_evidence": {
+        "source": {
+          "file": "router/task-plugin-protocol-router.go",
+          "line": 37
+        },
+        "middleware_calls": [
+          "middleware.RouteTag",
+          "middleware.SystemPerformanceCheck",
+          "middleware.TokenAuth",
+          "middleware.ModelRequestRateLimit",
+          "middleware.RouteTaskPluginEndpoint",
+          "middleware.PrepareTaskPluginEndpoint",
+          "middleware.Distribute"
+        ],
+        "handler_behavior": "Resolver source only; no business handler request was executed"
+      },
+      "provider_candidates": [
+        "alibaba",
+        "doubao",
+        "vidu-image"
+      ]
+    },
+    {
+      "protocol": "openai_image",
+      "operation": "edit",
+      "method": "POST",
+      "path": "/v1/images/edits",
+      "source": {
+        "file": "pluginkit/routing.go",
+        "line": 99
+      },
+      "handler_evidence": {
+        "source": {
+          "file": "router/task-plugin-protocol-router.go",
+          "line": 37
+        },
+        "middleware_calls": [
+          "middleware.RouteTag",
+          "middleware.SystemPerformanceCheck",
+          "middleware.TokenAuth",
+          "middleware.ModelRequestRateLimit",
+          "middleware.RouteTaskPluginEndpoint",
+          "middleware.PrepareTaskPluginEndpoint",
+          "middleware.Distribute"
+        ],
+        "handler_behavior": "Resolver source only; no business handler request was executed"
+      },
+      "provider_candidates": [
+        "alibaba",
+        "doubao",
+        "vidu-image"
+      ]
+    }
+  ],
+  "plugins": [
+    {
+      "key": "alibaba",
+      "version": "1.5.0",
+      "channelTypes": [
+        17
+      ],
+      "models": [
+        "wan3.0-video",
+        "wan3.0-video-prime",
+        "wan2.7-t2v",
+        "wan2.7-t2v-2026-04-25",
+        "wan2.7-t2v-2026-06-12",
+        "wan2.7-i2v",
+        "wan2.7-i2v-2026-04-25",
+        "wan2.6-t2v",
+        "wan2.6-t2v-us",
+        "wan2.6-i2v",
+        "wan2.6-i2v-flash",
+        "wan2.6-i2v-us",
+        "wan2.5-t2v-preview",
+        "wan2.5-i2v-preview",
+        "wan2.2-t2v-plus",
+        "wan2.2-i2v-flash",
+        "wan2.2-i2v-plus",
+        "wan2.2-kf2v-flash",
+        "wan2.2-s2v",
+        "wanx2.1-t2v-plus",
+        "wanx2.1-t2v-turbo",
+        "wanx2.1-i2v-plus",
+        "wanx2.1-i2v-turbo",
+        "wan2.7-image-pro",
+        "wan2.7-image",
+        "wan2.6-image",
+        "wan2.6-t2i",
+        "wan2.5-t2i-preview",
+        "wan2.2-t2i-flash",
+        "wan2.2-t2i-plus",
+        "wanx2.1-t2i-turbo",
+        "wanx2.1-t2i-plus",
+        "wanx2.0-t2i-turbo",
+        "wan2.5-i2i-preview",
+        "wanx2.1-imageedit",
+        "qwen-image",
+        "qwen-image-plus",
+        "qwen-image-max",
+        "qwen-image-2.0",
+        "qwen-image-2.0-pro",
+        "qwen-image-3.0",
+        "qwen-image-3.0-pro",
+        "qwen-image-edit",
+        "qwen-image-edit-plus",
+        "qwen-image-edit-max",
+        "z-image-turbo",
+        "qwen-image-plus-2026-01-09",
+        "qwen-image-max-2025-12-30",
+        "qwen-image-2.0-2026-03-03",
+        "qwen-image-2.0-pro-2026-03-03",
+        "qwen-image-2.0-pro-2026-04-22",
+        "qwen-image-2.0-pro-2026-06-22",
+        "qwen-image-edit-plus-2025-10-30",
+        "qwen-image-edit-plus-2025-12-15",
+        "qwen-image-edit-max-2026-01-16"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/ali/api/v1/services/aigc/multimodal-generation/generation",
+          "type": "submit",
+          "models": [
+            "wan2.7-image-pro",
+            "wan2.7-image",
+            "wan2.6-image",
+            "wan2.6-t2i",
+            "qwen-image",
+            "qwen-image-plus",
+            "qwen-image-max",
+            "qwen-image-2.0",
+            "qwen-image-2.0-pro",
+            "qwen-image-3.0",
+            "qwen-image-3.0-pro",
+            "qwen-image-edit",
+            "qwen-image-edit-plus",
+            "qwen-image-edit-max",
+            "z-image-turbo",
+            "qwen-image-plus-2026-01-09",
+            "qwen-image-max-2025-12-30",
+            "qwen-image-2.0-2026-03-03",
+            "qwen-image-2.0-pro-2026-03-03",
+            "qwen-image-2.0-pro-2026-04-22",
+            "qwen-image-2.0-pro-2026-06-22",
+            "qwen-image-edit-plus-2025-10-30",
+            "qwen-image-edit-plus-2025-12-15",
+            "qwen-image-edit-max-2026-01-16"
+          ],
+          "decode": "createImageTask",
+          "render": "imageCreated",
+          "retainResult": false
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/services/aigc/multimodal-generation/generation",
+          "type": "submit",
+          "models": [
+            "wan2.7-image-pro",
+            "wan2.7-image",
+            "wan2.6-image",
+            "wan2.6-t2i",
+            "qwen-image",
+            "qwen-image-plus",
+            "qwen-image-max",
+            "qwen-image-2.0",
+            "qwen-image-2.0-pro",
+            "qwen-image-3.0",
+            "qwen-image-3.0-pro",
+            "qwen-image-edit",
+            "qwen-image-edit-plus",
+            "qwen-image-edit-max",
+            "z-image-turbo",
+            "qwen-image-plus-2026-01-09",
+            "qwen-image-max-2025-12-30",
+            "qwen-image-2.0-2026-03-03",
+            "qwen-image-2.0-pro-2026-03-03",
+            "qwen-image-2.0-pro-2026-04-22",
+            "qwen-image-2.0-pro-2026-06-22",
+            "qwen-image-edit-plus-2025-10-30",
+            "qwen-image-edit-plus-2025-12-15",
+            "qwen-image-edit-max-2026-01-16"
+          ],
+          "decode": "createImageTask",
+          "render": "imageCreated",
+          "retainResult": false
+        },
+        {
+          "method": "POST",
+          "path": "/ali/api/v1/services/aigc/image-generation/generation",
+          "type": "submit",
+          "models": [
+            "wan2.7-image-pro",
+            "wan2.7-image",
+            "wan2.6-image",
+            "wan2.6-t2i"
+          ],
+          "decode": "createImageTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/services/aigc/image-generation/generation",
+          "type": "submit",
+          "models": [
+            "wan2.7-image-pro",
+            "wan2.7-image",
+            "wan2.6-image",
+            "wan2.6-t2i"
+          ],
+          "decode": "createImageTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/ali/api/v1/services/aigc/text2image/image-synthesis",
+          "type": "submit",
+          "models": [
+            "wan2.5-t2i-preview",
+            "wan2.2-t2i-flash",
+            "wan2.2-t2i-plus",
+            "wanx2.1-t2i-turbo",
+            "wanx2.1-t2i-plus",
+            "wanx2.0-t2i-turbo"
+          ],
+          "decode": "createImageTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/services/aigc/text2image/image-synthesis",
+          "type": "submit",
+          "models": [
+            "wan2.5-t2i-preview",
+            "wan2.2-t2i-flash",
+            "wan2.2-t2i-plus",
+            "wanx2.1-t2i-turbo",
+            "wanx2.1-t2i-plus",
+            "wanx2.0-t2i-turbo"
+          ],
+          "decode": "createImageTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/ali/api/v1/services/aigc/image2image/image-synthesis",
+          "type": "submit",
+          "models": [
+            "wan2.5-i2i-preview",
+            "wanx2.1-imageedit"
+          ],
+          "decode": "createImageTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/services/aigc/image2image/image-synthesis",
+          "type": "submit",
+          "models": [
+            "wan2.5-i2i-preview",
+            "wanx2.1-imageedit"
+          ],
+          "decode": "createImageTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/ali/api/v1/services/aigc/video-generation/video-synthesis",
+          "type": "submit",
+          "decode": "createVideoTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/services/aigc/video-generation/video-synthesis",
+          "type": "submit",
+          "decode": "createVideoTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/ali/api/v1/services/aigc/image2video/video-synthesis",
+          "type": "submit",
+          "decode": "createVideoTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/services/aigc/image2video/video-synthesis",
+          "type": "submit",
+          "decode": "createVideoTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "GET",
+          "path": "/ali/api/v1/tasks/:task_id",
+          "type": "query",
+          "render": "taskStatus"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/tasks/:task_id",
+          "type": "query",
+          "render": "taskStatus"
+        }
+      ],
+      "protocols": [
+        {
+          "name": "openai_responses",
+          "supports": [
+            "stream",
+            "sync",
+            "background"
+          ]
+        },
+        {
+          "name": "openai_video",
+          "models": [
+            "wan3.0-video",
+            "wan3.0-video-prime",
+            "wan2.7-t2v",
+            "wan2.7-i2v",
+            "wan2.6-t2v",
+            "wan2.6-t2v-us",
+            "wan2.6-i2v",
+            "wan2.6-i2v-flash",
+            "wan2.6-i2v-us",
+            "wan2.5-t2v-preview",
+            "wan2.5-i2v-preview",
+            "wan2.2-t2v-plus",
+            "wan2.2-i2v-flash",
+            "wan2.2-i2v-plus",
+            "wan2.2-kf2v-flash",
+            "wan2.2-s2v",
+            "wanx2.1-t2v-plus",
+            "wanx2.1-t2v-turbo",
+            "wanx2.1-i2v-plus",
+            "wanx2.1-i2v-turbo",
+            "wan2.7-t2v-2026-04-25",
+            "wan2.7-t2v-2026-06-12",
+            "wan2.7-i2v-2026-04-25"
+          ]
+        },
+        {
+          "name": "openai_image",
+          "models": [
+            "wan2.7-image-pro",
+            "wan2.7-image",
+            "wan2.6-image",
+            "wan2.6-t2i",
+            "wan2.5-t2i-preview",
+            "wan2.2-t2i-flash",
+            "wan2.2-t2i-plus",
+            "wanx2.1-t2i-turbo",
+            "wanx2.1-t2i-plus",
+            "wanx2.0-t2i-turbo",
+            "wan2.5-i2i-preview",
+            "wanx2.1-imageedit",
+            "qwen-image",
+            "qwen-image-plus",
+            "qwen-image-max",
+            "qwen-image-2.0",
+            "qwen-image-2.0-pro",
+            "qwen-image-3.0",
+            "qwen-image-3.0-pro",
+            "qwen-image-edit",
+            "qwen-image-edit-plus",
+            "qwen-image-edit-max",
+            "z-image-turbo",
+            "qwen-image-plus-2026-01-09",
+            "qwen-image-max-2025-12-30",
+            "qwen-image-2.0-2026-03-03",
+            "qwen-image-2.0-pro-2026-03-03",
+            "qwen-image-2.0-pro-2026-04-22",
+            "qwen-image-2.0-pro-2026-06-22",
+            "qwen-image-edit-plus-2025-10-30",
+            "qwen-image-edit-plus-2025-12-15",
+            "qwen-image-edit-max-2026-01-16"
+          ]
+        }
+      ],
+      "exports": [
+        "buildContentRequest",
+        "buildQueryRequest",
+        "buildSubmitRequest",
+        "extractUsage",
+        "extractUsageOnComplete",
+        "extractUsageOnSubmit",
+        "listArtifacts",
+        "meta",
+        "native",
+        "parseSubmitEventDelta",
+        "parseSubmitResponse",
+        "parseTaskResult",
+        "protocols"
+      ],
+      "source": {
+        "file": "plugins/tasks/alibaba/plugin.js",
+        "line": 216
+      }
+    },
+    {
+      "key": "auto-reasoning",
+      "version": "1.0.0",
+      "routes": [],
+      "protocols": [],
+      "models": [],
+      "channelTypes": [],
+      "exports": [
+        "meta",
+        "request"
+      ],
+      "source": {
+        "file": "plugins/tasks/auto-reasoning/plugin.js",
+        "line": 14
+      }
+    },
+    {
+      "key": "content-moderation",
+      "version": "1.0.0",
+      "routes": [],
+      "protocols": [],
+      "models": [],
+      "channelTypes": [],
+      "exports": [
+        "ingress",
+        "meta",
+        "reply"
+      ],
+      "source": {
+        "file": "plugins/tasks/content-moderation/plugin.js",
+        "line": 18
+      }
+    },
+    {
+      "key": "doubao",
+      "version": "1.5.0",
+      "channelTypes": [
+        54,
+        45
+      ],
+      "models": [
+        "doubao-seedance-1-0-pro-250528",
+        "doubao-seedance-1-0-lite-t2v",
+        "doubao-seedance-1-0-lite-i2v",
+        "doubao-seedance-1-5-pro-251215",
+        "doubao-seedance-2-0-260128",
+        "doubao-seedance-2-0-fast-260128",
+        "doubao-seedance-2-0-mini-260615",
+        "doubao-seedance-2-5-260628",
+        "doubao-seedream-5-5-261028",
+        "doubao-seedream-5-0-pro-260628",
+        "doubao-seedream-5-0-flash-260915",
+        "doubao-seedream-5-0-lite-260128",
+        "doubao-seedream-5-0-260128",
+        "doubao-seedream-4-5-251128",
+        "doubao-seedream-4-0-250828"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/v3/contents/generations/tasks",
+          "type": "submit",
+          "decode": "createTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v3/contents/generations/tasks/:task_id",
+          "type": "query",
+          "render": "taskStatus"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v3/images/generations",
+          "type": "submit",
+          "decode": "createImage",
+          "render": "imageCreated",
+          "retainResult": false
+        }
+      ],
+      "protocols": [
+        {
+          "name": "openai_responses",
+          "supports": [
+            "stream",
+            "sync",
+            "background"
+          ]
+        },
+        {
+          "name": "openai_video",
+          "models": [
+            "doubao-seedance-1-0-pro-250528",
+            "doubao-seedance-1-0-lite-t2v",
+            "doubao-seedance-1-0-lite-i2v",
+            "doubao-seedance-1-5-pro-251215",
+            "doubao-seedance-2-0-260128",
+            "doubao-seedance-2-0-fast-260128",
+            "doubao-seedance-2-0-mini-260615",
+            "doubao-seedance-2-5-260628"
+          ]
+        },
+        {
+          "name": "openai_image",
+          "models": [
+            "doubao-seedream-5-5-261028",
+            "doubao-seedream-5-0-pro-260628",
+            "doubao-seedream-5-0-flash-260915",
+            "doubao-seedream-5-0-lite-260128",
+            "doubao-seedream-5-0-260128",
+            "doubao-seedream-4-5-251128",
+            "doubao-seedream-4-0-250828"
+          ]
+        }
+      ],
+      "exports": [
+        "buildContentRequest",
+        "buildQueryRequest",
+        "buildSubmitRequest",
+        "extractUsage",
+        "extractUsageOnComplete",
+        "extractUsageOnSubmit",
+        "listArtifacts",
+        "meta",
+        "native",
+        "parseSubmitEvent",
+        "parseSubmitResponse",
+        "parseTaskResult",
+        "protocols"
+      ],
+      "source": {
+        "file": "plugins/tasks/doubao/plugin.js",
+        "line": 319
+      }
+    },
+    {
+      "key": "google",
+      "version": "1.2.0",
+      "channelTypes": [
+        24
+      ],
+      "models": [
+        "veo-3.0-generate-001",
+        "veo-3.0-fast-generate-001",
+        "veo-3.1-generate-preview",
+        "veo-3.1-fast-generate-preview"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/v1beta/models/:model",
+          "type": "submit",
+          "decode": "predictLongRunning",
+          "render": "operation"
+        },
+        {
+          "method": "GET",
+          "path": "/v1beta/models/:model/operations/:task_id",
+          "type": "query",
+          "render": "operation"
+        }
+      ],
+      "protocols": [
+        {
+          "name": "openai_responses",
+          "supports": [
+            "stream",
+            "sync",
+            "background"
+          ]
+        },
+        "openai_video"
+      ],
+      "exports": [
+        "buildContentRequest",
+        "buildQueryRequest",
+        "buildSubmitRequest",
+        "extractUsage",
+        "extractUsageOnComplete",
+        "listArtifacts",
+        "meta",
+        "native",
+        "parseSubmitResponse",
+        "parseTaskResult",
+        "protocols"
+      ],
+      "source": {
+        "file": "plugins/tasks/google/plugin.js",
+        "line": 1
+      }
+    },
+    {
+      "key": "hailuo",
+      "version": "1.5.0",
+      "channelTypes": [
+        35
+      ],
+      "models": [
+        "MiniMax-H3",
+        "MiniMax-H3-Max",
+        "MiniMax-Hailuo-2.3",
+        "MiniMax-Hailuo-2.3-Fast",
+        "MiniMax-Hailuo-02",
+        "T2V-01-Director",
+        "T2V-01",
+        "I2V-01-Director",
+        "I2V-01-live",
+        "I2V-01",
+        "S2V-01"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/v1/video_generation",
+          "type": "submit",
+          "decode": "createTask",
+          "render": "taskCreated",
+          "models": [
+            "MiniMax-Hailuo-2.3",
+            "MiniMax-Hailuo-2.3-Fast",
+            "MiniMax-Hailuo-02",
+            "T2V-01-Director",
+            "T2V-01",
+            "I2V-01-Director",
+            "I2V-01-live",
+            "I2V-01",
+            "S2V-01"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/v1/query/video_generation",
+          "type": "query",
+          "taskIdParam": "task_id",
+          "render": "taskStatus"
+        },
+        {
+          "method": "GET",
+          "path": "/hailuo/v1/query/video_generation/:task_id",
+          "type": "query",
+          "render": "taskStatus"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/files/retrieve",
+          "type": "query",
+          "taskIdParam": "file_id",
+          "render": "fileRetrieve"
+        },
+        {
+          "method": "POST",
+          "path": "/v2/video_generation",
+          "type": "submit",
+          "decode": "createH3Task",
+          "render": "taskCreated",
+          "models": [
+            "MiniMax-H3",
+            "MiniMax-H3-Max"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/v2/query/video_generation/:task_id",
+          "type": "query",
+          "render": "h3TaskStatus"
+        }
+      ],
+      "protocols": [
+        {
+          "name": "openai_responses",
+          "supports": [
+            "stream",
+            "sync",
+            "background"
+          ]
+        },
+        "openai_video"
+      ],
+      "exports": [
+        "buildContentRequest",
+        "buildQueryRequest",
+        "buildSubmitRequest",
+        "extractUsage",
+        "extractUsageOnComplete",
+        "listArtifacts",
+        "meta",
+        "native",
+        "parseSubmitResponse",
+        "parseTaskResult",
+        "protocols"
+      ],
+      "source": {
+        "file": "plugins/tasks/hailuo/plugin.js",
+        "line": 98
+      }
+    },
+    {
+      "key": "image-compress",
+      "version": "1.0.0",
+      "routes": [],
+      "protocols": [],
+      "models": [],
+      "channelTypes": [],
+      "exports": [
+        "meta",
+        "outbound"
+      ],
+      "source": {
+        "file": "plugins/tasks/image-compress/plugin.js",
+        "line": 1
+      }
+    },
+    {
+      "key": "jimeng",
+      "version": "1.2.0",
+      "channelTypes": [
+        51
+      ],
+      "models": [
+        "jimeng_vgfm_t2v_l20"
+      ],
+      "protocols": [
+        {
+          "name": "openai_responses",
+          "supports": [
+            "stream",
+            "sync",
+            "background"
+          ]
+        },
+        "openai_video"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/common/v3/submit_task_v2",
+          "type": "submit",
+          "decode": "submitTask",
+          "render": "taskSubmitted"
+        },
+        {
+          "method": "POST",
+          "path": "/api/common/v3/get_result_v2",
+          "type": "dynamic",
+          "decode": "getResult",
+          "render": "taskResult"
+        }
+      ],
+      "exports": [
+        "buildContentRequest",
+        "buildQueryRequest",
+        "buildSubmitRequest",
+        "extractUsage",
+        "extractUsageOnComplete",
+        "listArtifacts",
+        "meta",
+        "native",
+        "parseSubmitResponse",
+        "parseTaskResult",
+        "protocols"
+      ],
+      "source": {
+        "file": "plugins/tasks/jimeng/plugin.js",
+        "line": 1
+      }
+    },
+    {
+      "key": "jimeng-omnihuman",
+      "version": "1.0.0",
+      "channelTypes": [
+        51
+      ],
+      "models": [
+        "jimeng_realman_avatar_picture_omni_v15"
+      ],
+      "protocols": [
+        "openai_video"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/jimeng-omnihuman/v1/videos",
+          "type": "submit",
+          "decode": "createTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "GET",
+          "path": "/jimeng-omnihuman/v1/videos/:task_id",
+          "type": "query",
+          "render": "taskStatus"
+        }
+      ],
+      "exports": [
+        "buildContentRequest",
+        "buildQueryRequest",
+        "buildSubmitRequest",
+        "extractUsage",
+        "listArtifacts",
+        "meta",
+        "native",
+        "parseSubmitResponse",
+        "parseTaskResult",
+        "protocols"
+      ],
+      "source": {
+        "file": "plugins/tasks/jimeng-omnihuman/plugin.js",
+        "line": 3
+      }
+    },
+    {
+      "key": "kling",
+      "version": "1.3.0",
+      "channelTypes": [
+        50
+      ],
+      "models": [
+        "kling-v1-6",
+        "kling-v2-5-turbo",
+        "kling-v2-6",
+        "kling-v3",
+        "kling-v3-omni",
+        "kling-4.0"
+      ],
+      "protocols": [
+        {
+          "name": "openai_responses",
+          "supports": [
+            "stream",
+            "sync",
+            "background"
+          ]
+        },
+        "openai_video"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/v1/videos/text2video",
+          "type": "submit",
+          "action": "text_to_video",
+          "decode": "decodeSubmit",
+          "render": "taskCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/videos/image2video",
+          "type": "submit",
+          "action": "image_to_video",
+          "decode": "decodeSubmit",
+          "render": "taskCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/videos/multi-image2video",
+          "type": "submit",
+          "action": "reference_to_video",
+          "decode": "decodeSubmit",
+          "render": "taskCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/videos/omni-video",
+          "type": "submit",
+          "action": "reference_to_video",
+          "decode": "decodeSubmit",
+          "render": "taskCreated"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/videos/text2video/:task_id",
+          "type": "query",
+          "render": "taskStatus"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/videos/image2video/:task_id",
+          "type": "query",
+          "render": "taskStatus"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/videos/multi-image2video/:task_id",
+          "type": "query",
+          "render": "taskStatus"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/videos/omni-video/:task_id",
+          "type": "query",
+          "render": "taskStatus"
+        },
+        {
+          "method": "POST",
+          "path": "/text-to-video/kling-4.0",
+          "type": "submit",
+          "action": "text_to_video",
+          "decode": "kling4TextToVideo",
+          "render": "kling4Created"
+        },
+        {
+          "method": "POST",
+          "path": "/image-to-video/kling-4.0",
+          "type": "submit",
+          "action": "image_to_video",
+          "decode": "kling4ImageToVideo",
+          "render": "kling4Created"
+        },
+        {
+          "method": "POST",
+          "path": "/omni-video/kling-4.0",
+          "type": "submit",
+          "action": "reference_to_video",
+          "decode": "kling4OmniVideo",
+          "render": "kling4Created"
+        },
+        {
+          "method": "GET",
+          "path": "/tasks",
+          "type": "query",
+          "taskIdParam": "task_ids",
+          "render": "kling4Tasks"
+        }
+      ],
+      "exports": [
+        "buildContentRequest",
+        "buildQueryRequest",
+        "buildSubmitRequest",
+        "extractUsage",
+        "extractUsageOnComplete",
+        "listArtifacts",
+        "meta",
+        "native",
+        "parseSubmitResponse",
+        "parseTaskResult",
+        "protocols"
+      ],
+      "source": {
+        "file": "plugins/tasks/kling/plugin.js",
+        "line": 1
+      }
+    },
+    {
+      "key": "param-override",
+      "version": "1.0.0",
+      "routes": [],
+      "protocols": [],
+      "models": [],
+      "channelTypes": [],
+      "exports": [
+        "meta",
+        "outbound"
+      ],
+      "source": {
+        "file": "plugins/tasks/param-override/plugin.js",
+        "line": 1
+      }
+    },
+    {
+      "key": "request-filter",
+      "version": "1.0.0",
+      "routes": [],
+      "protocols": [],
+      "models": [],
+      "channelTypes": [],
+      "exports": [
+        "egress",
+        "ingress",
+        "meta",
+        "reply",
+        "validateConfig"
+      ],
+      "source": {
+        "file": "plugins/tasks/request-filter/plugin.js",
+        "line": 1
+      }
+    },
+    {
+      "key": "request-redact",
+      "version": "1.0.0",
+      "routes": [],
+      "protocols": [],
+      "models": [],
+      "channelTypes": [],
+      "exports": [
+        "egress",
+        "ingress",
+        "meta",
+        "reply",
+        "validateConfig"
+      ],
+      "source": {
+        "file": "plugins/tasks/request-redact/plugin.js",
+        "line": 5
+      }
+    },
+    {
+      "key": "seed3d",
+      "version": "1.0.0",
+      "channelTypes": [
+        45,
+        54
+      ],
+      "models": [
+        "doubao-seed3d-2-0-260328"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/seed3d/v1/tasks",
+          "type": "submit",
+          "decode": "createTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "GET",
+          "path": "/seed3d/v1/tasks/:task_id",
+          "type": "query",
+          "render": "taskStatus"
+        }
+      ],
+      "protocols": [],
+      "exports": [
+        "buildContentRequest",
+        "buildQueryRequest",
+        "buildSubmitRequest",
+        "extractUsage",
+        "listArtifacts",
+        "meta",
+        "native",
+        "parseSubmitResponse",
+        "parseTaskResult"
+      ],
+      "source": {
+        "file": "plugins/tasks/seed3d/plugin.js",
+        "line": 4
+      }
+    },
+    {
+      "key": "sora",
+      "version": "1.1.0",
+      "channelTypes": [
+        55,
+        1
+      ],
+      "models": [
+        "sora-2",
+        "sora-2-pro"
+      ],
+      "protocols": [
+        {
+          "name": "openai_responses",
+          "supports": [
+            "stream",
+            "sync",
+            "background"
+          ]
+        },
+        "openai_video"
+      ],
+      "routes": [],
+      "exports": [
+        "buildContentRequest",
+        "buildQueryRequest",
+        "buildSubmitRequest",
+        "extractUsage",
+        "extractUsageOnComplete",
+        "listArtifacts",
+        "meta",
+        "parseSubmitResponse",
+        "parseTaskResult",
+        "protocols"
+      ],
+      "source": {
+        "file": "plugins/tasks/sora/plugin.js",
+        "line": 1
+      }
+    },
+    {
+      "key": "sunoapi",
+      "version": "1.1.0",
+      "channelTypes": [
+        36
+      ],
+      "models": [
+        "suno_music",
+        "suno_lyrics"
+      ],
+      "protocols": [
+        {
+          "name": "openai_responses",
+          "supports": [
+            "stream",
+            "sync",
+            "background"
+          ]
+        }
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/suno/submit/:action",
+          "type": "submit",
+          "decode": "decodeSubmit",
+          "render": "renderSubmit"
+        },
+        {
+          "method": "POST",
+          "path": "/suno/fetch",
+          "type": "dynamic",
+          "decode": "decodeBatch",
+          "render": "renderTasks"
+        },
+        {
+          "method": "GET",
+          "path": "/suno/fetch/:task_id",
+          "type": "query",
+          "render": "renderTask"
+        }
+      ],
+      "exports": [
+        "buildBatchQueryRequest",
+        "buildContentRequest",
+        "buildQueryRequest",
+        "buildSubmitRequest",
+        "extractUsage",
+        "extractUsageOnComplete",
+        "listArtifacts",
+        "meta",
+        "native",
+        "parseBatchResult",
+        "parseSubmitResponse",
+        "parseTaskResult",
+        "protocols"
+      ],
+      "source": {
+        "file": "plugins/tasks/sunoapi/plugin.js",
+        "line": 3
+      }
+    },
+    {
+      "key": "vertex-ai",
+      "version": "1.3.1",
+      "channelTypes": [
+        41
+      ],
+      "models": [
+        "veo-3.0-generate-001",
+        "veo-3.0-fast-generate-001",
+        "veo-3.1-generate-preview",
+        "veo-3.1-fast-generate-preview",
+        "gemini-omni-1.2-flash",
+        "gemini-omni-1.1-flash-preview",
+        "gemini-omni-flash-preview"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/v1/projects/:project/locations/:location/publishers/google/models/:model",
+          "type": "dynamic",
+          "decode": "modelMethod",
+          "render": "operation"
+        },
+        {
+          "method": "POST",
+          "path": "/v1beta1/projects/:project/locations/:location/publishers/google/models/:model",
+          "type": "dynamic",
+          "decode": "modelMethod",
+          "render": "operation"
+        }
+      ],
+      "protocols": [
+        {
+          "name": "openai_responses",
+          "supports": [
+            "stream",
+            "sync",
+            "background"
+          ]
+        },
+        "openai_video"
+      ],
+      "exports": [
+        "buildContentRequest",
+        "buildQueryRequest",
+        "buildSubmitRequest",
+        "extractUsage",
+        "extractUsageOnComplete",
+        "listArtifacts",
+        "meta",
+        "native",
+        "parseSubmitResponse",
+        "parseTaskResult",
+        "protocols"
+      ],
+      "source": {
+        "file": "plugins/tasks/vertex-ai/plugin.js",
+        "line": 31
+      }
+    },
+    {
+      "key": "vidu",
+      "version": "1.3.0",
+      "channelTypes": [
+        52
+      ],
+      "models": [
+        "viduq3-pro",
+        "viduq3-turbo",
+        "viduq3-pro-fast",
+        "viduq3",
+        "viduq3-mix",
+        "viduq3-ad",
+        "viduq3-drama",
+        "viduq4-preview",
+        "viduq2-pro",
+        "viduq2-turbo",
+        "viduq2-pro-fast",
+        "viduq2",
+        "viduq1-classic",
+        "viduq1",
+        "vidu2.0",
+        "vidu1.5"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/ent/v2/text2video",
+          "type": "submit",
+          "decode": "createTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/ent/v2/img2video",
+          "type": "submit",
+          "decode": "createTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/ent/v2/start-end2video",
+          "type": "submit",
+          "decode": "createTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/ent/v2/reference2video",
+          "type": "submit",
+          "decode": "createTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/ent/v2/multiframe",
+          "type": "submit",
+          "decode": "createTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "GET",
+          "path": "/ent/v2/tasks/:task_id/creations",
+          "type": "query",
+          "render": "taskStatus"
+        }
+      ],
+      "protocols": [
+        {
+          "name": "openai_responses",
+          "supports": [
+            "stream",
+            "sync",
+            "background"
+          ]
+        },
+        "openai_video"
+      ],
+      "exports": [
+        "buildContentRequest",
+        "buildQueryRequest",
+        "buildSubmitRequest",
+        "extractUsage",
+        "extractUsageOnComplete",
+        "listArtifacts",
+        "meta",
+        "native",
+        "parseSubmitResponse",
+        "parseTaskResult",
+        "protocols"
+      ],
+      "source": {
+        "file": "plugins/tasks/vidu/plugin.js",
+        "line": 1
+      }
+    },
+    {
+      "key": "vidu-image",
+      "version": "1.0.0",
+      "channelTypes": [
+        52
+      ],
+      "models": [
+        "viduq2",
+        "viduq1"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/ent/v2/reference2image",
+          "type": "submit",
+          "decode": "createTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "GET",
+          "path": "/ent/v2/tasks/:task_id/creations",
+          "type": "query",
+          "render": "taskStatus"
+        }
+      ],
+      "protocols": [
+        "openai_image"
+      ],
+      "exports": [
+        "buildContentRequest",
+        "buildQueryRequest",
+        "buildSubmitRequest",
+        "extractUsage",
+        "extractUsageOnComplete",
+        "listArtifacts",
+        "meta",
+        "native",
+        "parseSubmitResponse",
+        "parseTaskResult",
+        "protocols"
+      ],
+      "source": {
+        "file": "plugins/tasks/vidu-image/plugin.js",
+        "line": 3
+      }
+    },
+    {
+      "key": "xai",
+      "version": "1.2.0",
+      "channelTypes": [
+        48
+      ],
+      "models": [
+        "grok-imagine-video",
+        "grok-imagine-video-1.5",
+        "grok-imagine-video-1.5-lite"
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/v1/videos/generations",
+          "type": "submit",
+          "decode": "createGeneration",
+          "render": "videoCreated"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/videos/edits",
+          "type": "submit",
+          "decode": "createEdit",
+          "render": "videoCreated",
+          "models": [
+            "grok-imagine-video"
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/v1/videos/extensions",
+          "type": "submit",
+          "decode": "createExtension",
+          "render": "videoCreated",
+          "models": [
+            "grok-imagine-video"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/v1/videos/:request_id",
+          "type": "query",
+          "taskIdParam": "request_id",
+          "render": "videoStatus"
+        }
+      ],
+      "protocols": [
+        {
+          "name": "openai_responses",
+          "supports": [
+            "stream",
+            "sync",
+            "background"
+          ]
+        },
+        "openai_video"
+      ],
+      "exports": [
+        "buildContentRequest",
+        "buildQueryRequest",
+        "buildSubmitRequest",
+        "extractUsage",
+        "extractUsageOnComplete",
+        "listArtifacts",
+        "meta",
+        "native",
+        "parseSubmitResponse",
+        "parseTaskResult",
+        "protocols"
+      ],
+      "source": {
+        "file": "plugins/tasks/xai/plugin.js",
+        "line": 68
+      }
+    },
+    {
+      "key": "zhipu-video",
+      "version": "1.0.0",
+      "models": [
+        "cogvideox-flash"
+      ],
+      "channelTypes": [
+        26
+      ],
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/api/paas/v4/videos/generations",
+          "type": "submit",
+          "models": [
+            "cogvideox-flash"
+          ],
+          "decode": "createTask",
+          "render": "taskCreated"
+        },
+        {
+          "method": "GET",
+          "path": "/api/paas/v4/async-result/:id",
+          "type": "query",
+          "taskIdParam": "id",
+          "render": "taskStatus"
+        }
+      ],
+      "protocols": [
+        "openai_video"
+      ],
+      "exports": [
+        "buildContentRequest",
+        "buildQueryRequest",
+        "buildSubmitRequest",
+        "listArtifacts",
+        "meta",
+        "native",
+        "parseSubmitResponse",
+        "parseTaskResult",
+        "protocols"
+      ],
+      "source": {
+        "file": "plugins/tasks/zhipu-video/plugin.js",
+        "line": 11
+      }
+    }
+  ],
+  "plugin_route_candidates": [
+    {
+      "method": "POST",
+      "path": "/ali/api/v1/services/aigc/multimodal-generation/generation",
+      "type": "submit",
+      "models": [
+        "wan2.7-image-pro",
+        "wan2.7-image",
+        "wan2.6-image",
+        "wan2.6-t2i",
+        "qwen-image",
+        "qwen-image-plus",
+        "qwen-image-max",
+        "qwen-image-2.0",
+        "qwen-image-2.0-pro",
+        "qwen-image-3.0",
+        "qwen-image-3.0-pro",
+        "qwen-image-edit",
+        "qwen-image-edit-plus",
+        "qwen-image-edit-max",
+        "z-image-turbo",
+        "qwen-image-plus-2026-01-09",
+        "qwen-image-max-2025-12-30",
+        "qwen-image-2.0-2026-03-03",
+        "qwen-image-2.0-pro-2026-03-03",
+        "qwen-image-2.0-pro-2026-04-22",
+        "qwen-image-2.0-pro-2026-06-22",
+        "qwen-image-edit-plus-2025-10-30",
+        "qwen-image-edit-plus-2025-12-15",
+        "qwen-image-edit-max-2026-01-16"
+      ],
+      "decode": "createImageTask",
+      "render": "imageCreated",
+      "retainResult": false,
+      "plugin": "alibaba",
+      "pinned": false,
+      "own_prefix": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/services/aigc/multimodal-generation/generation",
+      "type": "submit",
+      "models": [
+        "wan2.7-image-pro",
+        "wan2.7-image",
+        "wan2.6-image",
+        "wan2.6-t2i",
+        "qwen-image",
+        "qwen-image-plus",
+        "qwen-image-max",
+        "qwen-image-2.0",
+        "qwen-image-2.0-pro",
+        "qwen-image-3.0",
+        "qwen-image-3.0-pro",
+        "qwen-image-edit",
+        "qwen-image-edit-plus",
+        "qwen-image-edit-max",
+        "z-image-turbo",
+        "qwen-image-plus-2026-01-09",
+        "qwen-image-max-2025-12-30",
+        "qwen-image-2.0-2026-03-03",
+        "qwen-image-2.0-pro-2026-03-03",
+        "qwen-image-2.0-pro-2026-04-22",
+        "qwen-image-2.0-pro-2026-06-22",
+        "qwen-image-edit-plus-2025-10-30",
+        "qwen-image-edit-plus-2025-12-15",
+        "qwen-image-edit-max-2026-01-16"
+      ],
+      "decode": "createImageTask",
+      "render": "imageCreated",
+      "retainResult": false,
+      "plugin": "alibaba",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/alibaba/api/v1/services/aigc/multimodal-generation/generation",
+      "type": "submit",
+      "models": [
+        "wan2.7-image-pro",
+        "wan2.7-image",
+        "wan2.6-image",
+        "wan2.6-t2i",
+        "qwen-image",
+        "qwen-image-plus",
+        "qwen-image-max",
+        "qwen-image-2.0",
+        "qwen-image-2.0-pro",
+        "qwen-image-3.0",
+        "qwen-image-3.0-pro",
+        "qwen-image-edit",
+        "qwen-image-edit-plus",
+        "qwen-image-edit-max",
+        "z-image-turbo",
+        "qwen-image-plus-2026-01-09",
+        "qwen-image-max-2025-12-30",
+        "qwen-image-2.0-2026-03-03",
+        "qwen-image-2.0-pro-2026-03-03",
+        "qwen-image-2.0-pro-2026-04-22",
+        "qwen-image-2.0-pro-2026-06-22",
+        "qwen-image-edit-plus-2025-10-30",
+        "qwen-image-edit-plus-2025-12-15",
+        "qwen-image-edit-max-2026-01-16"
+      ],
+      "decode": "createImageTask",
+      "render": "imageCreated",
+      "retainResult": false,
+      "plugin": "alibaba",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/ali/api/v1/services/aigc/image-generation/generation",
+      "type": "submit",
+      "models": [
+        "wan2.7-image-pro",
+        "wan2.7-image",
+        "wan2.6-image",
+        "wan2.6-t2i"
+      ],
+      "decode": "createImageTask",
+      "render": "taskCreated",
+      "plugin": "alibaba",
+      "pinned": false,
+      "own_prefix": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/services/aigc/image-generation/generation",
+      "type": "submit",
+      "models": [
+        "wan2.7-image-pro",
+        "wan2.7-image",
+        "wan2.6-image",
+        "wan2.6-t2i"
+      ],
+      "decode": "createImageTask",
+      "render": "taskCreated",
+      "plugin": "alibaba",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/alibaba/api/v1/services/aigc/image-generation/generation",
+      "type": "submit",
+      "models": [
+        "wan2.7-image-pro",
+        "wan2.7-image",
+        "wan2.6-image",
+        "wan2.6-t2i"
+      ],
+      "decode": "createImageTask",
+      "render": "taskCreated",
+      "plugin": "alibaba",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/ali/api/v1/services/aigc/text2image/image-synthesis",
+      "type": "submit",
+      "models": [
+        "wan2.5-t2i-preview",
+        "wan2.2-t2i-flash",
+        "wan2.2-t2i-plus",
+        "wanx2.1-t2i-turbo",
+        "wanx2.1-t2i-plus",
+        "wanx2.0-t2i-turbo"
+      ],
+      "decode": "createImageTask",
+      "render": "taskCreated",
+      "plugin": "alibaba",
+      "pinned": false,
+      "own_prefix": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/services/aigc/text2image/image-synthesis",
+      "type": "submit",
+      "models": [
+        "wan2.5-t2i-preview",
+        "wan2.2-t2i-flash",
+        "wan2.2-t2i-plus",
+        "wanx2.1-t2i-turbo",
+        "wanx2.1-t2i-plus",
+        "wanx2.0-t2i-turbo"
+      ],
+      "decode": "createImageTask",
+      "render": "taskCreated",
+      "plugin": "alibaba",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/alibaba/api/v1/services/aigc/text2image/image-synthesis",
+      "type": "submit",
+      "models": [
+        "wan2.5-t2i-preview",
+        "wan2.2-t2i-flash",
+        "wan2.2-t2i-plus",
+        "wanx2.1-t2i-turbo",
+        "wanx2.1-t2i-plus",
+        "wanx2.0-t2i-turbo"
+      ],
+      "decode": "createImageTask",
+      "render": "taskCreated",
+      "plugin": "alibaba",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/ali/api/v1/services/aigc/image2image/image-synthesis",
+      "type": "submit",
+      "models": [
+        "wan2.5-i2i-preview",
+        "wanx2.1-imageedit"
+      ],
+      "decode": "createImageTask",
+      "render": "taskCreated",
+      "plugin": "alibaba",
+      "pinned": false,
+      "own_prefix": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/services/aigc/image2image/image-synthesis",
+      "type": "submit",
+      "models": [
+        "wan2.5-i2i-preview",
+        "wanx2.1-imageedit"
+      ],
+      "decode": "createImageTask",
+      "render": "taskCreated",
+      "plugin": "alibaba",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/alibaba/api/v1/services/aigc/image2image/image-synthesis",
+      "type": "submit",
+      "models": [
+        "wan2.5-i2i-preview",
+        "wanx2.1-imageedit"
+      ],
+      "decode": "createImageTask",
+      "render": "taskCreated",
+      "plugin": "alibaba",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/ali/api/v1/services/aigc/video-generation/video-synthesis",
+      "type": "submit",
+      "decode": "createVideoTask",
+      "render": "taskCreated",
+      "plugin": "alibaba",
+      "pinned": false,
+      "own_prefix": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/services/aigc/video-generation/video-synthesis",
+      "type": "submit",
+      "decode": "createVideoTask",
+      "render": "taskCreated",
+      "plugin": "alibaba",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/alibaba/api/v1/services/aigc/video-generation/video-synthesis",
+      "type": "submit",
+      "decode": "createVideoTask",
+      "render": "taskCreated",
+      "plugin": "alibaba",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/ali/api/v1/services/aigc/image2video/video-synthesis",
+      "type": "submit",
+      "decode": "createVideoTask",
+      "render": "taskCreated",
+      "plugin": "alibaba",
+      "pinned": false,
+      "own_prefix": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/services/aigc/image2video/video-synthesis",
+      "type": "submit",
+      "decode": "createVideoTask",
+      "render": "taskCreated",
+      "plugin": "alibaba",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/alibaba/api/v1/services/aigc/image2video/video-synthesis",
+      "type": "submit",
+      "decode": "createVideoTask",
+      "render": "taskCreated",
+      "plugin": "alibaba",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/ali/api/v1/tasks/:task_id",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "alibaba",
+      "pinned": false,
+      "own_prefix": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/tasks/:task_id",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "alibaba",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/alibaba/api/v1/tasks/:task_id",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "alibaba",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v3/contents/generations/tasks",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "doubao",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/doubao/api/v3/contents/generations/tasks",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "doubao",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v3/contents/generations/tasks/:task_id",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "doubao",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/doubao/api/v3/contents/generations/tasks/:task_id",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "doubao",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v3/images/generations",
+      "type": "submit",
+      "decode": "createImage",
+      "render": "imageCreated",
+      "retainResult": false,
+      "plugin": "doubao",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/doubao/api/v3/images/generations",
+      "type": "submit",
+      "decode": "createImage",
+      "render": "imageCreated",
+      "retainResult": false,
+      "plugin": "doubao",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/v1beta/models/:model",
+      "type": "submit",
+      "decode": "predictLongRunning",
+      "render": "operation",
+      "plugin": "google",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/google/v1beta/models/:model",
+      "type": "submit",
+      "decode": "predictLongRunning",
+      "render": "operation",
+      "plugin": "google",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/v1beta/models/:model/operations/:task_id",
+      "type": "query",
+      "render": "operation",
+      "plugin": "google",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/google/v1beta/models/:model/operations/:task_id",
+      "type": "query",
+      "render": "operation",
+      "plugin": "google",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/v1/video_generation",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "models": [
+        "MiniMax-Hailuo-2.3",
+        "MiniMax-Hailuo-2.3-Fast",
+        "MiniMax-Hailuo-02",
+        "T2V-01-Director",
+        "T2V-01",
+        "I2V-01-Director",
+        "I2V-01-live",
+        "I2V-01",
+        "S2V-01"
+      ],
+      "plugin": "hailuo",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/hailuo/v1/video_generation",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "models": [
+        "MiniMax-Hailuo-2.3",
+        "MiniMax-Hailuo-2.3-Fast",
+        "MiniMax-Hailuo-02",
+        "T2V-01-Director",
+        "T2V-01",
+        "I2V-01-Director",
+        "I2V-01-live",
+        "I2V-01",
+        "S2V-01"
+      ],
+      "plugin": "hailuo",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/v1/query/video_generation",
+      "type": "query",
+      "taskIdParam": "task_id",
+      "render": "taskStatus",
+      "plugin": "hailuo",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/hailuo/v1/query/video_generation",
+      "type": "query",
+      "taskIdParam": "task_id",
+      "render": "taskStatus",
+      "plugin": "hailuo",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/hailuo/v1/query/video_generation/:task_id",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "hailuo",
+      "pinned": false,
+      "own_prefix": true
+    },
+    {
+      "method": "GET",
+      "path": "/v1/files/retrieve",
+      "type": "query",
+      "taskIdParam": "file_id",
+      "render": "fileRetrieve",
+      "plugin": "hailuo",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/hailuo/v1/files/retrieve",
+      "type": "query",
+      "taskIdParam": "file_id",
+      "render": "fileRetrieve",
+      "plugin": "hailuo",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/v2/video_generation",
+      "type": "submit",
+      "decode": "createH3Task",
+      "render": "taskCreated",
+      "models": [
+        "MiniMax-H3",
+        "MiniMax-H3-Max"
+      ],
+      "plugin": "hailuo",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/hailuo/v2/video_generation",
+      "type": "submit",
+      "decode": "createH3Task",
+      "render": "taskCreated",
+      "models": [
+        "MiniMax-H3",
+        "MiniMax-H3-Max"
+      ],
+      "plugin": "hailuo",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/v2/query/video_generation/:task_id",
+      "type": "query",
+      "render": "h3TaskStatus",
+      "plugin": "hailuo",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/hailuo/v2/query/video_generation/:task_id",
+      "type": "query",
+      "render": "h3TaskStatus",
+      "plugin": "hailuo",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/common/v3/submit_task_v2",
+      "type": "submit",
+      "decode": "submitTask",
+      "render": "taskSubmitted",
+      "plugin": "jimeng",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/jimeng/api/common/v3/submit_task_v2",
+      "type": "submit",
+      "decode": "submitTask",
+      "render": "taskSubmitted",
+      "plugin": "jimeng",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/common/v3/get_result_v2",
+      "type": "dynamic",
+      "decode": "getResult",
+      "render": "taskResult",
+      "plugin": "jimeng",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/jimeng/api/common/v3/get_result_v2",
+      "type": "dynamic",
+      "decode": "getResult",
+      "render": "taskResult",
+      "plugin": "jimeng",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/jimeng-omnihuman/v1/videos",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "jimeng-omnihuman",
+      "pinned": false,
+      "own_prefix": true
+    },
+    {
+      "method": "GET",
+      "path": "/jimeng-omnihuman/v1/videos/:task_id",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "jimeng-omnihuman",
+      "pinned": false,
+      "own_prefix": true
+    },
+    {
+      "method": "POST",
+      "path": "/v1/videos/text2video",
+      "type": "submit",
+      "action": "text_to_video",
+      "decode": "decodeSubmit",
+      "render": "taskCreated",
+      "plugin": "kling",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/kling/v1/videos/text2video",
+      "type": "submit",
+      "action": "text_to_video",
+      "decode": "decodeSubmit",
+      "render": "taskCreated",
+      "plugin": "kling",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/v1/videos/image2video",
+      "type": "submit",
+      "action": "image_to_video",
+      "decode": "decodeSubmit",
+      "render": "taskCreated",
+      "plugin": "kling",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/kling/v1/videos/image2video",
+      "type": "submit",
+      "action": "image_to_video",
+      "decode": "decodeSubmit",
+      "render": "taskCreated",
+      "plugin": "kling",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/v1/videos/multi-image2video",
+      "type": "submit",
+      "action": "reference_to_video",
+      "decode": "decodeSubmit",
+      "render": "taskCreated",
+      "plugin": "kling",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/kling/v1/videos/multi-image2video",
+      "type": "submit",
+      "action": "reference_to_video",
+      "decode": "decodeSubmit",
+      "render": "taskCreated",
+      "plugin": "kling",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/v1/videos/omni-video",
+      "type": "submit",
+      "action": "reference_to_video",
+      "decode": "decodeSubmit",
+      "render": "taskCreated",
+      "plugin": "kling",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/kling/v1/videos/omni-video",
+      "type": "submit",
+      "action": "reference_to_video",
+      "decode": "decodeSubmit",
+      "render": "taskCreated",
+      "plugin": "kling",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/v1/videos/text2video/:task_id",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "kling",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/kling/v1/videos/text2video/:task_id",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "kling",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/v1/videos/image2video/:task_id",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "kling",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/kling/v1/videos/image2video/:task_id",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "kling",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/v1/videos/multi-image2video/:task_id",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "kling",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/kling/v1/videos/multi-image2video/:task_id",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "kling",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/v1/videos/omni-video/:task_id",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "kling",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/kling/v1/videos/omni-video/:task_id",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "kling",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/text-to-video/kling-4.0",
+      "type": "submit",
+      "action": "text_to_video",
+      "decode": "kling4TextToVideo",
+      "render": "kling4Created",
+      "plugin": "kling",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/kling/text-to-video/kling-4.0",
+      "type": "submit",
+      "action": "text_to_video",
+      "decode": "kling4TextToVideo",
+      "render": "kling4Created",
+      "plugin": "kling",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/image-to-video/kling-4.0",
+      "type": "submit",
+      "action": "image_to_video",
+      "decode": "kling4ImageToVideo",
+      "render": "kling4Created",
+      "plugin": "kling",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/kling/image-to-video/kling-4.0",
+      "type": "submit",
+      "action": "image_to_video",
+      "decode": "kling4ImageToVideo",
+      "render": "kling4Created",
+      "plugin": "kling",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/omni-video/kling-4.0",
+      "type": "submit",
+      "action": "reference_to_video",
+      "decode": "kling4OmniVideo",
+      "render": "kling4Created",
+      "plugin": "kling",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/kling/omni-video/kling-4.0",
+      "type": "submit",
+      "action": "reference_to_video",
+      "decode": "kling4OmniVideo",
+      "render": "kling4Created",
+      "plugin": "kling",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/tasks",
+      "type": "query",
+      "taskIdParam": "task_ids",
+      "render": "kling4Tasks",
+      "plugin": "kling",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/kling/tasks",
+      "type": "query",
+      "taskIdParam": "task_ids",
+      "render": "kling4Tasks",
+      "plugin": "kling",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/seed3d/v1/tasks",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "seed3d",
+      "pinned": false,
+      "own_prefix": true
+    },
+    {
+      "method": "GET",
+      "path": "/seed3d/v1/tasks/:task_id",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "seed3d",
+      "pinned": false,
+      "own_prefix": true
+    },
+    {
+      "method": "POST",
+      "path": "/suno/submit/:action",
+      "type": "submit",
+      "decode": "decodeSubmit",
+      "render": "renderSubmit",
+      "plugin": "sunoapi",
+      "pinned": false,
+      "own_prefix": true
+    },
+    {
+      "method": "POST",
+      "path": "/suno/fetch",
+      "type": "dynamic",
+      "decode": "decodeBatch",
+      "render": "renderTasks",
+      "plugin": "sunoapi",
+      "pinned": false,
+      "own_prefix": true
+    },
+    {
+      "method": "GET",
+      "path": "/suno/fetch/:task_id",
+      "type": "query",
+      "render": "renderTask",
+      "plugin": "sunoapi",
+      "pinned": false,
+      "own_prefix": true
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:project/locations/:location/publishers/google/models/:model",
+      "type": "dynamic",
+      "decode": "modelMethod",
+      "render": "operation",
+      "plugin": "vertex-ai",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/vertex-ai/v1/projects/:project/locations/:location/publishers/google/models/:model",
+      "type": "dynamic",
+      "decode": "modelMethod",
+      "render": "operation",
+      "plugin": "vertex-ai",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/v1beta1/projects/:project/locations/:location/publishers/google/models/:model",
+      "type": "dynamic",
+      "decode": "modelMethod",
+      "render": "operation",
+      "plugin": "vertex-ai",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/vertex-ai/v1beta1/projects/:project/locations/:location/publishers/google/models/:model",
+      "type": "dynamic",
+      "decode": "modelMethod",
+      "render": "operation",
+      "plugin": "vertex-ai",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/ent/v2/text2video",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "vidu",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/vidu/ent/v2/text2video",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "vidu",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/ent/v2/img2video",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "vidu",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/vidu/ent/v2/img2video",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "vidu",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/ent/v2/start-end2video",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "vidu",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/vidu/ent/v2/start-end2video",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "vidu",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/ent/v2/reference2video",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "vidu",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/vidu/ent/v2/reference2video",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "vidu",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/ent/v2/multiframe",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "vidu",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/vidu/ent/v2/multiframe",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "vidu",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/ent/v2/tasks/:task_id/creations",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "vidu",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/vidu/ent/v2/tasks/:task_id/creations",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "vidu",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/ent/v2/reference2image",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "vidu-image",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/vidu-image/ent/v2/reference2image",
+      "type": "submit",
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "vidu-image",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/ent/v2/tasks/:task_id/creations",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "vidu-image",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/vidu-image/ent/v2/tasks/:task_id/creations",
+      "type": "query",
+      "render": "taskStatus",
+      "plugin": "vidu-image",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/v1/videos/generations",
+      "type": "submit",
+      "decode": "createGeneration",
+      "render": "videoCreated",
+      "plugin": "xai",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/xai/v1/videos/generations",
+      "type": "submit",
+      "decode": "createGeneration",
+      "render": "videoCreated",
+      "plugin": "xai",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/v1/videos/edits",
+      "type": "submit",
+      "decode": "createEdit",
+      "render": "videoCreated",
+      "models": [
+        "grok-imagine-video"
+      ],
+      "plugin": "xai",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/xai/v1/videos/edits",
+      "type": "submit",
+      "decode": "createEdit",
+      "render": "videoCreated",
+      "models": [
+        "grok-imagine-video"
+      ],
+      "plugin": "xai",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/v1/videos/extensions",
+      "type": "submit",
+      "decode": "createExtension",
+      "render": "videoCreated",
+      "models": [
+        "grok-imagine-video"
+      ],
+      "plugin": "xai",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/xai/v1/videos/extensions",
+      "type": "submit",
+      "decode": "createExtension",
+      "render": "videoCreated",
+      "models": [
+        "grok-imagine-video"
+      ],
+      "plugin": "xai",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/v1/videos/:request_id",
+      "type": "query",
+      "taskIdParam": "request_id",
+      "render": "videoStatus",
+      "plugin": "xai",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/xai/v1/videos/:request_id",
+      "type": "query",
+      "taskIdParam": "request_id",
+      "render": "videoStatus",
+      "plugin": "xai",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/paas/v4/videos/generations",
+      "type": "submit",
+      "models": [
+        "cogvideox-flash"
+      ],
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "zhipu-video",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "POST",
+      "path": "/zhipu-video/api/paas/v4/videos/generations",
+      "type": "submit",
+      "models": [
+        "cogvideox-flash"
+      ],
+      "decode": "createTask",
+      "render": "taskCreated",
+      "plugin": "zhipu-video",
+      "pinned": true,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/paas/v4/async-result/:id",
+      "type": "query",
+      "taskIdParam": "id",
+      "render": "taskStatus",
+      "plugin": "zhipu-video",
+      "pinned": false,
+      "own_prefix": false
+    },
+    {
+      "method": "GET",
+      "path": "/zhipu-video/api/paas/v4/async-result/:id",
+      "type": "query",
+      "taskIdParam": "id",
+      "render": "taskStatus",
+      "plugin": "zhipu-video",
+      "pinned": true,
+      "own_prefix": false
+    }
+  ],
+  "runtime_conditions": [
+    "Factory plugins require successful CompilePlugin metadata/hook validation.",
+    "TaskPluginEnabled=false removes plugin generations, not fixed host protocol registrations.",
+    "Disabled factory keys and enabled active uploaded overrides alter effective plugins; override wins per key.",
+    "Generation preparer may reject conflicts, skip unpinned host-owned routes, retain incumbents, and group equal Gin path shapes.",
+    "Channels, credentials, model/group/actor policy and handler checks still govern actual requests."
+  ],
+  "fallbacks": [
+    {
+      "source": {
+        "file": "router/plugin-router.go",
+        "line": 352
+      },
+      "kind": "NoMethod",
+      "outcome": "405 for a method mismatch on an inner plugin path; not a route",
+      "auth": "Inner global dispatch/recovery/body cleanup only; production route TokenAuth chain does not execute on NoMethod."
+    },
+    {
+      "source": {
+        "file": "router/web-router.go",
+        "line": 25
+      },
+      "kind": "NoRoute",
+      "condition": "FRONTEND_BASE_URL empty, or master node ignores configured frontend URL",
+      "outcome": "Plugin dispatch first; otherwise frontend files, API-prefix 404 or SPA",
+      "auth": "Fallback AccessTokenAudit is audit, not unconditional login requirement."
+    },
+    {
+      "source": {
+        "file": "router/main.go",
+        "line": 32
+      },
+      "kind": "NoRoute",
+      "condition": "non-master node and FRONTEND_BASE_URL nonempty",
+      "outcome": "Plugin dispatch first; otherwise 301 to frontend URL preserving RequestURI",
+      "auth": "Fallback AccessTokenAudit is audit; matched plugin route uses TokenAuth."
+    }
+  ],
+  "auth_evidence": {
+    "host_resolver": {
+      "file": "router/task-plugin-protocol-router.go",
+      "line": 27
+    },
+    "plugin_handler": {
+      "file": "router/plugin-router.go",
+      "line": 108,
+      "chain": [
+        "pinRoute",
+        "NativeRouteCredential(keys...)",
+        "TokenAuth()",
+        "SystemPerformanceCheck()",
+        "ModelRequestRateLimit()",
+        "PrepareTaskPluginRoute()",
+        "Distribute()",
+        "controller.RelayTask"
+      ]
+    },
+    "bootstrap": {
+      "file": "main.go",
+      "note": "main initializes DB/options/sync/workers and global HTTP middleware; inventory harness never calls main."
+    }
+  },
+  "limitations": [
+    "Static plugin literals are not CompilePlugin validation. Unsupported computed relevant metadata must fail rather than execute.",
+    "Candidates include host conflicts and duplicate shapes; only isolated Go generation/inner engine output proves admission for an explicit synthetic configuration.",
+    "Fallbacks are rules, not additional API operations. No success coverage percentage is derived."
+  ]
+}
