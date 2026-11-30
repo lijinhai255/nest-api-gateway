@@ -16,10 +16,10 @@
 
 ## 当前状态
 
-2026-11-30独立预览已切换至后端`4971bf6bfdf6265633eeb6d9ed5863ca915999a2`、前端`4b59886b99f1beb0c7971c8253de887ed7cf14ff`，地址https://api-docs.allstack.me，Swagger为`/docs`。API与显式独立Worker使用复制库`gateway_go_compare_20261130`；原Go仍为https://ai.allstack.me，旧Nest库gateway保留。旧Nest账号不自动迁入比较库，预览使用Go快照中的用户名及原密码哈希；实际账号登录仍待用户验证。
+2026-11-30独立预览已切换至后端`ef991981ecd1ae97bdb0cadfc5f784de914ea6cb`、前端`4b59886b99f1beb0c7971c8253de887ed7cf14ff`，地址https://api-docs.allstack.me，Swagger为`/docs`。API与显式独立Worker使用复制库`gateway_go_compare_20261130`；原Go仍为https://ai.allstack.me，旧Nest库gateway保留。旧Nest账号不自动迁入比较库，预览使用Go快照中的用户名及原密码哈希；实际账号登录仍待用户验证。
 
 切换前逐字段核对真实复制库，结果`ok:true,differences:[]`。Go源快照未保存ServerAddress（使用进程默认值），Nest独立库额外保存加密的`ServerAddress=https://api-docs.allstack.me`作为唯一部署环境差异。除明确的环境适配外，快照值未变。快照不是实时同步，新操作只改变独立库。
 
-对应冻结树02bda2ba通过205单测、8静态契约、279真实PG/HTTP集成、5启动烟测，0失败/跳过；512MiB容器无OOM，生产依赖审计0漏洞。源码包SHA256、真实HTTPS文档/前端/401/404、原Go状态、Worker启动均复核通过；13历史任务未生成job，切换前pendingJobs为0。随后022根整合4971bf6通过206单测/8契约/305PG及HTTP/5烟测并已部署。升级前后真实用户余额/used/请求计数及推广字段逐字未变，历史credit为0；当前运行4971bf6包含022，不含后续023默认Key/IP片。部署与回退细节见[发布记录](../releases/2026-11-30-preview-4971bf6.md)。
+对应冻结树02bda2ba通过205单测、8静态契约、279真实PG/HTTP集成、5启动烟测，0失败/跳过；512MiB容器无OOM，生产依赖审计0漏洞。源码包SHA256、真实HTTPS文档/前端/401/404、原Go状态、Worker启动均复核通过；13历史任务未生成job，切换前pendingJobs为0。随后022根整合4971bf6通过206单测/8契约/305PG及HTTP/5烟测并已部署。升级前后真实用户余额/used/请求计数及推广字段逐字未变，历史credit为0；随后19030e4完成并部署023默认Key、IP/pin、024Root初始化与实际入账核验：210单测/8契约/351PG及HTTP/5烟测全绿。当前Go复制Root仅补一条system_setup运行marker，root_bootstrap_receipts为0，财务字段逐字未变；此Nest运行元数据不重写Go存档或映射业务字段。随后ef99198的具体组可计费选择器、默认模型CRUD及Go模型匹配经Root独立编译/84项定向回归和二次窄审后部署。当前不含025或026开发。部署与回退细节见[发布记录](../releases/2026-11-30-preview-ef99198.md)。
 
 全量Go迁移仍未完成。独立协议测试使用合成厂商/邮件服务；真实付费推理、外部邮件投递、支付、OAuth等不以样本代替验收。静态Go路由408声明及5动态未知有源码和权限链证据，不能据此计算业务完成比例。

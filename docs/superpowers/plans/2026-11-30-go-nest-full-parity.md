@@ -214,3 +214,13 @@ Seed3D任务实际宿主已在API/Worker装配，定价使用真实有效源码p
 ### 024 Root初始化完成生产整合
 
 a2ce704提供首次固定100M/Root User/加密模式/持久marker同事务；旧或导入Root仅修状态。f180dd5增加三种注册奖励实际UPDATE RETURNING守恒验证。生产两实体与根AppModule fixture接入后，493b072f完整210单测/8契约/351PG及HTTP/5启动检查通过，0失败/跳过；仅修正旧Key测试的Root0假设为前后真实余额相等。当前公开4971，下一发行将包含023、IP/pin、024与实写核验；selector/auto/负余额及其他阶段仍继续。
+
+
+### 19030e4已部署
+
+独立预览现运行19030e4（前端4b），含默认Key/IP/pin/Root生命周期与实际入账核验；复制库旧用户财务字段未改，Root仅marker1、bootstrap receipt0。HTTPS/对应源码/Worker/原Go状态验证通过，旧容器及数据库备份保留。ef991具体组selector与可计费pin已单独提交，正在Root定向复核；025完整signed/free/鉴权和026 GitHub完整安全生命周期为独立实现中，未纳公开能力。
+
+
+### ef99198已部署
+
+具体组可计费selector/default_model CRUD、权限收缩重验和不同Go模型匹配已完成，Root固定版本84项定向回归/独立窄审通过后发布。复制库财务字段无变化、原Go正常，前端仍4b。后续025 signed/free/鉴权与026 GitHub实现隔离，不将WIP放进线上；其余阶段仍按未勾选范围推进。

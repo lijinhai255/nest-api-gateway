@@ -93,3 +93,8 @@
 2026-11-30：a2ce704的Root独立bootstrap、f180dd5注册资金RETURNING核验、023默认Key、6e8 IP/pin及根实体注册统一冻结493b072f。Node24/512MiB独立容器typecheck/build、210单测、8静态契约、351真实PG/HTTP、5启动检查全绿，0失败/跳过。仅一次旧ApiKeys测试硬编码Root余额0出现RED；改成真实创建前后钱包相等（不放宽Key不动资金合同），固定后完整重跑通过。实际production Root fixture先复现缺两实体RED，再验证Repository关联/100M/两模式/无signup与Key副作用/重启不补钱。
 
 独立窄审72f33151的两实体/NO ACTION与f180逐字段资产守恒通过；本域29项启动/旧Auth及22项创建资金、62项关联HTTP另有记录。数据库触发器抑制/改写被合成故障用例发现并修正，未在真实库观察此类故障；不是线上事故。固定源码不含尚在开发的selector或signed025，不以已写WIP为完成。当前公开部署仍4971，下一发布另记。
+
+
+## ef99198选择器与默认模型CRUD
+
+固定提交ef991981全源码typecheck/编译、Root独立84项定向unit/HTTP/PG回归全部通过（59.65秒，0失败/跳过）；包含C片原62项及Root初始化/默认Key生产关系、纯模型/IP合同。B逐段核对Go来源、完整metadata冻结编译与5纯策略测试，无确认P1/P2。随后单独构建部署ef99198，仍用同一复制库；金额字段不变、历史Root未发钱、marker保持1、Worker和原Go健康。025/026 WIP均不含此源码包；后续完整回归另记录。
