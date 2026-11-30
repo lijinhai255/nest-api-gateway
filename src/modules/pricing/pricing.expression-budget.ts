@@ -36,6 +36,12 @@ function render(node:ExpressionNode):string {
  */
 export function expressionBudget(snapshot:PriceSnapshot,input:QuoteInput,task?:{bounds:TaskUsageBounds}):{amount:number;snapshot:PriceSnapshot} {
   const compiled=compileBillingExpression(snapshot.expression??'');if(compiled.status!=='ready')throw new BadRequestException('Invalid billing expression');
+  // requestStrings跟踪请求派生字符串节点；只有折叠为布尔/数值后才能进入持久化快照。
+  const requestStrings = new WeakSet<ExpressionNode>();
+  /** @param node 当前AST。 @returns 是否依赖用量或必须保留的tier/fixed标注，不检查字符串字面量中的单词。 */
+  const dependsOnUsage=(node:ExpressionNode):boolean=>node.kind==='variable'||node.kind==='call'&&(['u','tier','fixed'].includes(node.name)||node.args.some(dependsOnUsage))||node.kind==='unary'&&dependsOnUsage(node.operand)||node.kind==='binary'&&(dependsOnUsage(node.left)||dependsOnUsage(node.right))||node.kind==='conditional'&&(dependsOnUsage(node.condition)||dependsOnUsage(node.yes)||dependsOnUsage(node.no));
+  /** @param node 绑定后AST。 @returns 是否仍直接保留请求原字符串，发现即拒绝预留。 */
+  const containsRequestString=(node:ExpressionNode):boolean=>requestStrings.has(node)||node.kind==='call'&&node.args.some(containsRequestString)||node.kind==='unary'&&containsRequestString(node.operand)||node.kind==='binary'&&(containsRequestString(node.left)||containsRequestString(node.right))||node.kind==='conditional'&&(containsRequestString(node.condition)||containsRequestString(node.yes)||containsRequestString(node.no));
   // now 在预留时冻结，结算跨越峰时边界也保持原价格。
   const now=input.now??new Date();
   /** @param node 原AST。 @returns 请求/时间函数绑定为必要标量后的AST。 */
@@ -60,13 +66,16 @@ export function expressionBudget(snapshot:PriceSnapshot,input:QuoteInput,task?:{
           else value=Object.entries(input.request.headers??{}).find(([name])=>name.trim().toLowerCase()===path.trim().toLowerCase())?.[1]?.trim()??'';
         }else value=timeInBillingZone(now,path)[node.name as TimeFunction];
         if(value!==null&&!['number','boolean','string'].includes(typeof value)||typeof value==='number'&&!Number.isFinite(value))throw new BadRequestException('Billing context must be a finite scalar');
-        return{kind:'literal',value:value as number|string|boolean|null,start:node.start,end:node.end};
+        // literal记录来源节点，后续折叠会替换节点；残留请求字符串不会被渲染进持久化表达式。
+        const literal:ExpressionNode={kind:'literal',value:value as number|string|boolean|null,start:node.start,end:node.end};
+        if(typeof value==='string'&&(node.name==='param'||node.name==='header'))requestStrings.add(literal);
+        return literal;
       }
     }else if(node.kind==='unary')bound={...node,operand:bind(node.operand)};
     else if(node.kind==='binary')bound={...node,left:bind(node.left),right:bind(node.right)};
     else bound={...node,condition:bind(node.condition),yes:bind(node.yes),no:bind(node.no)};
     // 不含token的条件折叠为bool/number，避免把请求字符串存进账本。
-    if(!render(bound).match(/\b(?:p|c|len|cr|cc|cc1h|cc12h|img|img_cr|img_o|ai|ao|image_count)\b|\b(?:tier|fixed)\s*\(/u)){
+    if(!dependsOnUsage(bound)){
       try{const evaluated=scalar(evaluate(bound));if(evaluated!==undefined)return{kind:'literal',value:evaluated,start:node.start,end:node.end};}catch{/* 由预算求值给出统一错误，不能把异常当零价。 */}
     }
     return bound;
@@ -127,7 +136,9 @@ export function expressionBudget(snapshot:PriceSnapshot,input:QuoteInput,task?:{
     if(node.operator==='%'){if(right.lo<=0)throw new BadRequestException('Billing modulo budget is unbounded');return range(-Math.max(Math.abs(right.lo),Math.abs(right.hi)),Math.max(Math.abs(right.lo),Math.abs(right.hi)));}
     throw new BadRequestException('Unsupported billing budget operation');
   };
-  const ast=bind(compiled.ast),cost=numeric(evaluate(ast));
+  const ast=bind(compiled.ast);
+  if(containsRequestString(ast))throw new BadRequestException('Billing request strings must be reducible to non-sensitive pricing facts');
+  const cost=numeric(evaluate(ast));
   if(cost.hi<0)throw new BadRequestException('Billing expression budget is negative');
   // 浮点表达式的上界增加机器精度余量；最终仍使用精确十进制向上取整。
   const high=Math.max(0,cost.hi),upper=high===0?0:high+Math.max(Number.EPSILON*high*64,Number.MIN_VALUE);

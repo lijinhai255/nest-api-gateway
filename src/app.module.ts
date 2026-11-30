@@ -13,9 +13,14 @@ import { TasksApiModule } from './modules/tasks/tasks-api.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { StatusModule } from './modules/status/status.controller.js';
 import { CommonModule } from './common/common.module.js';
+import { ObservabilityModule } from './modules/observability/observability.module.js';
+import { CatalogModule } from './modules/catalog/catalog.module.js';
+import { PluginsModule } from './modules/plugins/plugins.module.js';
+import { RequestProcessingModule } from './modules/request-processing/request-processing.module.js';
+import { PricingModule } from './modules/pricing/pricing.module.js';
 
 /** 装配 HTTP API 使用的业务模块，供 main.ts 启动。 */
 @Module({
-  imports: [AppConfigModule, CommonModule, AuthModule, ModelsModule, UsersModule, ApiKeysModule, ChannelsModule, ProvidersModule, RelayModule, BillingModule, UsageModule, TasksApiModule, HealthModule, StatusModule],
+  imports: [AppConfigModule, CommonModule, AuthModule, ModelsModule, UsersModule, ApiKeysModule, ChannelsModule, ProvidersModule, RelayModule, BillingModule, UsageModule, TasksApiModule, HealthModule, ObservabilityModule, CatalogModule, PricingModule, PluginsModule, RequestProcessingModule, StatusModule],
 })
 export class AppModule {}

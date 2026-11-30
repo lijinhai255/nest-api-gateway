@@ -11,11 +11,12 @@ class ResponseBoundary extends EventEmitter {
   end() { this.writableEnded = true; }
   json() { this.writableEnded = true; }
 }
-/** 创建只替代外部系统边界的 Relay，保留真实编排逻辑。 */
-function createRelay(billing, provider) {
-  return new RelayService({ requireUser: async () => ({ user: { id: 1 }, sessionId: 'test' }) }, {}, { select: async () => ({ id: 1, name: 'fixture' }), recordFailure: async () => {} }, provider, { price: async () => ({ inputRate: 1, outputRate: 1 }) }, billing);
+/** @param billing 账务边界与记录器。 @param provider 网络边界或真实预检实现。 @param channel 已选渠道，默认无网络的合成配置。 @returns 保留真实取消/终态编排的Relay。 */
+function createRelay(billing, provider, channel = { id: 1, name: 'fixture' }) {
+  // 生命周期测试将分组、定价与指标作为外部边界；具体费用由PG与Go golden套件验证。
+  return new RelayService({ requireUser: async () => ({ user: { id: 1, group: 'default' }, sessionId: 'test' }) }, {}, { select: async () => channel, recordFailure: async () => {} }, typeof provider.preflight === 'function' ? provider : { preflight: () => {}, ...provider }, { assertGroup: async () => {} }, billing, { recordPerformance: async () => true }, { snapshot: async () => ({}), quote: () => ({ amount: 1000, snapshot: {} }) });
 }
-const request = { body: { model: 'fixture', messages: [{ role: 'user', content: 'hello' }], stream: true, max_tokens: 32 } };
+const request = { headers: {}, body: { model: 'fixture', messages: [{ role: 'user', content: 'hello' }], stream: true, max_tokens: 32 } };
 
 test('disconnect during reservation refunds without dispatching upstream', async () => {
   let reserveStarted, releaseReservation;
@@ -36,4 +37,24 @@ test('usage in an incomplete SSE stream is not treated as final billable usage',
   const provider = { complete: async () => new Response('data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":1}}\n\n', { headers: { 'content-type': 'text/event-stream' } }) };
   await createRelay(billing, provider).handle(request, new ResponseBoundary(), true);
   assert.equal(finalizations[0][1], 'uncertain'); assert.equal(finalizations[0][2], undefined);
+});
+
+/** 新内容使较早累计usage过时；没有更新后的用量时不得按旧值结算。 */
+test('new streamed content after a usage candidate requires a later usage total', async () => {
+  const finalizations=[];
+  const billing={reserve:async()=>({requestId:'fixture'}),finalize:async(...args)=>{finalizations.push(args);return {state:args[1]==='success'?'settled':'pending',quota:0};}};
+  const stream='data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":1}}\n\ndata: {"choices":[{"delta":{"content":"more tokens"}}],"usage":null}\n\ndata: [DONE]\n\n';
+  const provider={complete:async()=>new Response(stream,{headers:{'content-type':'text/event-stream'}})};
+  await createRelay(billing,provider).handle(request,new ResponseBoundary(),true);
+  assert.equal(finalizations[0][1],'uncertain');assert.equal(finalizations[0][2],undefined);
+});
+
+/** 明确未出站的白名单错误不能冻结用户额度。 */
+test('local upstream configuration is checked before any reservation or fetch',async()=>{
+ const {ProviderService}=await import('../../dist/modules/providers/provider.service.js');
+ const previous=process.env.CHANNEL_ALLOWED_HOSTS;const originalFetch=globalThis.fetch;process.env.CHANNEL_ALLOWED_HOSTS='api.openai.com';
+ const events=[];globalThis.fetch=async()=>{events.push('network');throw new Error('Must not fetch');};
+ const billing={reserve:async()=>{events.push('reserve');return{requestId:'fixture'};},finalize:async()=>{events.push('finalize');return{state:'pending',quota:0};}};
+ try{await assert.rejects(createRelay(billing,new ProviderService(),{id:1,name:'blocked',type:1,base_url:'https://blocked.invalid',key:'fixture'}).handle(request,new ResponseBoundary(),true));assert.deepEqual(events,[]);}
+ finally{globalThis.fetch=originalFetch;if(previous===undefined)delete process.env.CHANNEL_ALLOWED_HOSTS;else process.env.CHANNEL_ALLOWED_HOSTS=previous;}
 });

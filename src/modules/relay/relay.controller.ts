@@ -59,7 +59,7 @@ export class RelayController {
   @Post('pg/chat/completions')
   @ApiBearerAuth('session')
   @ApiOperation({ summary: '前端 Playground 聊天（登录用户额度）' })
-  @ApiBody({ schema: { ...chatSchema, properties: { ...chatSchema.properties, group: { type: 'string', enum: ['default'], default: 'default' } } } })
+  @ApiBody({ schema: { ...chatSchema, properties: { ...chatSchema.properties, group: { type: 'string', description: '当前用户被授权的具体组；省略继承用户所属组' } } } })
   @ApiProduces('application/json', 'text/event-stream')
   async playground(@Req() req: Request, @Res() response: Response): Promise<void> { return this.relay.handle(req, response, true); }
 }

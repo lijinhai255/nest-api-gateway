@@ -70,9 +70,9 @@ test('TypeORM preserves migrated data, structured SQL results, row locks and tra
       await service.onModuleInit();
       assert.equal((await service.query('SELECT count(*)::int AS count FROM usage_logs')).rows[0].count, 1);
     });
-    await suite.test('ten entities map real relations without cascade on ledger/history references', async () => {
-      assert.equal(gatewayEntities.length, 10);
-      assert.equal(service.dataSource.entityMetadatas.length, 10);
+    await suite.test('registered entities map real relations without cascade on ledger/history references', async () => {
+      assert.equal(service.dataSource.entityMetadatas.length, gatewayEntities.length);
+      for (const table of ['users','usage_logs','go_source_rows','go_quota_data','go_perf_metrics','models','vendors','user_access_tokens','two_fas','two_fa_backup_codes','auth_flows','task_plugins','task_history']) assert.ok(service.dataSource.entityMetadatas.some(entity=>entity.tableName===table),table);
       const metadata = (name) => service.dataSource.entityMetadatas.find((entity) => entity.tableName === name);
       assert.equal(metadata('auth_sessions').relations.find((relation) => relation.propertyName === 'user').onDelete, 'CASCADE');
       assert.equal(metadata('auth_proofs').relations.find((relation) => relation.propertyName === 'session').joinColumns[0].databaseName, 'session_id');

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { UpstreamError } from './provider.errors.js';
 import { applyChannelOptions, protocolBaseUrl } from './provider.options.js';
 import { geminiRequest, geminiCompletion, geminiStream, readNativeJson } from './adapters/gemini/gemini.adapter.js';
@@ -54,6 +54,19 @@ export function validateBaseUrl(baseUrl: string): string {
 /** OpenAI 兼容协议出站适配；不重试、不透传客户端认证头，不修改额度。 */
 @Injectable()
 export class ProviderService {
+  /**
+   * 在额度预留之前验证确定的本地配置与协议转换，不发网络请求、不改变输入。
+   * @param channel 服务端冻结的渠道配置。
+   * @param prepared 已应用渠道映射/覆盖的OpenAI标准请求体。
+   * @returns 本地条件就绪后完成，未知网络结果仍只能由实际出站后判断。
+   * @throws 白名单/URL错误503；协议不支持由转换器明确拒绝，均不消耗预留额度。
+   */
+  preflight(channel:ProviderChannel,prepared:Record<string,unknown>):void {
+    try { validateBaseUrl(protocolBaseUrl(channel)); }
+    catch { throw new ServiceUnavailableException('Upstream channel configuration is not ready'); }
+    if(channel.type===24)geminiRequest(prepared);
+  }
+
   /**
    * 将聊天请求发送到渠道，保留原始响应供 Relay 转发普通 JSON 或 SSE。
    * @param channel 服务端渠道配置，密钥不会写入异常文案。

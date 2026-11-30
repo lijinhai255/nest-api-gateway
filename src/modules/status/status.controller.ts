@@ -15,6 +15,8 @@ export class StatusController {
   status() {
     return { success: true, message: '', data: {
       system_name: 'Nest API Gateway', version: '0.2.0-compat-preview', start_time: Math.floor(Date.now() / 1000 - process.uptime()),
+      // footer_html只接受部署者明确配置的公开HTML，复用前端现有署名/源码下载入口。
+      footer_html: process.env.PUBLIC_FOOTER_HTML ?? '',
       password_login_enabled: true, password_login_encryption_enabled: false,
       register_enabled: false, password_register_enabled: false, oauth_register_enabled: false,
       github_oauth: false, discord_oauth: false, oidc_enabled: false, linuxdo_oauth: false, telegram_oauth: false,

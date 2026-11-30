@@ -230,5 +230,13 @@ test('administrator password reset fences pending second-factor login flows', as
     const fresh = (await request('/api/user/login', { username: 'reset-user', password: 'Reset8!!' })).body.data;
     assert.equal(fresh.require_verification, true);
     assert.equal((await request('/api/user/login/verify', { flow_token: fresh.flow_token, code: codeFor(secret) })).body.success, true);
+    // 禁用再启用也必须永久废弃旧密码已取得的第二因子flow，不能只撤销现有session。
+    const beforeStatus = (await request('/api/user/login', { username:'reset-user',password:'Reset8!!' })).body.data;
+    for (const action of ['disable','enable']) {
+      const statusProof=(await request('/api/verify',{method:'password',password,scope:'admin.user.manage',context:{user_id:owner,action}},root.access_token)).body.data.proof_token;
+      assert.equal((await request('/api/user/manage',{id:owner,action},root.access_token,statusProof)).body.success,true);
+    }
+    const staleStatus=await request('/api/user/login/verify',{flow_token:beforeStatus.flow_token,code:codeFor(secret)});
+    assert.equal(staleStatus.body.success,false); assert.equal(staleStatus.body.code,'AUTH_FLOW_INVALID');
   } finally { await app?.close(); await admin.query(`DROP SCHEMA "${schema}" CASCADE`); await admin.end(); process.env.DATABASE_URL = originalURL; }
 });

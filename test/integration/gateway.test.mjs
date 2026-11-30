@@ -114,14 +114,14 @@ test('dashboard, price controls, owner filtering and uncertain usage match persi
   let response = await request('/api/pricing', { token: userToken });
   assert.equal(response.status, 200, response.text); assert.equal(response.json.data[0].model_name, 'fixture-model');
   assert.deepEqual(response.json.supported_endpoint.openai, { path: '/v1/chat/completions', method: 'POST' });
-  assert.deepEqual(response.json.usable_group.default, { desc: '默认分组', ratio: 1 });
+  assert.equal(response.json.usable_group.default, 'Default group');
   response = await request('/api/gateway/prices/fixture-model', { method: 'PUT', token: userToken, body: { input_rate: 2, output_rate: 3 } }); assert.equal(response.status, 403);
   response = await request('/api/gateway/prices/fixture-model', { method: 'PUT', body: { input_rate: 2, output_rate: 3 } }); assert.equal(response.status, 200);
   response = await request('/pg/chat/completions', { method: 'POST', token: userToken, body: { model: 'fixture-model', messages: [{ role: 'user', content: 'hello' }], max_tokens: 32 } }); assert.equal(response.status, 200, response.text);
   response = await request('/api/log/self/stat', { token: userToken }); assert.equal(response.json.data.quota, 60);
   response = await request('/api/data/self', { token: userToken }); assert.equal(response.json.data.reduce((sum, row) => sum + row.quota, 0), 60);
-  response = await request('/api/data/flow/self', { token: userToken }); assert.equal(response.json.data.reduce((sum, row) => sum + row.count, 0), 3);
-  response = await request('/api/log/self?username=root', { token: userToken }); assert.equal(response.json.data.total, 0);
+  response = await request(`/api/data/flow/self?start_timestamp=${Math.floor(Date.now()/3600000)*3600}&end_timestamp=${Math.floor(Date.now()/1000)}`, { token: userToken }); assert.equal(response.json.data.reduce((sum, row) => sum + row.count, 0), 3);
+  response = await request('/api/log/self?username=root', { token: userToken }); assert.equal(response.json.data.total, 4); assert.ok(response.json.data.items.every(row=>row.user_id===userId));
   response = await request('/api/log', { token: userToken }); assert.equal(response.status, 403);
   response = await request('/api/user/self', { token: userToken }); const before = response.json.data.quota;
   response = await request('/pg/chat/completions', { method: 'POST', token: userToken, body: { model: 'fixture-model', messages: [{ role: 'user', content: 'missing-usage' }], max_tokens: 32 } }); assert.equal(response.status, 502);

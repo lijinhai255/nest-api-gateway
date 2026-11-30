@@ -1,6 +1,6 @@
 # Nest API Gateway
 
-NestJS 12 / TypeORM 1.1.3 / TypeScript ESM / Node.js 24 实现的 AI 网关兼容预览。以独立 New API 前端作为调用方，提供可运行的认证、渠道、令牌、文本聊天和整数账务闭环。
+NestJS 12 / TypeORM 1.1.3 / TypeScript ESM / Node.js 24 实现的 AI 网关兼容预览。以独立 New API 前端作为调用方，按固定 Go 源码基线迁移认证、渠道、令牌、模型目录、文本转发与账务，支持独立数据库对照。
 
 在线接口文档：[Swagger UI](https://api-docs.allstack.me/docs) · [OpenAPI JSON](https://api-docs.allstack.me/docs-json)
 
@@ -10,17 +10,21 @@ NestJS 12 / TypeORM 1.1.3 / TypeScript ESM / Node.js 24 实现的 AI 网关兼�
 
 | 模块 | 已实现 |
 | --- | --- |
-| 认证 | 首次空库 root 初始化、口令登录、短期随机 Bearer、HttpOnly 刷新 Cookie、轮换/注销、单次敏感操作 proof |
-| 用户 | root 创建普通用户、分页搜索、资料/密码修改、会话撤销、并发安全额度调整、启停 |
-| 渠道 | OpenAI 兼容渠道、AES-GCM 凭证加密、启停/优先级、模型映射、真实上游诊断、401/403 自动禁用 |
-| API Key | 所有者隔离的签发/搜索/编辑/删除/查看、期限/模型限制、有限或无限令牌额度 |
-| 调用 | `/v1/models`、普通与 SSE `/v1/chat/completions`、前端 `/pg/chat/completions` |
-| 持久化 | TypeORM 唯一 DataSource、十表 EntitySchema、Repository/QueryBuilder 查询、QueryRunner 行锁事务；原 SQL 迁移兼容升级 |
-| 账务 | PostgreSQL 行锁预留、价格快照、幂等结算/明确失败退额、未知费用保留待对账 |
-| 查询 | 用户/root 用量日志、费用与吞吐、仪表盘时序和流向、待对账预留列表 |
-| 文档 | 从实际控制器生成 `/docs` 和 `/docs-json`，53条路径、63个操作（当前版本） |
+| 认证 | Argon2id/scrypt/兼容旧bcrypt，登录与轮换、会话撤销、作用域PAT、TOTP/恢复码、单次敏感操作proof与并发actor重验 |
+| 用户 | root用户管理、偏好/语言/侧栏、密码变更与注销；Go软删除和认证版本兼容 |
+| 渠道 | OpenAI、原生Gemini、智谱、火山文本适配，分组、优先级CAS预览/提交/撤销、批量/标签、模型映射与已支持参数覆盖 |
+| 目录 | 模型/厂商/预填组CRUD、搜索、引用关系、元数据同步预览/选择应用；按可用组过滤 |
+| API Key | 48字符Go凭证与Nest凭证、所有者隔离、期限/模型/分组与额度；IP/自动分组等策略尚待补齐 |
+| 调用 | `/v1/models`、OpenAI纯文本普通/SSE聊天、前端Playground；真实取消、有效usage终态和测量 |
+| 持久化 | TypeORM唯一DataSource、显式EntitySchema与QueryRunner事务；SQL内容校验迁移、禁止synchronize |
+| 账务 | Go倍率/按次/表达式与缓存细分、不可变价格快照、零价请求；预留/结算/退款/未知保留，可信任务终态对账 |
+| 插件 | 21份原版内置工厂真实编译，隔离QuickJS进程、版本/摘要/启停/市场校验；请求实例与真实dry-run。目录明确标识尚未注册的宿主能力 |
+| 历史与观测 | Go历史日志/任务、原仪表盘聚合与性能桶，加新Nest真实样本；按角色/组投影、待对账预留与实际节点信息 |
+| 文档 | 实际控制器生成的Swagger与OpenAPI；路由审计区分路径存在和业务验收 |
 
-**这是一版可联调的基础闭环，尚未实现完整 New API 的所有功能。** 当前只支持 `default` 分组和 OpenAI 兼容的纯文本聊天；委派管理员、OAuth/MFA、钱包支付、订阅、插件、多密钥、工具调用、图片/音频/视频及 FASHN 换装任务未实现。不支持的操作明确返回501，前端按能力配置隐藏入口。Worker 当前只初始化并关闭容器，没有 Redis/BullMQ 消费者。
+**全量迁移仍在进行，本分支尚不能替换Go全部业务。** 完整委派权限、注册/邮件恢复/OAuth/Passkey、钱包支付/订阅、其他厂商、多模态/Responses/Realtime、完整插件任务宿主及导出/清理等仍按[总计划](docs/superpowers/plans/2026-11-30-go-nest-full-parity.md)推进。不支持的分支明确失败，不将下载/编译过的插件冒充可执行厂商。当前独立Worker入口仍只初始化，不自动重发任何历史任务。
+
+实际Go快照在独立对照库中保留2用户、5渠道、13令牌、356日志、13历史任务、39用量聚合和31性能桶；所有38张源表另加密存档。原Go库、旧Nest库均保留，导入不重扣款、不激活原会话。线上部署进度和验证范围见[迁移基线](docs/compatibility/baseline.md)。
 
 数据库字段与接口契约见 [兼容范围](docs/compatibility.md)，安全边界见 [认证说明](docs/auth-security.md)，协作规范见 [AGENTS.md](AGENTS.md)。
 
@@ -52,8 +56,9 @@ docker compose --env-file .env -f deploy/compose.yaml up -d --build
 
 ## 费率与失败处理
 
-500000额度单位等于1USD。未配置模型默认输入/输出均为 **1额度单位/token的测试费率**，不代表厂商成本。root 使用 `PUT /api/gateway/prices/:model` 配置正式网关费率；输入/输出均为整数额度单位/token。
+500000额度单位等于1USD。已复制Go配置的库使用原ModelRatio、CompletionRatio、ModelPrice、GroupRatio、缓存与表达式设置；通过`/api/option/model_pricing`管理版本化价格。历史请求按自己的快照解释，配置变更不重算已结束账务。未知/缺少必要费率的导入模型拒绝调用，不使用演示价格收费。
 
+仅未导入且未启用Go定价设置的旧预览库保留1单位/token演示费率与`PUT /api/gateway/prices/:model`扩展，以兼容早期调试数据。
 调用前按 UTF-8 输入字节数加固定开销预留预算，输出默认限制1024 token，最多8192。收到完整成功响应及有效 usage 后，按真实 token 结算并退回多余预留。明确上游HTTP失败全额退回；超时、断流、缺失usage、超出预算或在途余额溢出保留预算，并写明原因。root 可在 `GET /api/gateway/ledger/pending` 查看，需按上游账单对账；当前没有自动对账/退款任务。进程崩溃遗留的 reserved 也保持可见。
 
 上游域名必须进入 `CHANNEL_ALLOWED_HOSTS` 精确白名单。模型调用与渠道测试会产生真实上游请求；项目自动测试只使用本地协议样本，不证明真实付费厂商已验收。
@@ -66,7 +71,7 @@ npm run build
 npm run test:unit
 # .env 必须指向明确授权的测试库；创建并清理随机 schema，不用于生产库。
 npm run test:integration
-npm run smoke
+npm run smoke # 自动创建并清理随机schema，不在public迁移或初始化账户
 ```
 
 完整集成采用单进程并发度，避免在轻量测试数据库上同时开过多连接。见 [验证记录](docs/verification.md)。
@@ -91,7 +96,14 @@ nest-api-gateway/
 │       ├── users/                  # 用户
 │       ├── api-keys/               # 网关调用凭证
 │       ├── channels/               # 上游渠道与路由策略
-│       ├── models/                 # 模型目录与别名
+│       ├── models/                 # 可见目录与分组
+│       ├── catalog/                # 模型/厂商/预填组元数据
+│       ├── security/               # PAT、会话、TOTP与proof
+│       ├── pricing/                # Go定价/表达式/任务报价
+│       ├── plugins/                # 内置工厂/隔离执行与版本管理
+│       ├── request-processing/     # 请求插件实例与dry-run
+│       ├── task-runtime/           # 历史任务；宿主执行按计划接入
+│       ├── observability/          # 性能桶与真实运行信息
 │       ├── relay/                  # 同步和流式请求编排
 │       ├── providers/
 │       │   ├── contracts/          # 厂商适配契约
@@ -131,3 +143,7 @@ nest-api-gateway/
 控制器处理 HTTP，业务服务编排授权和事务，DatabaseService 统一连接池与版本迁移，ProviderService 只负责受控上游协议。账务由 BillingService 统一修改。凭证只存散列或认证加密密文，不记录请求提示词及模型输出。
 
 后续扩展见 [架构说明](docs/architecture.md) 和 [实现进度](docs/implementation-order.md)。
+
+## 来源与许可证
+
+本项目移植部分 Go New API 业务规则、表达式逻辑及内置插件，保留[LICENSE](LICENSE)、[NOTICE](NOTICE)与来源基线。公开部署必须同时提供对应发布版本的可获取源码；源码包不得包含环境文件、真实快照、凭证或本地工作目录。

@@ -11,3 +11,5 @@
 文本聊天计价/缓存分类与任务固定价、u()预算及结算均已提供；任务宿主调用合同见[TASK_PRICING.md](TASK_PRICING.md)，是否可执行由真实插件Runtime注册决定。工具附加费用、Realtime专用音频价格、DALL-E尺寸/质量规则、按图数量及厂商特殊用量重映射仍需要相应宿主协议；当前文本Relay不开放这些请求。转换不能无损表达相关模态规则时返回 `unsupported_reason`，不输出貌似成功的通用替代价。缓存/任务预算故意保守，不能把预留额度当作实际消费。
 
 来源：原仓库 `QuantumNous/new-api`，本地提交 `f7561205e2b0da1ce72b885cd917b8baf07ffac0`。静态默认由 `setting/ratio_setting` 提取；`expression/{parser,runtime,types}.ts` 保留原前端实现和版权头；公开 golden `test/fixtures/pricing/frontend_simulation.json` 来源 `pkg/billingexpr/testdata`。许可见同目录 `UPSTREAM-LICENSE.txt`（AGPL-3.0-or-later）。没有复制私有快照或任何凭证。
+
+请求字符串仅允许在预留前折叠成布尔或数值定价事实；不能安全折叠的param/header字符串依赖会在出站前拒绝，避免把原始提示词或请求头写进账务快照。纯Nest旧预览库的整数扩展价优先于内置默认；导入Go或保存Go定价后不允许这种回退。

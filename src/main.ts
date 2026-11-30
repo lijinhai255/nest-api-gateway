@@ -5,6 +5,7 @@ import { AppModule } from './app.module.js';
 import { setupOpenApi } from './openapi.js';
 import { ValidationPipe } from '@nestjs/common';
 import { ApiErrorFilter } from './common/api-error.filter.js';
+import { configureTrustedProxies } from './common/trusted-proxies.js';
 
 /**
  * 创建 HTTP API 进程并监听配置地址；启用进程信号触发的优雅关闭。
@@ -21,6 +22,7 @@ async function bootstrap(): Promise<void> {
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('PORT must be an integer between 1 and 65535');
   }
+  configureTrustedProxies(app.getHttpAdapter().getInstance(),config.get<string>('TRUSTED_PROXIES'));
   app.enableShutdownHooks();
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   app.useGlobalFilters(new ApiErrorFilter());

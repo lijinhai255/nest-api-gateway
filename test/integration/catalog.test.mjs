@@ -51,6 +51,14 @@ test('catalog model/vendor/prefill CRUD and real-source metadata selection', asy
     }
     /** 统一的前端模型表单，避免测试意外依赖默认元数据可见性。 */
     const model = (name, extra = {}) => ({ model_name: name, status: 1, sync_official: 1, name_rule: 0, description: 'Local', icon: '', tags: 'text', endpoints: '["openai"]', ...extra });
+    await suite.test('provider reference without slash is a user route distinct from admin metadata with slash', async () => {
+      const reference = await request('/api/models', { token: tokens.normal });
+      assert.equal(reference.status,200); assert.ok(Array.isArray(reference.json.data['1'])); assert.ok(reference.json.data['1'].includes('sora-2'));
+      assert.ok(reference.json.data['24'].includes('veo-3.0-generate-001')); assert.ok(reference.json.data['26'].includes('cogvideox-flash'));
+      assert.equal('items' in reference.json.data,false);
+      assert.equal((await request('/api/models/',{ token:tokens.normal })).status,403);
+      assert.equal((await request('/api/models',{ token:null })).status,401);
+    });
     await suite.test('missing models route is fixed and every catalog endpoint checks administrator access', async () => {
       assert.equal((await request('/api/models/', { token: null })).status, 401);
       for (const path of ['/api/models/', '/api/vendors/', '/api/prefill_group']) assert.equal((await request(path, { token: tokens.normal })).status, 403);

@@ -98,3 +98,19 @@ test('expression settlement preserves Go float operation order at half-quota bou
   // 原版ComputeTieredQuotaWithRequest先/1e6再*QuotaPerUnit再*group，14.499999999999998必须舍到14。
   assert.equal(engine.chargePrice(price,{prompt_tokens:1,completion_tokens:0}).quota,14);
 });
+
+test('preview legacy prices override built-in model defaults only before Go pricing is configured',()=>{
+  const legacy=engine.snapshotFromOptions({},'gpt-4o','default','default',{inputRate:10,outputRate:20});
+  assert.equal(legacy.mode,'legacy');assert.equal(engine.chargePrice(legacy,{prompt_tokens:1,completion_tokens:1}).quota,30);
+  const migrated=engine.snapshotFromOptions({ModelRatio:'{"gpt-4o":1.25}',CompletionRatio:'{"gpt-4o":4}'},'gpt-4o','default','default',{inputRate:10,outputRate:20});
+  assert.equal(migrated.mode,'ratio');assert.equal(engine.chargePrice(migrated,{prompt_tokens:1,completion_tokens:1}).quota,6);
+});
+test('request context strings cannot survive into a billable expression snapshot',()=>{
+  const expression='tier("normal", param("messages.0.content") == p ? p : p + c)';
+  const price=engine.snapshotFromOptions(base({'billing_setting.billing_mode':{fixture:'tiered_expr'},'billing_setting.billing_expr':{fixture:expression}}),'fixture');
+  const input={promptTokens:100,maxOutputTokens:20,request:{body:{messages:[{content:'private-prompt-marker'}]}}};
+  assert.throws(()=>engine.quotePrice(price,input));
+  const folded=engine.snapshotFromOptions(base({'billing_setting.billing_mode':{fixture:'tiered_expr'},'billing_setting.billing_expr':{fixture:'tier("normal", has(param("messages.0.content"), "secret") ? p : c)'}}),'fixture');
+  const quote=engine.quotePrice(folded,{...input,request:{body:{messages:[{content:'secret p c private-prompt-marker'}]}}});
+  assert.equal(quote.snapshot.expression.includes('private-prompt-marker'),false);
+});

@@ -1,6 +1,9 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Request } from 'express';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
+import { SecretsService } from '../../common/secrets.service.js';
+import { readGoOptions } from '../../infrastructure/settings/go-options.js';
+import { resolveGroupPolicy } from '../../infrastructure/settings/group-policy.js';
 import { UserEntity } from '../../infrastructure/database/entities/index.js';
 import { AuthService } from '../auth/auth.service.js';
 import { id, integer, object, pagination, string, unsupported, type Input } from '../../common/input.js';
@@ -18,8 +21,9 @@ export class UsersService {
    * 注入认证与持久化服务。
    * @param database 共享 PostgreSQL 服务，事务保证额度调整原子性。
    * @param auth 管理端认证、口令派生与单次 proof 服务。
+   * @param secrets 解密Go分组设置，不向用户响应输出密文或主密钥。
    */
-  constructor(private readonly database: DatabaseService, private readonly auth: AuthService) {}
+  constructor(private readonly database: DatabaseService, private readonly auth: AuthService, private readonly secrets: SecretsService) {}
 
   /**
    * 序列化列表资料，仅保留现有前端 User 契约允许的字段。
@@ -183,7 +187,7 @@ export class UsersService {
    * @throws 缺少 proof 403、角色/额度静默变更 400、未实现权限矩阵 501。
    */
   async update(req: Request, input: unknown): Promise<UserRecord> {
-    await this.auth.requireRoot(req);
+    let actor = await this.auth.requireRoot(req);
     // body/userId 对应实际更新目标，proof context 必须由此处构建。
     const body = object(input);
     const userId = integer(body.id, 0, 1);
@@ -192,10 +196,13 @@ export class UsersService {
     let passwordHash: string | undefined;
     if (body.password !== undefined && body.password !== '') {
       passwordHash = await this.auth.hashPassword(string(body, 'password', undefined, 512));
-      await this.auth.consumeProof(req, 'admin.user.update', { user_id: userId });
+      actor = await this.auth.consumeProof(req, 'admin.user.update', { user_id: userId });
     }
     try {
       return await this.database.transaction(async (client) => {
+        // 敏感proof消费后再次锁定actor，撤销/降权竞态不能重置他人凭证。
+        const currentActor = await this.auth.assertSecurityActor(client, actor);
+        if (Number(currentActor.role) !== 100) throw new ForbiddenException('Root permission required');
         // result/row 锁定用户，避免资料写入覆盖并发状态变更。
         const result = await client.query('SELECT * FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [userId]);
         const row = result.rows[0];
@@ -208,7 +215,7 @@ export class UsersService {
         const displayName = string(body, 'display_name', String(row.display_name), 128);
         const email = string(body, 'email', String(row.email), 254);
         const remark = string(body, 'remark', String(row.remark), 1024);
-        const updated = await client.query('UPDATE users SET username=$2,display_name=$3,email=$4,remark=$5,password_hash=COALESCE($6,password_hash),updated_at=now() WHERE id=$1 RETURNING *', [userId, username, displayName, email, remark, passwordHash ?? null]);
+        const updated = await client.query('UPDATE users SET username=$2,display_name=$3,email=$4,remark=$5,password_hash=COALESCE($6,password_hash),auth_version=auth_version+CASE WHEN $6::text IS NULL THEN 0 ELSE 1 END,updated_at=now() WHERE id=$1 RETURNING *', [userId, username, displayName, email, remark, passwordHash ?? null]);
         if (passwordHash) await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1', [userId]);
         return this.present(updated.rows[0]!);
       });
@@ -227,21 +234,24 @@ export class UsersService {
    */
   async manage(req: Request, input: unknown): Promise<UserRecord> {
     // auth 用于禁止禁用当前管理员自己的账户。
-    const auth = await this.auth.requireRoot(req);
+    let auth = await this.auth.requireRoot(req);
     const body = object(input);
     const userId = integer(body.id, 0, 1);
     const action = string(body, 'action');
     if (!['add_quota', 'enable', 'disable'].includes(action)) unsupported('Role changes and account deletion are not supported');
     if (action === 'disable' && userId === auth.user.id) throw new ForbiddenException('Cannot disable the current root account');
-    if (action !== 'add_quota') await this.auth.consumeProof(req, 'admin.user.manage', { user_id: userId, action });
+    if (action !== 'add_quota') auth = await this.auth.consumeProof(req, 'admin.user.manage', { user_id: userId, action });
     return this.database.transaction(async (client) => {
+      // proof消费后在资金/状态事务内重验actor，撤销或降权不能穿过已完成的入口认证。
+      const actor = await this.auth.assertSecurityActor(client, auth);
+      if (Number(actor.role) !== 100) throw new ForbiddenException('Root permission required');
       // result/row 是行锁保护的当前余额和状态，所有额度算术在此事务内执行。
       const result = await client.query('SELECT * FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [userId]);
       const row = result.rows[0];
       if (!row) throw new NotFoundException('User not found');
       if (action !== 'add_quota') {
         if (Number(row.role) === 100) throw new ForbiddenException('Cannot change root account status');
-        const updated = await client.query('UPDATE users SET status=$2,updated_at=now() WHERE id=$1 RETURNING *', [userId, action === 'enable' ? 1 : 2]);
+        const updated = await client.query('UPDATE users SET status=$2,auth_version=auth_version+CASE WHEN status<>$2::integer THEN 1 ELSE 0 END,updated_at=now() WHERE id=$1 RETURNING *', [userId, action === 'enable' ? 1 : 2]);
         if (action === 'disable') await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1', [userId]);
         return this.present(updated.rows[0]!);
       }
@@ -270,9 +280,9 @@ export class UsersService {
   /**
    * 提供已实现的唯一分组。
    * @param req root 请求。
-   * @returns default 分组数组。
+   * @returns 原Go GroupRatio配置中的具体组名数组。
    */
-  async groups(req: Request): Promise<string[]> { await this.auth.requireRoot(req); const rows = await this.database.query("SELECT group_name AS name FROM users WHERE deleted_at IS NULL UNION SELECT unnest(group_names) AS name FROM channels"); return [...new Set(['default', ...rows.rows.map((row) => String(row.name))])].sort(); }
+  async groups(req: Request): Promise<string[]> { await this.auth.requireRoot(req); return Object.keys(resolveGroupPolicy(await readGoOptions(this.database, this.secrets), '').ratios).sort(); }
 
   /**
    * 返回当前实际角色目录，不伪造委派权限矩阵。

@@ -30,7 +30,7 @@ test('Go snapshot imports into an empty independent schema without rebilling or 
   const sourceURL = process.env.DATABASE_URL;
   assert.ok(sourceURL);
   const schema = `go_import_test_${randomUUID().replaceAll('-', '')}`;
-  const admin = new Pool({ connectionString: sourceURL });
+  const admin = new Pool({ connectionString: sourceURL, connectionTimeoutMillis: 5000 });
   await admin.query(`CREATE SCHEMA "${schema}"`);
   const scopedURL = new URL(sourceURL); scopedURL.searchParams.set('options', `-c search_path=${schema}`);
   process.env.DATABASE_URL = scopedURL.href;

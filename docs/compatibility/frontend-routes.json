@@ -1,0 +1,1214 @@
+[
+  {
+    "method": "DELETE",
+    "path": "/api/channel/disabled"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/channel/ollama/delete"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/channel/{id}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/custom-oauth-provider/{id}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/deployments/{id}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/models/{id}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/option/channel_affinity_cache"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/performance/disk_cache"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/performance/logs"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/plugin/task/{key}/versions/{version}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/prefill_group/{id}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/redemption/invalid"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/redemption/{id}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/subscription/admin/user_subscriptions/{subId}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/system-info/instances/{nodeName}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/system-info/stale-instances"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/system-task/history"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/token/{id}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/user/access_tokens/legacy"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/user/access_tokens/{id}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/user/oauth/bindings/{providerId}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/user/passkey"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/user/self"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/user/sessions/{sid}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/user/{id}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/user/{id}/2fa"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/user/{id}/reset_passkey"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/user/{userId}/bindings/{bindingType}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/user/{userId}/oauth/bindings/{providerId}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/vendors/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/about"
+  },
+  {
+    "method": "GET",
+    "path": "/api/audit"
+  },
+  {
+    "method": "GET",
+    "path": "/api/audit/self"
+  },
+  {
+    "method": "GET",
+    "path": "/api/authz/catalog"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/default_base_urls"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/fetch_models/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/models"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/models_enabled"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/ollama/version/{channelId}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/ops"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/priority/order"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/search"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/tag/models"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/test"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/test/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/update_balance"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/update_balance/task/{taskId}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/update_balance/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/{channelId}/codex/usage"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/{channelId}/codex/usage/reset-credits"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/{channelId}/plugin_credentials"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/{channelId}/{provider}/status"
+  },
+  {
+    "method": "GET",
+    "path": "/api/channel/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/custom-oauth-provider"
+  },
+  {
+    "method": "GET",
+    "path": "/api/custom-oauth-provider/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/data"
+  },
+  {
+    "method": "GET",
+    "path": "/api/data/flow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/data/flow/self"
+  },
+  {
+    "method": "GET",
+    "path": "/api/data/perf-metrics/summary"
+  },
+  {
+    "method": "GET",
+    "path": "/api/data/self"
+  },
+  {
+    "method": "GET",
+    "path": "/api/data/users"
+  },
+  {
+    "method": "GET",
+    "path": "/api/deployments"
+  },
+  {
+    "method": "GET",
+    "path": "/api/deployments/available-replicas"
+  },
+  {
+    "method": "GET",
+    "path": "/api/deployments/check-name"
+  },
+  {
+    "method": "GET",
+    "path": "/api/deployments/hardware-types"
+  },
+  {
+    "method": "GET",
+    "path": "/api/deployments/locations"
+  },
+  {
+    "method": "GET",
+    "path": "/api/deployments/search"
+  },
+  {
+    "method": "GET",
+    "path": "/api/deployments/settings"
+  },
+  {
+    "method": "GET",
+    "path": "/api/deployments/{deploymentId}/containers"
+  },
+  {
+    "method": "GET",
+    "path": "/api/deployments/{deploymentId}/containers/{containerId}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/deployments/{deploymentId}/logs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/deployments/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/group"
+  },
+  {
+    "method": "GET",
+    "path": "/api/home_page_content"
+  },
+  {
+    "method": "GET",
+    "path": "/api/log"
+  },
+  {
+    "method": "GET",
+    "path": "/api/log/channel_affinity_usage_cache"
+  },
+  {
+    "method": "GET",
+    "path": "/api/log/export"
+  },
+  {
+    "method": "GET",
+    "path": "/api/log/self"
+  },
+  {
+    "method": "GET",
+    "path": "/api/log/self/export"
+  },
+  {
+    "method": "GET",
+    "path": "/api/log/self/stat"
+  },
+  {
+    "method": "GET",
+    "path": "/api/log/stat"
+  },
+  {
+    "method": "GET",
+    "path": "/api/mj"
+  },
+  {
+    "method": "GET",
+    "path": "/api/mj/self"
+  },
+  {
+    "method": "GET",
+    "path": "/api/models"
+  },
+  {
+    "method": "GET",
+    "path": "/api/models/missing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/models/search"
+  },
+  {
+    "method": "GET",
+    "path": "/api/models/square_usage"
+  },
+  {
+    "method": "GET",
+    "path": "/api/models/sync_upstream/preview"
+  },
+  {
+    "method": "GET",
+    "path": "/api/models/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/notice"
+  },
+  {
+    "method": "GET",
+    "path": "/api/oauth/telegram/login"
+  },
+  {
+    "method": "GET",
+    "path": "/api/oauth/wechat"
+  },
+  {
+    "method": "GET",
+    "path": "/api/oauth/{provider}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/option"
+  },
+  {
+    "method": "GET",
+    "path": "/api/option/channel_affinity_cache"
+  },
+  {
+    "method": "GET",
+    "path": "/api/option/model_pricing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/option/model_pricing/issues"
+  },
+  {
+    "method": "GET",
+    "path": "/api/option/request_policy"
+  },
+  {
+    "method": "GET",
+    "path": "/api/option/waffo-pancake/catalog"
+  },
+  {
+    "method": "GET",
+    "path": "/api/option/waffo-pancake/subscription-product-options"
+  },
+  {
+    "method": "GET",
+    "path": "/api/perf-metrics"
+  },
+  {
+    "method": "GET",
+    "path": "/api/perf-metrics/summary"
+  },
+  {
+    "method": "GET",
+    "path": "/api/performance/logs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/performance/stats"
+  },
+  {
+    "method": "GET",
+    "path": "/api/plugin/task"
+  },
+  {
+    "method": "GET",
+    "path": "/api/plugin/task/marketplace/sources"
+  },
+  {
+    "method": "GET",
+    "path": "/api/plugin/task/{key}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/plugin/task/{key}/icon"
+  },
+  {
+    "method": "GET",
+    "path": "/api/plugin/task/{key}/versions"
+  },
+  {
+    "method": "GET",
+    "path": "/api/prefill_group"
+  },
+  {
+    "method": "GET",
+    "path": "/api/pricing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/privacy-policy"
+  },
+  {
+    "method": "GET",
+    "path": "/api/rankings"
+  },
+  {
+    "method": "GET",
+    "path": "/api/ratio_sync/channels"
+  },
+  {
+    "method": "GET",
+    "path": "/api/redemption"
+  },
+  {
+    "method": "GET",
+    "path": "/api/redemption/search"
+  },
+  {
+    "method": "GET",
+    "path": "/api/redemption/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/request_plugin/instances"
+  },
+  {
+    "method": "GET",
+    "path": "/api/reset_password"
+  },
+  {
+    "method": "GET",
+    "path": "/api/setup"
+  },
+  {
+    "method": "GET",
+    "path": "/api/status"
+  },
+  {
+    "method": "GET",
+    "path": "/api/subscription/admin/plans"
+  },
+  {
+    "method": "GET",
+    "path": "/api/subscription/admin/users/{userId}/subscriptions"
+  },
+  {
+    "method": "GET",
+    "path": "/api/subscription/plans"
+  },
+  {
+    "method": "GET",
+    "path": "/api/subscription/self"
+  },
+  {
+    "method": "GET",
+    "path": "/api/system-info/instances"
+  },
+  {
+    "method": "GET",
+    "path": "/api/system-info/sync"
+  },
+  {
+    "method": "GET",
+    "path": "/api/system-task/current"
+  },
+  {
+    "method": "GET",
+    "path": "/api/system-task/list"
+  },
+  {
+    "method": "GET",
+    "path": "/api/system-task/{taskId}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/task"
+  },
+  {
+    "method": "GET",
+    "path": "/api/task/self"
+  },
+  {
+    "method": "GET",
+    "path": "/api/task/{taskId}/artifacts"
+  },
+  {
+    "method": "GET",
+    "path": "/api/task_plugin_options"
+  },
+  {
+    "method": "GET",
+    "path": "/api/token"
+  },
+  {
+    "method": "GET",
+    "path": "/api/token/auto-groups"
+  },
+  {
+    "method": "GET",
+    "path": "/api/token/policy-models"
+  },
+  {
+    "method": "GET",
+    "path": "/api/token/search"
+  },
+  {
+    "method": "GET",
+    "path": "/api/token/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/uptime/status"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user-agreement"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/2fa/status"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/access_tokens"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/access_tokens/catalog"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/access_tokens/scopes"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/aff"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/checkin"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/login/encryption-key"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/models"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/oauth/bindings"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/passkey"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/search"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/self"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/self/groups"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/sessions"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/topup"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/topup/info"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/topup/self"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/{userId}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/user/{userId}/oauth/bindings"
+  },
+  {
+    "method": "GET",
+    "path": "/api/vendors"
+  },
+  {
+    "method": "GET",
+    "path": "/api/vendors/search"
+  },
+  {
+    "method": "GET",
+    "path": "/api/vendors/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/verification"
+  },
+  {
+    "method": "GET",
+    "path": "/api/verify/methods"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/option/model_pricing"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/option/request_policy"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/subscription/admin/plans/{id}"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/user/access_tokens/{id}"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/batch"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/batch/tag"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/copy/{id}"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/fetch_models"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/fix"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/multi_key/manage"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/ollama/pull/stream"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/plugin_login/callback"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/priority/reorder"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/status/batch"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/tag/disabled"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/tag/enabled"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/upstream_updates/apply"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/upstream_updates/apply_all"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/upstream_updates/detect"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/upstream_updates/detect_all"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/{channelId}/codex/refresh"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/{channelId}/codex/usage/reset"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/{channelId}/plugin_login"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/{channelId}/plugin_login/continue"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/{id}/key"
+  },
+  {
+    "method": "POST",
+    "path": "/api/channel/{id}/status"
+  },
+  {
+    "method": "POST",
+    "path": "/api/custom-oauth-provider"
+  },
+  {
+    "method": "POST",
+    "path": "/api/custom-oauth-provider/discovery"
+  },
+  {
+    "method": "POST",
+    "path": "/api/deployments"
+  },
+  {
+    "method": "POST",
+    "path": "/api/deployments/price-estimation"
+  },
+  {
+    "method": "POST",
+    "path": "/api/deployments/settings/test-connection"
+  },
+  {
+    "method": "POST",
+    "path": "/api/deployments/{id}/extend"
+  },
+  {
+    "method": "POST",
+    "path": "/api/models"
+  },
+  {
+    "method": "POST",
+    "path": "/api/models/delete"
+  },
+  {
+    "method": "POST",
+    "path": "/api/models/sync_upstream"
+  },
+  {
+    "method": "POST",
+    "path": "/api/oauth/email/bind"
+  },
+  {
+    "method": "POST",
+    "path": "/api/oauth/email/bind/resend"
+  },
+  {
+    "method": "POST",
+    "path": "/api/oauth/email/bind/start"
+  },
+  {
+    "method": "POST",
+    "path": "/api/oauth/state"
+  },
+  {
+    "method": "POST",
+    "path": "/api/oauth/telegram/bind/start"
+  },
+  {
+    "method": "POST",
+    "path": "/api/oauth/wechat/bind"
+  },
+  {
+    "method": "POST",
+    "path": "/api/option/model_pricing/convert"
+  },
+  {
+    "method": "POST",
+    "path": "/api/option/model_pricing/preview"
+  },
+  {
+    "method": "POST",
+    "path": "/api/option/payment_compliance"
+  },
+  {
+    "method": "POST",
+    "path": "/api/option/rest_model_ratio"
+  },
+  {
+    "method": "POST",
+    "path": "/api/option/waffo-pancake/pair"
+  },
+  {
+    "method": "POST",
+    "path": "/api/option/waffo-pancake/save"
+  },
+  {
+    "method": "POST",
+    "path": "/api/option/waffo-pancake/subscription-product"
+  },
+  {
+    "method": "POST",
+    "path": "/api/performance/gc"
+  },
+  {
+    "method": "POST",
+    "path": "/api/performance/reset_stats"
+  },
+  {
+    "method": "POST",
+    "path": "/api/plugin/task"
+  },
+  {
+    "method": "POST",
+    "path": "/api/plugin/task/{key}/activate"
+  },
+  {
+    "method": "POST",
+    "path": "/api/plugin/task/{key}/dryrun"
+  },
+  {
+    "method": "POST",
+    "path": "/api/plugin/task/{key}/status"
+  },
+  {
+    "method": "POST",
+    "path": "/api/prefill_group"
+  },
+  {
+    "method": "POST",
+    "path": "/api/ratio_sync/fetch"
+  },
+  {
+    "method": "POST",
+    "path": "/api/redemption"
+  },
+  {
+    "method": "POST",
+    "path": "/api/redemption/batch"
+  },
+  {
+    "method": "POST",
+    "path": "/api/request_plugin/dry_run"
+  },
+  {
+    "method": "POST",
+    "path": "/api/setup"
+  },
+  {
+    "method": "POST",
+    "path": "/api/subscription/admin/plans"
+  },
+  {
+    "method": "POST",
+    "path": "/api/subscription/admin/plans/{planId}/subscriptions/reset"
+  },
+  {
+    "method": "POST",
+    "path": "/api/subscription/admin/user_subscriptions/{subId}/invalidate"
+  },
+  {
+    "method": "POST",
+    "path": "/api/subscription/admin/users/{userId}/subscriptions"
+  },
+  {
+    "method": "POST",
+    "path": "/api/subscription/admin/users/{userId}/subscriptions/reset"
+  },
+  {
+    "method": "POST",
+    "path": "/api/subscription/balance/pay"
+  },
+  {
+    "method": "POST",
+    "path": "/api/subscription/creem/pay"
+  },
+  {
+    "method": "POST",
+    "path": "/api/subscription/epay/pay"
+  },
+  {
+    "method": "POST",
+    "path": "/api/subscription/stripe/pay"
+  },
+  {
+    "method": "POST",
+    "path": "/api/subscription/waffo-pancake/pay"
+  },
+  {
+    "method": "POST",
+    "path": "/api/system-task/log-cleanup"
+  },
+  {
+    "method": "POST",
+    "path": "/api/token"
+  },
+  {
+    "method": "POST",
+    "path": "/api/token/batch"
+  },
+  {
+    "method": "POST",
+    "path": "/api/token/batch/keys"
+  },
+  {
+    "method": "POST",
+    "path": "/api/token/{id}/key"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/2fa/backup_codes"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/2fa/disable"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/2fa/enable"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/2fa/setup"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/access_tokens"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/aff_transfer"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/amount"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/auth/logout"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/auth/refresh"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/checkin"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/creem/pay"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/login"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/login/2fa"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/login/passkey/begin"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/login/passkey/finish"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/login/verify"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/manage"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/passkey/login/begin"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/passkey/login/finish"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/passkey/register/begin"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/passkey/register/finish"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/passkey/verify/begin"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/passkey/verify/finish"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/pay"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/register"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/reset"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/sessions/revoke-others"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/stripe/amount"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/stripe/pay"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/topup"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/topup/complete"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/waffo-pancake/amount"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/waffo-pancake/pay"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/waffo/amount"
+  },
+  {
+    "method": "POST",
+    "path": "/api/user/waffo/pay"
+  },
+  {
+    "method": "POST",
+    "path": "/api/vendors"
+  },
+  {
+    "method": "POST",
+    "path": "/api/vendors/operations"
+  },
+  {
+    "method": "POST",
+    "path": "/api/vendors/operations/preview"
+  },
+  {
+    "method": "POST",
+    "path": "/api/verify"
+  },
+  {
+    "method": "POST",
+    "path": "/pg/chat/completions"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/channel"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/channel/tag"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/custom-oauth-provider/{id}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/deployments/{id}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/deployments/{id}/name"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/models"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/option"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/option/passkey/domains"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/plugin/task/marketplace/sources"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/prefill_group"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/redemption"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/request_plugin/instances"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/subscription/admin/plans/{id}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/subscription/self/preference"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/token"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/user"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/user/self"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/user/setting"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/vendors"
+  }
+]

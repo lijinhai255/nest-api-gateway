@@ -62,13 +62,15 @@ export function snapshotFromOptions(options:Record<string,string>,model:string,g
   /** @param value 有效费率。 @returns 有限非负十进制最短字符串。 */
   const rate=(value:unknown):string=>{if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw new Error('Invalid configured price');decimal(value);return String(value);};
   const snapshot:PriceSnapshot={schema:1,model,group,userGroup,configuredVersion:description.version,mode:'ratio',modelRatio:rate(values.ModelRatio??0),completionRatio:rate(values.CompletionRatio??1),cacheRatio:rate(values.CacheRatio??1),createCacheRatio:rate(values.CreateCacheRatio??1.25),imageRatio:rate(values.ImageRatio??1),audioRatio:rate(values.AudioRatio??1),audioCompletionRatio:rate(values.AudioCompletionRatio??1),groupRatio:rate(groupRatio)};
-  if(values['billing_setting.billing_mode']==='tiered_expr'){
+  if(legacy&&!PRICING_KEYS.some(key=>Object.hasOwn(options,key))){
+    // 纯Nest旧预览库的显式整数价优先；一旦导入Go或保存Go定价，调用方不再提供legacy。
+    count(legacy.inputRate);count(legacy.outputRate);snapshot.mode='legacy';snapshot.legacyInputRate=legacy.inputRate;snapshot.legacyOutputRate=legacy.outputRate;
+  }else if(values['billing_setting.billing_mode']==='tiered_expr'){
     snapshot.mode='expression';snapshot.expression=String(values['billing_setting.billing_expr']??'');
     if(compileBillingExpression(snapshot.expression).status!=='ready')throw new HttpException('Configured billing expression is invalid',503);
   }else if(Object.hasOwn(values,'ModelPrice')){snapshot.mode='fixed';snapshot.modelPrice=rate(values.ModelPrice);}
   else if(!Object.hasOwn(values,'ModelRatio')){
-    if(legacy&&!PRICING_KEYS.some(key=>Object.hasOwn(options,key))){count(legacy.inputRate);count(legacy.outputRate);snapshot.mode='legacy';snapshot.legacyInputRate=legacy.inputRate;snapshot.legacyOutputRate=legacy.outputRate;}
-    else throw new HttpException('Model pricing is not configured',503);
+    throw new HttpException('Model pricing is not configured',503);
   }
   return Object.freeze(snapshot);
 }

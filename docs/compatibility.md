@@ -1,5 +1,7 @@
 # New API 前端兼容范围
 
+> 以下保留最初 d8f2b18 预览版的范围记录。最新实现与边界请以仓库 README、各业务模块 README、[迁移计划](superpowers/plans/2026-11-30-go-nest-full-parity.md)和[整合验证](verification.md)为准；全量迁移尚未完成。
+
 调用方为独立仓库 ai-gateway-console，提取源为 `lijinhai255/new-api` 的 `f7561205e2b0da1ce72b885cd917b8baf07ffac0`。许可证和原始前端署名保留在前端仓库。这里描述当前 Nest 实现，不代表完整 Go New API。
 
 ## 协议

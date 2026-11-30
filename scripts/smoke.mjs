@@ -23,8 +23,9 @@ app.stderr.on('data', (chunk) => { logs += chunk; });
 try {
   // response 保存实际存活请求的响应，服务启动前可能尚未取得。
   let response;
-  // attempt 控制启动等待次数：最多 40 轮，每轮间隔 200 毫秒。
-  for (let attempt = 0; attempt < 40; attempt += 1) {
+  // 首次迁移与21份隔离插件编译需要冷启动时间；最多120秒，每轮仍只等待200毫秒。
+  const startupDeadline = Date.now() + 120000;
+  while (Date.now() < startupDeadline) {
     if (app.exitCode !== null) throw new Error(logs);
     try {
       response = await fetch(`http://127.0.0.1:${port}/health/live`, {
@@ -72,7 +73,7 @@ try {
 
 // worker 是独立 Worker 入口的执行结果；当前没有消费者，初始化后应退出。
 const worker = spawnSync(process.execPath, ['dist/worker.js'], {
-  encoding: 'utf8', timeout: 15000,
+  encoding: 'utf8', timeout: 60000,
 });
 assert.equal(worker.status, 0, worker.stderr);
 assert.match(worker.stdout, /Worker module graph initialized/);

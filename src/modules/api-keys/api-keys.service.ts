@@ -8,6 +8,8 @@ import { pagination, string } from '../../common/input.js';
 import { AuthService } from '../auth/auth.service.js';
 import type { GatewayUser } from '../auth/auth.types.js';
 import type { KeyPolicy } from './api-keys.input.js';
+import { readGoOptions } from '../../infrastructure/settings/go-options.js';
+import { resolveGroupPolicy } from '../../infrastructure/settings/group-policy.js';
 
 /** 同一用户最多 1000 把密钥；批量扫描搜索不会无界解密历史凭证。 */
 const MAX_KEYS = 1000;
@@ -79,14 +81,16 @@ export class ApiKeysService {
   async get(ownerId: number, keyId: number) { return this.serialize(await this.owned(ownerId, keyId)); }
 
   /**
-   * 允许 root 配置显式组；普通用户只可使用自己的组或默认组。
+   * 按Go可用组、特殊授权和倍率验证显式组；root不绕过用户组策略。
    * @param ownerId 服务端管理会话确定的用户。
    * @param group 已校验的显式组名，auto 模式由输入层拒绝。
    * @returns 验证完成后结束，未拥有组访问权时 403。
    */
   async assertGroup(ownerId: number, group: string): Promise<void> {
-    const user = (await this.database.query('SELECT role,group_name FROM users WHERE id=$1 AND deleted_at IS NULL', [ownerId])).rows[0];
-    if (!user || Number(user.role) !== 100 && group !== 'default' && group !== user.group_name) throw new ForbiddenException('Group is not available to this user');
+    const user = (await this.database.query('SELECT group_name FROM users WHERE id=$1 AND deleted_at IS NULL', [ownerId])).rows[0];
+    if (!user) throw new ForbiddenException('Group is not available to this user');
+    const policy = resolveGroupPolicy(await readGoOptions(this.database, this.secrets), String(user.group_name));
+    if (!policy.selectable.includes(group || String(user.group_name))) throw new ForbiddenException('Group is not available to this user');
   }
 
   /**
@@ -185,7 +189,8 @@ export class ApiKeysService {
     if (!row) throw new UnauthorizedException('Invalid API key');
     if (row.api_key_ips || row.api_key_auto_groups || row.api_key_group === 'auto') throw new NotImplementedException('Imported IP/automatic-group routing policies are not implemented');
     const effectiveGroup = String(row.api_key_group || row.group_name);
-    if (Number(row.role) !== 100 && effectiveGroup !== 'default' && effectiveGroup !== row.group_name) throw new ForbiddenException('Group is not available to this user');
+    const policy = resolveGroupPolicy(await readGoOptions(this.database, this.secrets), String(row.group_name));
+    if (row.api_key_group ? !policy.selectable.includes(effectiveGroup) : !Object.hasOwn(policy.descriptions, effectiveGroup)) throw new ForbiddenException('Group is not available to this user');
     // allowedModels 供内部 GET /v1/models 列表过滤；空 model 仅由该内部调用传入。
     const allowedModels = row.api_key_limits_enabled ? String(row.api_key_limits).split(',') : undefined;
     if (model !== '' && allowedModels && !allowedModels.includes(model)) throw new ForbiddenException('Model not allowed by API key');

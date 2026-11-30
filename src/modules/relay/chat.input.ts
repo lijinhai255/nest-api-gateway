@@ -12,10 +12,9 @@ export function parseChat(input: unknown) {
   const body = object(input);
   const allowed = new Set(['model', 'messages', 'group', 'stream', 'max_tokens', 'max_completion_tokens', 'temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'seed', 'stop', 'stream_options']);
   for (const field of Object.keys(body)) if (!allowed.has(field)) unsupported(`Chat field '${field}' is not supported in this preview`);
-  // model/group 来自前端或 SDK；目前不能任意跨组调用。
+  // model/group 来自前端或SDK；组授权在身份解析后按Go策略验证，省略时继承所属组。
   const model = string(body, 'model');
-  const group = string(body, 'group', 'default');
-  if (group !== 'default') throw new BadRequestException('Only default group is supported');
+  const group = body.group === undefined ? undefined : string(body, 'group', undefined, 256);
   if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 200) throw new BadRequestException('messages must contain 1..200 text messages');
   // messages 严格只接收 text，避免未实现的图像/音频/工具调用产生无法预算的费用。
   const messages = body.messages.map((value) => {

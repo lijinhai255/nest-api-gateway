@@ -5,10 +5,13 @@ import { ModelPriceEntity, LedgerEntity, UsageLogEntity } from './billing.entiti
 import { GoImportEntity, GoSourceEntity, GoQuotaEntity, GoPerformanceEntity } from './source.entities.js';
 import { catalogEntities } from './catalog.entities.js';
 import { SecurityAuditEventEntity } from '../../../modules/security/security-audit.entity.js';
+import { AccessTokenEntity } from '../../../modules/security/access-token.entity.js';
+import { TwoFactorEntity, TwoFactorBackupCodeEntity, AuthFlowEntity } from '../../../modules/security/two-factor.entities.js';
+import { pluginEntities } from '../../../modules/plugins/plugins.entities.js';
 
 export { UserEntity, SessionEntity, ProofEntity, ThrottleEntity, SettingEntity, ChannelEntity, ApiKeyEntity, ModelPriceEntity, LedgerEntity, UsageLogEntity };
 export type { UserRow } from './identity.entities.js';
 export type { ChannelRow } from './channel.entities.js';
 export type { ApiKeyRow } from './key.entities.js';
 /** gatewayEntities 是唯一 DataSource 的明确实体清单；不包含 ORM 自己创建的迁移表。 */
-export const gatewayEntities = [UserEntity, SessionEntity, ProofEntity, ThrottleEntity, SettingEntity, ChannelEntity, ApiKeyEntity, ModelPriceEntity, LedgerEntity, UsageLogEntity, GoImportEntity, GoSourceEntity, GoQuotaEntity, GoPerformanceEntity, ...catalogEntities, SecurityAuditEventEntity];
+export const gatewayEntities = [UserEntity, SessionEntity, ProofEntity, ThrottleEntity, SettingEntity, ChannelEntity, ApiKeyEntity, ModelPriceEntity, LedgerEntity, UsageLogEntity, GoImportEntity, GoSourceEntity, GoQuotaEntity, GoPerformanceEntity, ...catalogEntities, SecurityAuditEventEntity, AccessTokenEntity, TwoFactorEntity, TwoFactorBackupCodeEntity, AuthFlowEntity, ...pluginEntities];
