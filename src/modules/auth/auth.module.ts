@@ -9,7 +9,8 @@ import { AccessTokensController } from '../security/access-tokens.controller.js'
 import { AccessTokensService } from '../security/access-tokens.service.js';
 import { SessionController } from '../security/session.controller.js';
 import { AuthService } from './auth.service.js';
+import { BillingModule } from '../billing/billing.module.js';
 
 /** 管理端口令登录、服务器会话和单次敏感操作凭证；API Key 鉴权在 api-keys。 */
-@Module({ imports: [DatabaseModule, CommonModule], controllers: [AuthController, SessionController, AccessTokensController, TwoFactorController], providers: [AuthService, AccessTokensService, TwoFactorService, CriticalRateLimitService], exports: [AuthService] })
+@Module({ imports: [DatabaseModule, CommonModule, BillingModule], controllers: [AuthController, SessionController, AccessTokensController, TwoFactorController], providers: [AuthService, AccessTokensService, TwoFactorService, CriticalRateLimitService], exports: [AuthService] })
 export class AuthModule {}

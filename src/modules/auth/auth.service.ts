@@ -5,6 +5,7 @@ import {
     Injectable,
     NotFoundException,
     UnauthorizedException,
+    type OnModuleInit,
 } from "@nestjs/common";
 import { createHash, randomBytes } from "node:crypto";
 import type { Request, Response } from "express";
@@ -19,6 +20,8 @@ import { normalizeScopeNames } from "../security/access-token-policy.js";
 import type { AuthBundle, AuthContext, GatewayUser } from "./auth.types.js";
 import { verifyAccountPassword, hashGoAccountPassword } from "./account-password.js";
 import { normalizeEmail } from "../recovery/recovery-policy.js";
+import { BillingService } from "../billing/billing.service.js";
+import { lockSetup, markSetup, persistSetupModes, readSetupStatus, repairSetupMarker, type SetupStatus } from "./setup-state.js";
 
 /** accessLifetime 是访问凭证有效期，单位秒。 */
 const accessLifetime = 600;
@@ -105,7 +108,7 @@ function canonicalContext(scope: string, input: unknown): string {
 
 /** 认证服务：负责密码、服务器会话、单次敏感操作 proof；不接受 API Key 作为管理端身份。 */
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit {
     /** publicOrigin 是部署者配置的浏览器来源，不从 Host/X-Forwarded-* 推断。 */
     private readonly publicOrigin: string;
     /** secureCookies 在公开入口使用 HTTPS 时为 true。 */
@@ -117,6 +120,7 @@ export class AuthService {
      * @param factors 真实TOTP、恢复码与flow服务。
      * @param critical Go配置的IP/用户关键请求固定窗。
      * @param secrets 解密当前Go认证配置，不把选项明文发送给浏览器。
+     * @param billing 首次Root固定资金的唯一写入口，不使用注册奖励宿主。
      * @throws PUBLIC_ORIGIN 缺失或不是标准 HTTP(S) origin 时阻止启动。
      */
     constructor(
@@ -124,6 +128,7 @@ export class AuthService {
         private readonly factors: TwoFactorService,
         private readonly critical: CriticalRateLimitService,
         private readonly secrets: SecretsService,
+        private readonly billing: BillingService,
     ) {
         // configuredOrigin 来自环境，仅允许一个精确浏览器来源。
         const configuredOrigin = process.env.PUBLIC_ORIGIN;
@@ -240,53 +245,53 @@ export class AuthService {
     }
 
     /**
-     * 查询初始化状态，无敏感信息。
-     * @returns 前端 setup 状态，status/root_init 均反映 root 是否存在。
+     * 对应Go启动CheckSetup；显式等数据库迁移完成，已有Root只补marker，不补款/改模式。
+     * @returns 初始化状态检查完成；数据库/marker故障阻止启动，不假装初始化已完成。
      */
-    async setupStatus(): Promise<{ status: boolean; root_init: boolean; database_type: string }> {
-        // result 只查询是否已有 root，不暴露任何用户记录。
-        const result = await this.database.query("SELECT 1 FROM users WHERE role=100 LIMIT 1");
-        return { status: result.rowCount === 1, root_init: result.rowCount === 1, database_type: "postgres" };
+    async onModuleInit(): Promise<void> {
+        await this.database.onModuleInit();
+        await this.database.transaction(async (client) => { await lockSetup(client); await repairSetupMarker(client); });
     }
 
+    /** @returns Go GetSetup形状；完成后root_init/database_type保持false/空串。 */
+    setupStatus(): Promise<SetupStatus> { return readSetupStatus(this.database); }
+
     /**
-     * 仅在空库原子初始化 root；并发请求由数据库 advisory lock 串行化。
-     * @param req 初始化请求，用于校验 Origin。
-     * @param input 原始 setup JSON，禁止额外的权限或额度字段。
-     * @returns 提交完成后的初始化状态。
-     * @throws 输入无效返回 400，已初始化或非空数据库返回 409。
+     * 仅在空users库首次初始化Root，所有资金/加密模式/marker由同一事务提交。
+     * @param req 初始化来源请求，必须通过当前Origin边界。
+     * @param input Go表单标量；固定Root金额/角色不从客户端取得。
+     * @returns Go成功data:null，不签发会话或默认Key。
+     * @throws 输入400，已初始化/非空409；迟资金/模式/marker故障全部回滚。
      */
-    async setup(req: Request, input: Record<string, unknown>): Promise<unknown> {
+    async setup(req: Request, input: Record<string, unknown>): Promise<null> {
         this.checkOrigin(req);
-        // username/password 来自首次启动表单，仅允许明确的标量字段。
+        // 已有marker/用户在昂贵口令派生前快速关闭；锁内仍重新核对，不能据快照授权。
+        const state = await this.setupStatus();
+        if (state.status) throw new ConflictException("Setup already completed");
+        if (state.root_init) {
+            await this.database.transaction(async (client) => { await lockSetup(client); await repairSetupMarker(client); });
+            throw new ConflictException("Setup already completed");
+        }
+        if ((await this.database.query("SELECT 1 FROM users LIMIT 1")).rowCount) throw new ConflictException("Setup already completed");
+        // scalar来自原始首次表单；安全拒绝空白/控制名，仍保持Go的UTF8十二字节边界。
         const { username, password, confirmPassword } = input;
-        if (
-            typeof username !== "string" ||
-            !/^[A-Za-z0-9_.@-]{3,64}$/.test(username) ||
-            typeof password !== "string" ||
-            confirmPassword !== password
-        )
-            throw new BadRequestException("Invalid setup credentials");
-        // passwordHash 在事务外计算，避免持有数据库锁等待高成本运算。
+        const selfUse = input.SelfUseModeEnabled ?? false, demo = input.DemoSiteEnabled ?? false;
+        if (typeof username !== "string" || !username.trim() || username !== username.trim() || /[\x00-\x1f\x7f]/u.test(username) || Buffer.byteLength(username, "utf8") > 12 || typeof password !== "string" || confirmPassword !== password || typeof selfUse !== "boolean" || typeof demo !== "boolean") throw new BadRequestException("Invalid setup credentials or modes");
+        // passwordHash在事务外计算；创建时再取设置→setup锁重新检查空库。
         const passwordHash = await this.hashPassword(password);
-        await this.database.transaction(async (client) => {
-            await client.query("SELECT pg_advisory_xact_lock(739201002)");
-            // existing 防止任意非空库被 setup 提权为 root。
-            const existing = await client.query("SELECT 1 FROM users LIMIT 1");
-            if (existing.rowCount) throw new ConflictException("Setup already completed");
-            await client.query("INSERT INTO users(username,display_name,password_hash,role) VALUES($1,$1,$2,100)", [
-                username,
-                passwordHash,
-            ]);
-            await client.query("INSERT INTO gateway_settings(key,value) VALUES($1,$2::jsonb)", [
-                "usage_mode",
-                JSON.stringify({
-                    SelfUseModeEnabled: input.SelfUseModeEnabled === true,
-                    DemoSiteEnabled: input.DemoSiteEnabled === true,
-                }),
-            ]);
+        const created = await this.database.transaction(async (client) => {
+            await lockSetup(client);
+            if ((await readSetupStatus(client)).status) return false;
+            if ((await client.query("SELECT 1 FROM users LIMIT 1")).rowCount) { await repairSetupMarker(client); return false; }
+            const user = (await client.query("INSERT INTO users(username,display_name,password_hash,role,status,quota) VALUES($1,'Root User',$2,100,1,0) RETURNING id", [username, passwordHash])).rows[0]!;
+            await this.billing.bootstrapRootCredits({ userId: Number(user.id) }, client);
+            await persistSetupModes(client, this.secrets, { SelfUseModeEnabled: selfUse, DemoSiteEnabled: demo });
+            await markSetup(client);
+            return true;
         });
-        return this.setupStatus();
+        // marker修复需要真实提交后才报冲突，不能在事务内throw撤销兼容修复。
+        if (!created) throw new ConflictException("Setup already completed");
+        return null;
     }
 
     /**

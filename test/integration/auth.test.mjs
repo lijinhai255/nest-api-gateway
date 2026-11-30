@@ -65,6 +65,10 @@ test('frontend authentication contracts and security boundaries', async (suite) 
       assert.equal((await request('/api/setup', { method: 'POST', body: { username: 'root', password: 'short', confirmPassword: 'short' } })).status, 400);
       const results = await Promise.all([1, 2].map(() => request('/api/setup', { method: 'POST', body: { username: 'root', password, confirmPassword: password } })));
       assert.deepEqual(results.map((item) => item.status).sort(), [200, 409]);
+      assert.equal(results.find(item => item.status === 200).body.data, null);
+      assert.deepEqual((await request('/api/setup')).body.data, { status: true, root_init: false, database_type: '' });
+      const initialRoot = (await database.query('SELECT quota,display_name FROM users WHERE role=100')).rows[0];
+      assert.equal(initialRoot.quota, '100000000'); assert.equal(initialRoot.display_name, 'Root User');
       assert.equal((await database.query('SELECT count(*)::int AS count FROM users')).rows[0].count, 1);
       assert.equal((await request('/api/setup')).body.data.status, true);
     });
@@ -85,7 +89,7 @@ test('frontend authentication contracts and security boundaries', async (suite) 
       assert.ok(response.cookies.some((value) => value.startsWith('new_api_has_session=1;')));
       assert.equal(bundle.token_type, 'Bearer');
       assert.equal(bundle.user.role, 100);
-      assert.equal(bundle.user.quota, 0);
+      assert.equal(bundle.user.quota, 100000000);
       assert.equal(bundle.session.current, true);
       for (const key of ['sid', 'login_method', 'ip', 'user_agent']) assert.equal(typeof bundle.session[key], 'string');
       for (const key of ['created_at', 'last_active_at', 'expires_at']) assert.equal(typeof bundle.session[key], 'number');

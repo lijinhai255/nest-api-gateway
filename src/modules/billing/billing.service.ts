@@ -14,6 +14,8 @@ import type { PriceSnapshot, PricingUsage } from '../pricing/pricing.types.js';
 import type { SecretsService } from '../../common/secrets.service.js';
 import { redeemWalletCredit, transferAffiliateCredit } from './wallet-accounting.js';
 import { applyCreationCredits, readCreationPolicy } from './account-creation-accounting.js';
+import { bootstrapRootCredit } from './root-bootstrap-accounting.js';
+import type { RootBootstrapInput, RootBootstrapReceipt } from './root-bootstrap.types.js';
 import type { AccountCreationCreditInput, AccountCreationPolicy, AccountCreationReceipt } from './account-creation.types.js';
 
 /** 已校验的上游 token 用量；只接受完整、非负安全整数。 */
@@ -80,6 +82,9 @@ export class BillingService {
    * @param database 用户/令牌/流水共享的数据库。
    */
   constructor(private readonly database: DatabaseService) {}
+
+  /** @param input 首次新Root身份，不接受客户端金额。 @param client 已持设置/setup锁的同池活动事务。 @returns 原始固定100M收据；重试不重新授额，无注册奖励/日志/defaultKey副作用。 */
+  bootstrapRootCredits(input: RootBootstrapInput, client: SqlTransaction): Promise<RootBootstrapReceipt> { return bootstrapRootCredit(this.database, input, client); }
 
   /** @param client 创建账户同一活动事务，须在邮箱/actor行锁之前调用。 @param secrets 解码当前Go配置。 @returns 持有共享设置锁并冻结非秘密策略；非法金额拒绝。 */
   readAccountCreationPolicy(client: SqlTransaction, secrets: SecretsService): Promise<AccountCreationPolicy> { return readCreationPolicy(this.database, client, secrets); }

@@ -22,6 +22,11 @@ const loginSchema = {
     },
 };
 
+/** Go初始化状态只在未完成时提供Root存在性与数据库类型。 */
+const setupEnvelope = { type: "object" as const, required: ["success", "data"], properties: { success: { type: "boolean" as const }, data: { type: "object" as const, required: ["status", "root_init", "database_type"], properties: { status: { type: "boolean" as const }, root_init: { type: "boolean" as const }, database_type: { type: "string" as const, enum: ["postgres", ""] } } } } };
+/** Go POST setup成功data固定null，不声明会话或用户对象。 */
+const setupSuccessEnvelope = { ...successEnvelope, properties: { ...successEnvelope.properties, data: { type: "object" as const, nullable: true, enum: [null] } } };
+
 /** 前端兼容认证 HTTP 入口；业务授权由 AuthService 执行。 */
 @ApiTags("Authentication")
 @Controller("api")
@@ -39,27 +44,28 @@ export class AuthController {
     @Get("setup")
     @Header("Cache-Control", "no-store")
     @ApiOperation({ summary: "Read first-run setup state" })
-    @ApiResponse({ status: 200, schema: successEnvelope })
+    @ApiResponse({ status: 200, schema: setupEnvelope })
     async setupStatus() {
-        return { success: true, message: "", data: await this.auth.setupStatus() };
+        return { success: true, data: await this.auth.setupStatus() };
     }
 
     /**
      * 首次空库创建 root；不会自动登录。
      * @param req 浏览器来源请求。
      * @param body 初始化用户名、口令和模式开关。
-     * @returns 数据库提交后的状态。
+     * @returns Go成功data:null，初始化不签发任何会话或默认Key。
      */
     @Post("setup")
     @HttpCode(200)
     @Header("Cache-Control", "no-store")
-    @ApiOperation({ summary: "Atomically initialize root in an empty database" })
+    @ApiOperation({ summary: "Atomically initialize first root with fixed Go quota in an empty user database" })
     @ApiBody({
         schema: {
             ...loginSchema,
             required: ["username", "password", "confirmPassword"],
             properties: {
                 ...loginSchema.properties,
+                username: { type: "string", minLength: 1, maxLength: 12, description: "At most 12 UTF-8 bytes; blank/control or surrounding whitespace is rejected" },
                 password: { type: "string", minLength: 8, maxLength: 128, format: "password" },
                 confirmPassword: { type: "string", format: "password" },
                 SelfUseModeEnabled: { type: "boolean" },
@@ -67,10 +73,10 @@ export class AuthController {
             },
         },
     })
-    @ApiResponse({ status: 200, schema: successEnvelope })
+    @ApiResponse({ status: 200, schema: setupSuccessEnvelope })
     @ApiResponse({ status: 409, description: "Database already initialized or nonempty" })
     async setup(@Req() req: Request, @Body() body: Record<string, unknown>) {
-        return { success: true, message: "", data: await this.auth.setup(req, body ?? {}) };
+        return { success: true, message: "System initialized successfully", data: await this.auth.setup(req, body ?? {}) };
     }
 
     /**
