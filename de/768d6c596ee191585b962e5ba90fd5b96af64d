@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-12-01-u2-resource-authorization.md
+  s_862e82700784cc::t_098309d2504f8a 1-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de768d6c596ee191585b962e5ba90fd5b96af64d",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
