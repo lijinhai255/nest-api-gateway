@@ -38,6 +38,10 @@ export interface AuthContext {
   user: GatewayUser;
   /** 当前有效的服务器会话主键。 */
   sessionId: string;
+  /** 当前凭证类型；PAT 不得提升为浏览器会话。 */ credentialKind?: 'session' | 'access_token';
+  /** 仅长期凭证身份携带的数据库主键。 */ accessTokenId?: number;
+  /** 鉴权时观察到的认证版本，用于 proof/敏感事务重验。 */ authVersion?: number;
+  /** PAT 明确授予的 resource:action 集合。 */ scopes?: string[];
 }
 
 /** 前端要求的登录会话展示字段，所有时间均为 Unix 秒。 */

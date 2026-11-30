@@ -155,7 +155,7 @@ test('frontend authentication contracts and security boundaries', async (suite) 
       for (let index = 0; index < 7; index += 1) statuses.push((await request('/api/user/login', { method: 'POST', body: { username: 'locked-test', password: 'incorrect' } })).status);
       assert.ok(statuses.includes(429));
       const rows = (await database.query('SELECT password_hash FROM users')).rows;
-      assert.ok(rows.every((row) => row.password_hash.startsWith('scrypt$') && !row.password_hash.includes(password)));
+      assert.ok(rows.every((row) => row.password_hash.startsWith('$argon2id$') && !row.password_hash.includes(password)));
       const sessions = (await database.query('SELECT access_hash,refresh_hash FROM auth_sessions')).rows;
       assert.ok(sessions.every((row) => /^[a-f0-9]{64}$/.test(row.access_hash) && /^[a-f0-9]{64}$/.test(row.refresh_hash)));
     });

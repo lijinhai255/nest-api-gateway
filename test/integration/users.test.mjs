@@ -102,7 +102,7 @@ test('root user management, quota atomicity, and account security', async (suite
       assert.equal((await request('/api/user/99999999', { token: root.access_token })).status, 404);
       assert.equal((await request('/api/user/?sort_by=id;DROP%20TABLE%20users', { token: root.access_token })).status, 400);
       assert.equal((await request('/api/user/?p=0', { token: root.access_token })).status, 400);
-      assert.deepEqual((await request('/api/group/', { token: root.access_token })).body.data, ['default']);
+      assert.deepEqual((await request('/api/group/', { token: root.access_token })).body.data, ['default', 'svip', 'vip']);
       assert.ok(Array.isArray((await request('/api/authz/catalog', { token: root.access_token })).body.data.roles));
     });
     await suite.test('profile update rejects escalation and requires proof for password changes', async () => {

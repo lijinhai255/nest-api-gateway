@@ -6,7 +6,7 @@ export interface UserRow extends Record<string, unknown> {
   /** 用户安全整数主键。 */ id: number;
   /** 唯一登录名。 */ username: string;
   /** 前端显示名称。 */ display_name: string;
-  /** scrypt/Go Argon2id 派生值，仅服务端使用。 */ password_hash: string;
+  /** scrypt/Go Argon2id/历史bcrypt派生值，仅服务端使用。 */ password_hash: string;
   /** 1 普通、10 管理、100 root。 */ role: number;
   /** 1 启用、2 禁用。 */ status: number;
   /** 可用整数额度，500000 单位/USD。 */ quota: number;
@@ -72,12 +72,13 @@ export const SessionEntity = new EntitySchema<Record<string, unknown>>({
 export const ProofEntity = new EntitySchema<Record<string, unknown>>({
   name: 'AuthProof', tableName: 'auth_proofs',
   columns: {
-    proof_hash: { type: 'text', primary: true, select: false }, user_id: bigintColumn(), session_id: { type: 'text' },
+    proof_hash: { type: 'text', primary: true, select: false }, user_id: bigintColumn(), session_id: { type: 'text', nullable: true },
+    access_token_id: bigintColumn({ nullable: true }), user_auth_version: bigintColumn({ default: 1 }),
     method: { type: 'text', default: 'password' }, scope: { type: 'text' }, context_json: { type: 'text' }, expires_at: { type: 'timestamptz' }, consumed_at: { type: 'timestamptz', nullable: true },
   },
   relations: {
     user: { type: 'many-to-one', target: 'GatewayUser', joinColumn: { name: 'user_id' }, nullable: false, onDelete: 'CASCADE', cascade: false },
-    session: { type: 'many-to-one', target: 'AuthSession', joinColumn: { name: 'session_id' }, nullable: false, onDelete: 'CASCADE', cascade: false },
+    session: { type: 'many-to-one', target: 'AuthSession', joinColumn: { name: 'session_id' }, nullable: true, onDelete: 'CASCADE', cascade: false },
   },
 });
 

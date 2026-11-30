@@ -1,7 +1,8 @@
+import { compare } from 'bcryptjs';
 import { argon2, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 
 /**
- * 保持既有 Nest scrypt 派生参数，新写密码继续使用该格式。
+ * 保持既有 Nest scrypt 派生参数，仅供历史读取与dummy验证。
  * @param password 原始口令，不去空格或正规化。
  * @param salt 16 字节盐的十六进制文本。
  * @returns 64 字节派生值。
@@ -11,13 +12,19 @@ export function deriveScryptPassword(password: string, salt: string): Promise<Bu
 }
 
 /**
- * 双格式验证已有 Nest scrypt 和 Go Argon2id PHC；不重置/重写来源 hash。
+ * 验证已有 Nest scrypt、Go Argon2id PHC 和历史 bcrypt；不重置/重写来源 hash。
  * @param password 登录输入，保留原始 UTF-8 字节，最多 512 字节。
  * @param stored 数据库中的派生值；未知用户仍执行固定 scrypt dummy。
  * @returns 只返回匹配结果，不返回密钥或识别出的账户详情。
  */
 export async function verifyAccountPassword(password: string, stored?: string): Promise<boolean> {
   if (typeof password !== 'string' || Buffer.byteLength(password, 'utf8') > 512 || stored && stored.length > 512) return false;
+  if (stored?.startsWith('$2')) {
+    // Go默认cost10；只读4–14成本的完整60字节格式，拒绝超长输入被bcrypt静默截断。
+    const bcrypt = /^\$2[aby]\$(0[4-9]|1[0-4])\$[./A-Za-z0-9]{53}$/u;
+    if (!bcrypt.test(stored) || Buffer.byteLength(password, 'utf8') > 72) return false;
+    return compare(password, stored);
+  }
   if (stored?.startsWith('$argon2id$')) {
     // 只接受 Go common/account_password.go 写出的成本，拒绝任意参数引发资源耗尽。
     const match = /^\$argon2id\$v=19\$m=19456,t=2,p=1\$([A-Za-z0-9+/]{22})\$([A-Za-z0-9+/]{43})$/u.exec(stored);

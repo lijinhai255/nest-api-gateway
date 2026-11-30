@@ -12,7 +12,7 @@ const userResponse = { type: 'object' as const, properties: { success: { type: '
 /** pageResponse 描述列表与搜索共同使用的真实分页信封。 */
 const pageResponse = { ...userResponse, properties: { ...userResponse.properties, data: { type: 'object' as const, properties: { items: { type: 'array' as const, items: { type: 'object' as const, properties: userFields } }, total: { type: 'integer' as const }, page: { type: 'integer' as const }, page_size: { type: 'integer' as const } } } } };
 /** userForm 描述创建/更新字段；密码只可输入，绝不出现在响应字段。 */
-const userForm = { type: 'object' as const, properties: { id: { type: 'integer' as const }, username: { type: 'string' as const, minLength: 3, maxLength: 64 }, display_name: { type: 'string' as const, maxLength: 128 }, password: { type: 'string' as const, format: 'password', minLength: 15, maxLength: 128 }, role: { type: 'integer' as const, enum: [1] }, group: { type: 'string' as const, enum: ['default'] }, email: { type: 'string' as const, maxLength: 254 }, remark: { type: 'string' as const, maxLength: 1024 } } };
+const userForm = { type: 'object' as const, properties: { id: { type: 'integer' as const }, username: { type: 'string' as const, minLength: 3, maxLength: 64 }, display_name: { type: 'string' as const, maxLength: 128 }, password: { type: 'string' as const, format: 'password', minLength: 8, maxLength: 128 }, role: { type: 'integer' as const, enum: [1] }, group: { type: 'string' as const, enum: ['default'] }, email: { type: 'string' as const, maxLength: 254 }, remark: { type: 'string' as const, maxLength: 1024 } } };
 
 /** root 用户管理入口；静态 search/group/catalog 在动态用户 ID 路由前注册。 */
 @ApiTags('Users')

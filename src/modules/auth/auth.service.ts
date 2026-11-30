@@ -3,15 +3,17 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Request, Response } from 'express';
 import type { SqlTransaction } from '../../infrastructure/database/database.types.js';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
+import { authenticatePersonalToken } from '../security/access-token-auth.js';
+import { normalizeScopeNames } from '../security/access-token-policy.js';
 import type { AuthBundle, AuthContext, GatewayUser } from './auth.types.js';
-import { deriveScryptPassword, verifyAccountPassword, hashGoAccountPassword } from './account-password.js';
+import { verifyAccountPassword, hashGoAccountPassword } from './account-password.js';
 
 /** accessLifetime 是访问凭证有效期，单位秒。 */
 const accessLifetime = 600;
 /** sessionLifetime 是登录会话最长有效期，单位秒。 */
 const sessionLifetime = 30 * 24 * 60 * 60;
 /** supportedScopes 只枚举当前业务实际消费的 proof 范围。 */
-const supportedScopes = new Set(['channel.key.read', 'admin.user.create', 'admin.user.update', 'admin.user.delete', 'admin.user.manage', 'account.password.change', 'account.delete']);
+const supportedScopes = new Set(['channel.key.read', 'admin.user.create', 'admin.user.update', 'admin.user.delete', 'admin.user.manage', 'account.password.change', 'account.delete', 'access_token.generate', 'access_token.update', 'access_token.revoke']);
 
 /**
  * 生成用于存储或比较的 SHA-256 摘要，不返回输入明文。
@@ -33,14 +35,15 @@ function canonicalContext(scope: string, input: unknown): string {
   if (typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('Verification context is required');
   // context 仅允许下面逐一列出的 JSON 字段，避免模糊匹配和原型字段混淆。
   const context = input as Record<string, unknown>;
-  // fields 按固定业务结构选择，最终统一按名称排序。
-  const fields = scope.startsWith('account.') ? [] : scope === 'channel.key.read' ? ['channel_id'] : scope === 'admin.user.create' ? ['role'] : scope === 'admin.user.manage' ? ['action', 'user_id'] : ['user_id'];
+  // 长期令牌上下文只绑定已规范化的授权集合/期限/所有权目标。
+  const fields = scope === 'access_token.generate' ? ['expires_at', 'scopes'] : scope === 'access_token.update' ? ['scopes', 'token_id'] : scope === 'access_token.revoke' ? (context.legacy === true ? ['legacy'] : ['token_id']) : scope.startsWith('account.') ? [] : scope === 'channel.key.read' ? ['channel_id'] : scope === 'admin.user.create' ? ['role'] : scope === 'admin.user.manage' ? ['action', 'user_id'] : ['user_id'];
   if (Object.keys(context).sort().join(',') !== [...fields].sort().join(',')) throw new BadRequestException('Invalid verification context');
-  // field 按当前 scope 必需字段逐一执行类型/枚举检查。
   for (const field of fields) {
-    if (field === 'action') {
+    if (field === 'scopes') context[field] = normalizeScopeNames(context[field]);
+    else if (field === 'legacy') { if (context[field] !== true) throw new BadRequestException('Invalid verification context'); }
+    else if (field === 'action') {
       if (!['disable', 'enable', 'promote', 'demote'].includes(String(context[field]))) throw new BadRequestException('Invalid user action');
-    } else if (!Number.isSafeInteger(context[field]) || Number(context[field]) <= 0) throw new BadRequestException('Invalid verification context');
+    } else if (!Number.isSafeInteger(context[field]) || Number(context[field]) < (field === 'expires_at' ? 0 : 1)) throw new BadRequestException('Invalid verification context');
   }
   if (scope === 'admin.user.create' && context.role !== 10) throw new BadRequestException('Only administrator creation requires this proof');
   return JSON.stringify(Object.fromEntries(fields.sort().map((field) => [field, context[field]])));
@@ -103,21 +106,18 @@ export class AuthService {
   }
 
   /**
-   * 用随机盐和 scrypt 派生口令，允许长 passphrase，不静默截断。
-   * @param password 新设口令，15–128 个 Unicode 字符。
-   * @returns 带算法和盐的存储字符串，绝不返回原口令。
-   * @throws 长度不符合要求或派生失败时抛出。
+   * 按 Go 新写策略派生 Argon2id，旧 scrypt 仅用于读取校验。
+   * @param password 新设口令，8–128 个 Unicode 字符。
+   * @returns 带算法和随机盐的派生值。
+   * @throws 不符合策略时返回 400。
    */
   async hashPassword(password: string): Promise<string> {
-    if (typeof password !== 'string' || [...password].length < 15 || [...password].length > 128) throw new BadRequestException('Password must contain 15 to 128 characters');
-    // salt 是每次设定口令生成的独立随机盐；key 是内存中的派生结果。
-    const salt = randomBytes(16).toString('hex');
-    const key = await deriveScryptPassword(password, salt);
-    return `scrypt$131072$8$1$${salt}$${key.toString('hex')}`;
+    if (typeof password !== 'string' || [...password].length < 8 || [...password].length > 128) throw new BadRequestException('Password must contain 8 to 128 characters');
+    return hashGoAccountPassword(password);
   }
 
   /**
-   * 验证来源 Argon2id 或既有 scrypt，不改变已保存密码。
+   * 验证来源 Argon2id/历史bcrypt或既有scrypt，不改变已保存密码。
    * @param password 原始登录输入。
    * @param stored 数据库派生值；缺失时执行原有 dummy 校验。
    * @returns 是否匹配受支持格式。
@@ -326,12 +326,20 @@ export class AuthService {
   async requireUser(req: Request): Promise<AuthContext> {
     // authorization 只接受管理端签发的 32 字节 opaque token。
     const authorization = req.headers.authorization;
+    if (authorization?.startsWith('Bearer nap_')) return authenticatePersonalToken(this.database, req, (row) => this.serializeUser(row));
     if (!authorization || !/^Bearer [A-Za-z0-9_-]{43}$/.test(authorization)) throw new UnauthorizedException('Authentication required');
     // result/row 关联会话及最新用户状态，避免缓存权限导致禁用不生效。
     const result = await this.database.query('SELECT u.*,s.id AS session_id FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.access_hash=$1 AND NOT s.revoked AND s.access_expires_at>now() AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version', [digest(authorization.slice(7))]);
     const row = result.rows[0];
     if (!row) throw new UnauthorizedException('Authentication required');
-    return { user: this.serializeUser(row), sessionId: String(row.session_id) };
+    return { user: this.serializeUser(row), sessionId: String(row.session_id), credentialKind: 'session', authVersion: Number(row.auth_version) };
+  }
+
+  /** @param req 真实请求；返回浏览器会话身份，PAT 无法管理会话或自身授权。 */
+  async requireBrowserUser(req: Request): Promise<AuthContext> {
+    const identity = await this.requireUser(req);
+    if (identity.credentialKind === 'access_token') throw new ForbiddenException({ code: 'AUTH_SESSION_REQUIRED', message: 'A dashboard login session is required' });
+    return identity;
   }
 
   /**
@@ -379,7 +387,7 @@ export class AuthService {
     // proof 为高熵单次凭证，expiresAt 是两分钟有效期。
     const proof = randomBytes(32).toString('base64url');
     const expiresAt = Math.floor(Date.now() / 1000) + 120;
-    await this.database.query('INSERT INTO auth_proofs(proof_hash,user_id,session_id,scope,context_json,expires_at) VALUES($1,$2,$3,$4,$5,$6)', [digest(proof), auth.user.id, auth.sessionId, input.scope, contextJSON, new Date(expiresAt * 1000)]);
+    await this.database.query('INSERT INTO auth_proofs(proof_hash,user_id,session_id,scope,context_json,expires_at,access_token_id,user_auth_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8)', [digest(proof), auth.user.id, auth.credentialKind === 'access_token' ? null : auth.sessionId, input.scope, contextJSON, new Date(expiresAt * 1000), auth.accessTokenId ?? null, auth.authVersion]);
     return { proof_token: proof, expires_at: expiresAt, method: 'password', scope: input.scope };
   }
 
@@ -400,7 +408,7 @@ export class AuthService {
     const proof = req.headers['x-security-proof'];
     if (typeof proof !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(proof)) throw new ForbiddenException('Security verification required');
     // result 是原子消费结果；只有一条有效匹配记录才允许继续业务操作。
-    const result = await this.database.query('UPDATE auth_proofs SET consumed_at=now() WHERE proof_hash=$1 AND user_id=$2 AND session_id=$3 AND scope=$4 AND context_json=$5 AND expires_at>now() AND consumed_at IS NULL RETURNING proof_hash', [digest(proof), auth.user.id, auth.sessionId, scope, contextJSON]);
+    const result = await this.database.query('UPDATE auth_proofs SET consumed_at=now() WHERE proof_hash=$1 AND user_id=$2 AND session_id IS NOT DISTINCT FROM $3 AND scope=$4 AND context_json=$5 AND expires_at>now() AND consumed_at IS NULL AND access_token_id IS NOT DISTINCT FROM $6 AND user_auth_version=$7 RETURNING proof_hash', [digest(proof), auth.user.id, auth.credentialKind === 'access_token' ? null : auth.sessionId, scope, contextJSON, auth.accessTokenId ?? null, auth.authVersion]);
     if (result.rowCount !== 1) throw new ForbiddenException('Security verification required');
     return auth;
   }
@@ -413,7 +421,12 @@ export class AuthService {
   private async proofIdentity(req: Request, scope: string): Promise<AuthContext> {
     if (!supportedScopes.has(scope)) throw new BadRequestException('Unsupported verification scope');
     const identity = await this.requireUser(req);
-    if (!scope.startsWith('account.') && identity.user.role !== 100) throw new ForbiddenException('Root permission required');
+    if (scope.startsWith('access_token.') && identity.credentialKind === 'access_token') throw new ForbiddenException('A dashboard login session is required');
+    if (identity.credentialKind === 'access_token') {
+      const required = scope.startsWith('account.') ? 'account_security:write' : scope === 'channel.key.read' ? 'channel:secret_view' : 'user:write';
+      if (!identity.scopes?.includes(required)) throw new ForbiddenException('Access token scope is insufficient');
+    }
+    if (!scope.startsWith('account.') && !scope.startsWith('access_token.') && identity.user.role !== 100) throw new ForbiddenException('Root permission required');
     return identity;
   }
 
@@ -423,7 +436,7 @@ export class AuthService {
    * @returns 最多 100 条活跃会话。
    */
   async listSessions(req: Request) {
-    const identity = await this.requireUser(req);
+    const identity = await this.requireBrowserUser(req);
     const rows = await this.database.query('SELECT s.* FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.user_id=$1 AND NOT s.revoked AND s.expires_at>now() AND s.user_auth_version=u.auth_version ORDER BY s.last_active_at DESC LIMIT 100', [identity.user.id]);
     return rows.rows.map((row) => {
       const seconds = (value: unknown) => Math.floor((value instanceof Date ? value.getTime() : Date.parse(String(value))) / 1000);
@@ -439,7 +452,7 @@ export class AuthService {
    * @returns 撤销的 sid 与是否为当前 Bearer 的会话。
    */
   async revokeSession(req: Request, response: Response, sid: string) {
-    const identity = await this.requireUser(req);
+    const identity = await this.requireBrowserUser(req);
     if (typeof sid !== 'string' || !sid.trim() || sid.length > 128) throw new BadRequestException('Session id is required');
     const row = await this.database.transaction(async (client) => {
       const revoked = await client.query('UPDATE auth_sessions SET revoked=true WHERE id=$1 AND user_id=$2 AND NOT revoked RETURNING refresh_hash', [sid, identity.user.id]);
@@ -454,7 +467,7 @@ export class AuthService {
 
   /** @param req 保留的本人会话；返回实际撤销其它活跃会话的数量。 */
   async revokeOtherSessions(req: Request) {
-    const identity = await this.requireUser(req);
+    const identity = await this.requireBrowserUser(req);
     return this.database.transaction(async (client) => {
       const result = await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1 AND id<>$2 AND NOT revoked AND expires_at>now()', [identity.user.id, identity.sessionId]);
       await client.query("INSERT INTO security_audit_events(user_id,event_key,params_json) VALUES($1,'user.sessions_revoke_others',$2)", [identity.user.id, JSON.stringify({ revoked_count: result.rowCount })]);
@@ -467,6 +480,19 @@ export class AuthService {
     response.clearCookie('new_api_refresh', { httpOnly: true, secure: this.secureCookies, sameSite: 'strict', path: '/api/user/auth' });
     response.clearCookie('new_api_has_session', { secure: this.secureCookies, sameSite: 'strict', path: '/' });
     response.setHeader('Cache-Control', 'no-store');
+  }
+
+  /**
+   * 锁定并重验敏感操作 actor，防止认证后撤销/改密竞态。
+   * @param client 当前事务；@param identity 已消费 proof 的身份。
+   * @returns 当前用户及原浏览器过期时间（PAT 无此字段）。
+   */
+  async assertSecurityActor(client: SqlTransaction, identity: AuthContext) {
+    const row = identity.credentialKind === 'access_token'
+      ? (await client.query('SELECT u.* FROM users u JOIN user_access_tokens t ON t.user_id=u.id WHERE u.id=$1 AND t.id=$2 AND (t.expires_at=0 OR t.expires_at>extract(epoch FROM now())) AND u.auth_version=$3 AND t.scopes=$4::jsonb AND u.status=1 AND u.deleted_at IS NULL FOR UPDATE OF u,t', [identity.user.id, identity.accessTokenId, identity.authVersion, JSON.stringify(identity.scopes)])).rows[0]
+      : (await client.query('SELECT u.*,s.expires_at AS session_expires_at FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=$1 AND s.id=$2 AND NOT s.revoked AND s.access_expires_at>now() AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version AND u.auth_version=$3 FOR UPDATE OF u,s', [identity.user.id, identity.sessionId, identity.authVersion])).rows[0];
+    if (!row) throw new UnauthorizedException('Authentication required');
+    return row;
   }
 
   /**
@@ -485,15 +511,15 @@ export class AuthService {
     const identity = await this.consumeProof(req, 'account.password.change', {});
     const hash = await hashGoAccountPassword(input.password);
     const issued = await this.database.transaction(async (client) => {
-      const row = (await client.query('SELECT u.*,s.expires_at AS session_expires_at FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=$1 AND s.id=$2 AND NOT s.revoked AND s.access_expires_at>now() AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version FOR UPDATE OF u,s', [identity.user.id, identity.sessionId])).rows[0];
-      if (!row) throw new UnauthorizedException('Authentication required');
+      const row = await this.assertSecurityActor(client, identity);
       if (!await this.passwordMatches(String(input.original_password), String(row.password_hash))) throw new BadRequestException({ code: 'CURRENT_PASSWORD_INVALID', message: 'Current password is incorrect.' });
       if (await this.passwordMatches(String(input.password), String(row.password_hash))) throw new BadRequestException({ code: 'PASSWORD_POLICY_REJECTED', message: 'New password must be different from current password' });
       const updated = (await client.query('UPDATE users SET password_hash=$2,auth_version=auth_version+1,username=$3,display_name=$4,updated_at=now() WHERE id=$1 RETURNING *', [identity.user.id, hash, input.username ?? row.username, input.display_name || row.display_name])).rows[0]!;
       await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1', [identity.user.id]);
       await client.query("INSERT INTO security_audit_events(user_id,event_key) VALUES($1,'user.password_change')", [identity.user.id]);
-      return this.issueSession(client, req, updated, row.session_expires_at as Date);
+      return identity.credentialKind === 'access_token' ? { user: this.serializeUser(updated) } : this.issueSession(client, req, updated, row.session_expires_at as Date);
     });
+    if ('user' in issued) return { has_password: true, notification_warning: Boolean(issued.user.email) };
     this.writeCookies(response, issued.refresh, issued.bundle.session.expires_at);
     return { ...issued.bundle, has_password: true, notification_warning: Boolean(issued.bundle.user.email) };
   }
@@ -510,15 +536,15 @@ export class AuthService {
     await this.consumeProof(req, 'account.delete', {});
     await this.database.transaction(async (client) => {
       // 事务内重验并锁定身份；不能让已被密码轮换撤销的旧会话完成注销。
-      const active = await client.query('SELECT u.id FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=$1 AND s.id=$2 AND NOT s.revoked AND s.access_expires_at>now() AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version FOR UPDATE OF u,s', [identity.user.id, identity.sessionId]);
-      if (!active.rows[0]) throw new UnauthorizedException('Authentication required');
+      await this.assertSecurityActor(client, identity);
       const result = await client.query('UPDATE users SET deleted_at=now(),auth_version=auth_version+1 WHERE id=$1 AND role<>100 AND deleted_at IS NULL RETURNING id', [identity.user.id]);
       if (!result.rows[0]) throw new ConflictException('Account security state changed');
       await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1', [identity.user.id]);
       await client.query('UPDATE api_keys SET deleted_at=now() WHERE user_id=$1 AND deleted_at IS NULL', [identity.user.id]);
+      await client.query('DELETE FROM user_access_tokens WHERE user_id=$1', [identity.user.id]);
       await client.query("INSERT INTO security_audit_events(user_id,event_key) VALUES($1,'user.account_delete')", [identity.user.id]);
     });
-    this.clearCookies(response);
+    if (identity.credentialKind !== 'access_token') this.clearCookies(response);
   }
 
 }

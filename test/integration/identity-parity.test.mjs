@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
-import { argon2Sync, randomBytes, randomUUID } from 'node:crypto';
+import { argon2Sync, randomBytes, randomUUID, scryptSync } from 'node:crypto';
 import test from 'node:test';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -41,11 +41,14 @@ test('Go identity parity preserves passwords keys settings and soft deletion', a
     const { SecretsService, keyHash } = await import(`${compiledRoot}/common/secrets.service.js`);
     const { UserEntity, ApiKeyEntity } = await import(`${compiledRoot}/infrastructure/database/entities/index.js`);
     const db = app.get(DatabaseService); const auth = app.get(AuthService); const keys = app.get(ApiKeysService); const secrets = app.get(SecretsService);
+    // 完整来源fixture也必须带实际组倍率；拥有组名本身不绕过Go组策略。
+    const { writeGoOptions } = await import(`${compiledRoot}/infrastructure/settings/go-options.js`);
+    await db.transaction((client) => writeGoOptions(client, secrets, { GroupRatio: JSON.stringify({ default: 1, vip: 1, 'aiflow-seed-lite-test': 1 }) }));
     const base = await app.getUrl();
     const password = 'source fixture 口令 with whitespace ';
     const hash = goPassword(password);
     const root = (await db.query("INSERT INTO users(username,password_hash,role) VALUES('imported-root',$1,100) RETURNING id", [hash])).rows[0];
-    const consumer = (await db.query("INSERT INTO users(username,password_hash,group_name) VALUES('imported-consumer',$1,'aiflow-seed-lite-test') RETURNING id", [await auth.hashPassword('Existing scrypt fixture 2026!')])).rows[0];
+    const consumer = (await db.query("INSERT INTO users(username,password_hash,group_name) VALUES('imported-consumer',$1,'aiflow-seed-lite-test') RETURNING id", ['scrypt$131072$8$1$00112233445566778899aabbccddeeff$' + scryptSync('Existing scrypt fixture 2026!', '00112233445566778899aabbccddeeff', 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString('hex')])).rows[0];
     /** 只发送内存 fixture 凭证并返回响应，不打印密码、Cookie 或 Key。 */
     const request = async (path, { method = 'GET', body, token } = {}) => {
       const response = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', Origin: process.env.PUBLIC_ORIGIN, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });

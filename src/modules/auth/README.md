@@ -2,14 +2,14 @@
 
 管理端登录、服务器会话和当前有限的 root/user 授权。API Key 鉴权在 api-keys，管理会话不可代替模型调用凭证。
 
-身份导入兼容切片支持两种密码读取：既有 Nest `scrypt$131072$8$1$...` 与 Go `common/account_password.go` 生成的 `$argon2id$v=19$m=19456,t=2,p=1$...`。Argon2id 使用 Node>=24.11 原生异步crypto.argon2（16字节盐、32字节输出），不引入依赖、不正规化密码、不重置或批量改写 hash。读取只接受精确成本和规范无padding Base64，拒绝异常成本、版本、编码及超长输入。setup/admin-create仍使用原有15–128字符规则和scrypt写入；自助安全密码轮换现按Go8–128字符+Argon2id写入，后续统一其余入口政策。
+身份导入兼容切片支持三种密码读取：既有 Nest `scrypt$131072$8$1$...` 、旧Go bcrypt（2a/2b/2y、cost4–14、输入最多72字节防静默截断）与 Go `common/account_password.go` 生成的 `$argon2id$v=19$m=19456,t=2,p=1$...`。Argon2id 使用 Node>=24.11 原生异步crypto.argon2（16字节盐、32字节输出），该算法无需额外依赖；历史bcrypt读取使用bcryptjs@3.0.3。不正规化密码、不重置或批量改写 hash。读取只接受精确成本和规范无padding Base64，拒绝异常成本、版本、编码及超长输入。setup/admin-create与自助安全密码轮换统一按Go8–128字符+Argon2id写入；已有scrypt仍保持可验证。
 
 会话校验、刷新和API Key JOIN均读取最新用户状态，并排除deleted_at非空记录。成功登录更新last_login_at。原有30天会话/10分钟access Bearer、刷新轮换与防重放、root口令step-up proof保持原实现；不会导入Go活跃会话或旧users.access_token。
 
 006-identity-parity.sql增量扩表，不修改已执行001迁移。导入映射：Go users.password→password_hash、group→group_name、Unix秒created_at→timestamptz、aff_history→aff_history_quota；setting原始JSON文本、deleted_at、last_login_at、auth_version、外部绑定ID与邀请统计保留。外部ID只是来源元数据，不代表OAuth绑定登录已实现。setting进入浏览器前移除Webhook/Gotify/Bark等通知连接凭证；数据库原始设置保留以备后续迁移。不要复制verification_code、旧面板access_token、Go会话或MFA秘密到浏览器。
 
-当前不是完整Go身份模块迁移。尚未实现：注册/邮件验证/找回密码、OAuth/OIDC及第三方绑定、TOTP/MFA/Passkey/WebAuthn、Go会话和长期access_tokens/scope迁移、完整多角色资源授权、通知投递与全部用户偏好执行、历史bcrypt密码读取。启用MFA的来源账户不得因此降级为仅密码登录，导入应先确认源MFA状态或保持账号不可登录，等待MFA切片。
+当前不是完整Go身份模块迁移。尚未实现：注册/邮件验证/找回密码、OAuth/OIDC及第三方绑定、TOTP/MFA/Passkey/WebAuthn、Go会话和历史长期access_tokens迁移、完整多角色资源授权、通知投递与全部用户偏好执行。启用MFA的来源账户不得因此降级为仅密码登录，导入应先确认源MFA状态或保持账号不可登录，等待MFA切片。
 
 验证：test/unit/account-password.test.mjs覆盖Go PHC和参数边界；test/integration/identity-parity.test.mjs在随机独立PostgreSQL schema验证无重置登录、旧scrypt、偏好保留、48字符Key、来源分组和软删除。测试中的口令/Key均为合成fixture，不使用源数据库凭证。
 
-Security切片A现提供真实会话列表/撤销、本人密码轮换与普通账号软注销，详见../security/README.md。Proof范围account.password.change/account.delete只授权本人空上下文，管理scope仍root-only。所有浏览器会话绑定users.auth_version，安全变化后旧Bearer/刷新不能复用。
+Security切片A/B现提供真实会话列表/撤销、本人密码轮换与普通账号软注销、nap_ scoped长期管理凭证，详见../security/README.md。Proof范围account.password.change/account.delete只授权本人空上下文，管理scope仍root-only。所有浏览器会话绑定users.auth_version，安全变化后旧Bearer/刷新不能复用。
