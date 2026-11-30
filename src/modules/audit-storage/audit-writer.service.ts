@@ -54,8 +54,10 @@ export function auditRequestFacts(req:Request,route:string):Readonly<AuditReques
 function invalid():never{throw new Error('Invalid committed audit facts');}
 /** @param value 服务器文本。 @param max 可选varchar码点上限，省略不截断。 @returns Go合法Unicode文本，超界拒绝而非静默丢失字段。 */
 function text(value:unknown,max?:number):string{if(typeof value!=='string')return invalid();const result=goAuditText(value);if(max!==undefined&&Array.from(result).length>max)return invalid();return result;}
-/** @param value producer白名单JSON。 @param allowOptionKey 两个服务器action均为option.update时只允许op.params.key设置名。 @param location 当前精确字段路径。 @param ancestors 当前递归对象，防循环。 @param depth 有界递归深度。 @returns 独立普通JSON副本，不执行getter/toJSON或接受不精确整数。 */
-function safeJSON(value:unknown,allowOptionKey=false,location='',ancestors=new Set<object>(),depth=0):unknown{
+/** @param value producer元数据对象。 @param key 固定字段名。 @returns 自有data值；非对象/缺省/getter均为undefined，不执行访问器。 */
+function dataField(value:unknown,key:string):unknown{return value!==null&&typeof value==='object'?Object.getOwnPropertyDescriptor(value,key)?.value:undefined;}
+/** @param value producer白名单JSON。 @param allowedKeyPaths 经固定动作/路由证明可用作公开标识的精确key路径，其它凭证键仍拒绝。 @param location 当前精确字段路径。 @param ancestors 当前递归对象，防循环。 @param depth 有界递归深度。 @returns 独立普通JSON副本，不执行getter/toJSON或接受不精确整数。 */
+function safeJSON(value:unknown,allowedKeyPaths:ReadonlySet<string>=new Set(),location='',ancestors=new Set<object>(),depth=0):unknown{
  if(depth>64)return invalid();
  if(value===null||typeof value==='boolean')return value;
  if(typeof value==='string')return goAuditText(value);
@@ -67,15 +69,15 @@ function safeJSON(value:unknown,allowOptionKey=false,location='',ancestors=new S
   // 数组同样不得经可执行getter或稀疏位偷偷读取输入。
   if(Object.getPrototypeOf(value)!==Array.prototype||Reflect.ownKeys(value).length!==value.length+1)return invalid();
   for(let index=0;index<value.length;index++)if(!Object.hasOwn(Object.getOwnPropertyDescriptor(value,String(index))??{},'value'))return invalid();
-  return value.map((item,index)=>safeJSON(item,allowOptionKey,`${location}.${index}`,path,depth+1));
+  return value.map((item,index)=>safeJSON(item,allowedKeyPaths,`${location}.${index}`,path,depth+1));
  }
  // descriptors拒绝隐藏的可执行getter；Object.create(null)防止__proto__键变成原型赋值。
  const descriptors=Object.getOwnPropertyDescriptors(value),output:Record<string,unknown>=Object.create(null);
  for(const [key,descriptor]of Object.entries(descriptors)){
   if(!descriptor.enumerable)continue;
-  const settingName=allowOptionKey&&location==='op.params'&&key==='key'&&typeof descriptor.value==='string';
-  if(!Object.hasOwn(descriptor,'value')||credentialKeys.has(key.toLowerCase().replaceAll('-','_'))&&!settingName)return invalid();
-  output[goAuditText(key)]=safeJSON(descriptor.value,allowOptionKey,location?`${location}.${key}`:key,path,depth+1);
+  const publicName=key==='key'&&typeof descriptor.value==='string'&&allowedKeyPaths.has(`${location}.key`);
+  if(!Object.hasOwn(descriptor,'value')||credentialKeys.has(key.toLowerCase().replaceAll('-','_'))&&!publicName)return invalid();
+  output[goAuditText(key)]=safeJSON(descriptor.value,allowedKeyPaths,location?`${location}.${key}`:key,path,depth+1);
  }
  return output;
 }
@@ -97,10 +99,18 @@ export class AuditWriterService {
    // 全部facts在首次await前变成独立绑定参数；后续调用者修改不能污染事件。
    const actor=event.actor,request=event.request;
    if(!Number.isSafeInteger(actor.id)||actor.id<1||!Number.isSafeInteger(actor.role)||!['session','access_token'].includes(actor.authMethod)||!['login','security','operation','access_token'].includes(event.category)||!Number.isInteger(event.status)||event.status<100||event.status>599||typeof event.success!=='boolean')invalid();
-   // Go option.update的key是设置名称，只有双action匹配的这个精确路径例外；不读取getter。
-   const op=Object.getOwnPropertyDescriptor(event.other??{},'op')?.value;
-   const optionKey=event.action==='option.update'&&op!==null&&typeof op==='object'&&Object.getOwnPropertyDescriptor(op,'action')?.value==='option.update';
-   const other=safeJSON(event.other??{},optionKey) as Record<string,unknown>;
+   // op/opParams是固定动作与参数，auditInfo/routeParams是路由结果与参数；只读data descriptor，不提前执行getter。
+   const op=dataField(event.other,'op'),opParams=dataField(op,'params'),auditInfo=dataField(event.other,'audit_info'),routeParams=dataField(auditInfo,'params');
+   // option.update只允许设置名；plugin generic只允许四个固定宿主的公开路由标识。
+   const optionKey=event.action==='option.update'&&dataField(op,'action')==='option.update';
+   // pluginRoute仅匹配四个既有宿主的服务器方法/模板，不接受原URL或query。
+   const pluginRoute=request.method==='POST'&&['/api/plugin/task/:key/activate','/api/plugin/task/:key/status','/api/plugin/task/:key/dryrun'].includes(request.route)||request.method==='DELETE'&&request.route==='/api/plugin/task/:key/versions/:version';
+   // pluginName是路由公开标识；pluginKey还逐项绑定动作/请求/结果，不允许任意key路径。
+   const pluginName=dataField(routeParams,'key');
+   const pluginKey=event.category==='operation'&&event.action==='generic'&&dataField(op,'action')==='generic'&&pluginRoute&&dataField(opParams,'method')===request.method&&dataField(opParams,'route')===request.route&&dataField(auditInfo,'method')===request.method&&dataField(auditInfo,'route')===request.route&&dataField(auditInfo,'path')===request.route&&dataField(auditInfo,'status')===event.status&&dataField(auditInfo,'success')===event.success&&typeof pluginName==='string'&&/^[a-z0-9][a-z0-9_-]{0,29}$/u.test(pluginName);
+   // allowedKeyPaths只在本事件有效，递归复制仍拒其它凭证键和嵌套伪装。
+   const allowedKeyPaths=new Set<string>([...(optionKey?['op.params.key']:[]),...(pluginKey?['audit_info.params.key']:[])]);
+   const other=safeJSON(event.other??{},allowedKeyPaths) as Record<string,unknown>;
    if(Object.keys(other).some(key=>!otherKeys.has(key)))invalid();
    // 复用Go typed struct序列化，默认/省略语义与Reader一致；不是whole-body审计。
    const encoded=JSON.stringify(projectAuditOther(JSON.stringify(other),'root')),tokenRef=event.tokenRef??'';

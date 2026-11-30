@@ -10,7 +10,7 @@ Go的`GetUsernameById(id,false)`默认soft-delete scope仅查未软删用户，�
 
 Go OAuth bind callback存在明确的审计归属例外：已验证服务器flow后，失败attempt的owner仍为flow.user_id，但事件角色来自本次可选认证context；匿名为0，另一个有效browser为该browser真实角色，不能拿flow原Root角色替代。专用audit-only builder可表达这些白名单事实，不能成为AuthContext或用于业务授权；认证解析已失败而未进入Go handler、伪造/不存在的state均不构造该attempt。
 
-Go `option.update`参数`op.params.key`是设置标识而非凭证，只在外层action与op.action同时是`option.update`、精确此路径、值为字符串时例外允许。其它位置的key/password/secret/proof等凭证键仍拒。已知metadata由Go协议codec验证，JSON数值不经float round-trip。
+Go `option.update`参数`op.params.key`是设置标识而非凭证，只在外层action与op.action同时是`option.update`、精确此路径、值为字符串时例外允许。插件通用审计另只在四个已实现管理路由模板（activate/status/dryrun/versions删除）的固定method、内外generic action、op与audit_info路由/结果完全一致时，允许精确`audit_info.params.key`为30字符以内的小写公开插件标识。它不是`op.params.key`、嵌套key或任意配置的例外；密码/secret/proof等凭证键仍拒。已知metadata由Go协议codec验证，JSON数值不经float round-trip。
 
 ## 控制面来源与重试
 

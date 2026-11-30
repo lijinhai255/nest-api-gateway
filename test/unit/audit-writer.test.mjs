@@ -49,3 +49,14 @@ test('Go option.update permits only its setting-name key path with two matching 
  facts.other.op.params.nested={key:'synthetic-secret'};await writer.recordAfterCommit(facts);assert.equal(calls.length,1);
  const getter=event();let reads=0;Object.defineProperty(getter.other.op.params,'nested',{enumerable:true,get(){reads++;return 'synthetic';}});await writer.recordAfterCommit(getter);assert.equal(reads,0);assert.equal(calls.length,1);
 });
+
+test('generic plugin route audit permits its public identifier only at the bound route-param key path',async()=>{
+ const calls=[],writer=new AuditWriterService({query:async(_sql,params)=>{calls.push(params);return{rows:[{id:'4'}],rowCount:1};}});
+ // 公开插件标识来自已匹配路由；这里绝不把op.params.key或任意业务配置解释成标识。
+ const fact=(method='POST',route='/api/plugin/task/:key/activate')=>{const value=event();value.action='generic';value.status=500;value.success=false;value.request={...value.request,method,route};value.other={op:{action:'generic',params:{method,route}},audit_info:{method,route,path:route,status:500,success:false,params:{key:'fixture_dml'}}};return value;};
+ for(const[method,route]of [['POST','/api/plugin/task/:key/activate'],['POST','/api/plugin/task/:key/status'],['POST','/api/plugin/task/:key/dryrun'],['DELETE','/api/plugin/task/:key/versions/:version']]){await writer.recordAfterCommit(fact(method,route));assert.equal(JSON.parse(calls.at(-1)?.[17]??'{}').audit_info?.params.key,'fixture_dml');}
+ assert.equal(calls.length,4);
+ const variants=[v=>{v.other.op.params.key='synthetic-secret';},v=>{v.other.audit_info.params.nested={key:'synthetic-secret'};},v=>{v.other.audit_info.route='/api/user/:key';},v=>{v.other.op.action='channel.update';},v=>{v.action='channel.update';},v=>{v.category='security';},v=>{v.request.method='PUT';},v=>{v.request.route='/api/unknown/:key/activate';},v=>{v.other.audit_info.params.key='not/a/plugin/key';}];
+ for(const change of variants){const value=fact();change(value);await writer.recordAfterCommit(value);}
+ assert.equal(calls.length,4);
+});
