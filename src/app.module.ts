@@ -1,0 +1,19 @@
+import { Module } from '@nestjs/common';
+import { AppConfigModule } from './config/app-config.module.js';
+import { UsersModule } from './modules/users/users.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { ApiKeysModule } from './modules/api-keys/api-keys.module.js';
+import { ChannelsModule } from './modules/channels/channels.module.js';
+import { ModelsModule } from './modules/models/models.module.js';
+import { ProvidersModule } from './modules/providers/providers.module.js';
+import { RelayModule } from './modules/relay/relay.module.js';
+import { BillingModule } from './modules/billing/billing.module.js';
+import { UsageModule } from './modules/usage/usage.module.js';
+import { TasksApiModule } from './modules/tasks/tasks-api.module.js';
+import { HealthModule } from './modules/health/health.module.js';
+
+/** 装配 HTTP API 使用的业务模块，供 main.ts 启动。 */
+@Module({
+  imports: [AppConfigModule, UsersModule, AuthModule, ApiKeysModule, ChannelsModule, ModelsModule, ProvidersModule, RelayModule, BillingModule, UsageModule, TasksApiModule, HealthModule],
+})
+export class AppModule {}

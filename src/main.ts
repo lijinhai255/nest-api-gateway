@@ -1,0 +1,29 @@
+import 'reflect-metadata';
+import { NestFactory } from '@nestjs/core';
+import { ConfigService } from '@nestjs/config';
+import { AppModule } from './app.module.js';
+
+/**
+ * 创建 HTTP API 进程并监听配置地址；启用进程信号触发的优雅关闭。
+ * @returns HTTP 监听完成后兑现，后续由 Nest 的生命周期管理进程。
+ * @throws 端口无效、依赖初始化失败或端口监听失败时拒绝启动。
+ */
+async function bootstrap(): Promise<void> {
+  // app 是 HTTP 入口容器；业务模块由 AppModule 统一装配。
+  const app = await NestFactory.create(AppModule);
+  // config 读取环境文件或启动参数中的监听地址与端口。
+  const config = app.get(ConfigService);
+  // port 是 HTTP 监听端口，省略配置时为 3100。
+  const port = Number(config.get<string>('PORT') ?? '3100');
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('PORT must be an integer between 1 and 65535');
+  }
+  app.enableShutdownHooks();
+  await app.listen(port, config.get<string>('HOST') ?? '127.0.0.1');
+}
+
+// error 来自启动阶段；报告失败后设置非零退出码。
+void bootstrap().catch((error: unknown) => {
+  console.error('Gateway API startup failed:', error);
+  process.exitCode = 1;
+});
