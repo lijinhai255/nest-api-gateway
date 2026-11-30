@@ -1,0 +1,32 @@
+src/modules/usage/usage.service.ts
+  s_862e82700784cc::t_56036da7db7a8b 151
+  s_e6eaad37b04dd0::t_988cef1a33a568 3-4,7-46,49-50,52-80,82-83,85-99,101-116,118-126,128-150,152-173
+src/modules/usage/usage.controller.ts
+  s_e6eaad37b04dd0::t_176d34685211ec 1,26-27,44-49,59-64,74-81
+test/integration/usage-history.test.mjs
+  s_862e82700784cc::t_e353a4280acaf4 1-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8e0f3300dab650ba9eabd6a8eb9ab70771e5bd16",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
