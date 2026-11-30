@@ -1,0 +1,36 @@
+src/modules/redemptions/redemptions.controller.ts
+  s_e6eaad37b04dd0::t_8aa845966fd7a0 23-24
+src/modules/security/access-token-policy.ts
+  s_e6eaad37b04dd0::t_8aa845966fd7a0 254,1396-1398
+test/integration/admin-role-priority.test.mjs
+  s_e6eaad37b04dd0::t_6b6c53f7c8157d 34
+  s_e6eaad37b04dd0::t_e4edaba3f5f237 1-33,35-36
+src/modules/usage/usage.controller.ts
+  s_e6eaad37b04dd0::t_8aa845966fd7a0 26,45-46,60-61,75-76
+src/modules/usage/usage-export.controller.ts
+  s_e6eaad37b04dd0::t_8aa845966fd7a0 22-24
+src/modules/observability/observability.controller.ts
+  s_e6eaad37b04dd0::t_8aa845966fd7a0 56-57
+src/modules/wallet/wallet.controller.ts
+  s_e6eaad37b04dd0::t_8aa845966fd7a0 27,29
+src/modules/catalog/catalog.controller.ts
+  s_e6eaad37b04dd0::t_8aa845966fd7a0 61-62
+test/unit/model-reference-scope.test.mjs
+  s_e6eaad37b04dd0::t_1b7e308da2d26d 1-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0cc23f3ab288dcc1bb32e3c37f4a258b9c7453db",
+  "prompts": {},
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
