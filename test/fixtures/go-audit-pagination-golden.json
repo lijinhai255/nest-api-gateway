@@ -1,0 +1,123 @@
+{
+  "provenance": {
+    "source_commit": "f7561205e2b0da1ce72b885cd917b8baf07ffac0",
+    "archive_sha256": "8ff6eb487f85d3bb94c496950f681be3b5c13a2fd00e99dbe5dac550f556472b",
+    "production_leaf": "actual common.GetPageQuery + controller.GetAuditLogs three bound checks only",
+    "codec": "actual common.Marshal/common.Unmarshal hostJSONCodec",
+    "runtime": "golang:1.26.10-bookworm --network none; no main/TestMain/database",
+    "projection": "GetAuditLogs final RootInfo/AdminInfo/AuditInfo nil assignments; full DB query not invoked",
+    "harness_sha256": "536cd2d236bb527dad3b57aab50274932ca6fad14a1f76ae8912dee6e6986370",
+    "harness_source": "package model\n\nimport (\n \"encoding/base64\"\n \"encoding/json\"\n \"os\"\n \"net/http/httptest\"\n \"net/url\"\n \"github.com/gin-gonic/gin\"\n \"testing\"\n \"unicode/utf8\"\n \"github.com/QuantumNous/new-api/common\"\n)\n\n// \u53ea\u7f16\u8bd1\u56fa\u5b9af756\u539fmodel/audit_other.go\u4e0e\u672charness\uff0c\u4e0d\u7f16\u8bd1\u539fTestMain\u3001\u4e0d\u542f\u52a8main\u3001\u4e0d\u4f7f\u7528DB\u3002\nfunc TestAuditOtherOwningCodecGolden(t *testing.T){\n data,err:=os.ReadFile(\"/audit/vectors.json\");if err!=nil{t.Fatal(err)}\n var vectors []struct{Name string `json:\"name\"`;Input *string `json:\"input\"`};if err=json.Unmarshal(data,&vectors);err!=nil{t.Fatal(err)}\n for _,vector:=range vectors {for _,view:=range []string{\"root\",\"admin\",\"self\"}{t.Run(vector.Name+\"/\"+view,func(t *testing.T){\n  var other AuditOther\n  var source any;if vector.Input!=nil{source=*vector.Input};scanErr:=other.Scan(source)\n  // \u8fd9\u4e24\u9879nil\u6295\u5f71\u9010\u5b57\u5bf9\u5e94GetAuditLogs\u672b\u5c3e\u5206\u652f\uff1b\u4e0d\u58f0\u79f0\u5728\u65e0DB\u4e0b\u8c03\u7528\u8fc7\u6574\u4e2a\u67e5\u8be2\u51fd\u6570\u3002\n  if view!=\"root\"{other.RootInfo=nil};if view==\"self\"{other.AdminInfo=nil;other.AuditInfo=nil}\n  record:=map[string]any{\"name\":vector.Name,\"view\":view,\"scan_error\":scanErr!=nil,\"marshal_error\":false}\n  if scanErr==nil{encoded,marshalErr:=common.Marshal(other);record[\"marshal_error\"]=marshalErr!=nil;if marshalErr==nil{record[\"output_base64\"]=base64.StdEncoding.EncodeToString(encoded);record[\"utf8_valid\"]=utf8.Valid(encoded);if utf8.Valid(encoded){record[\"output\"]=string(encoded)}}}\n  wrapper,err:=json.Marshal(record);if err!=nil{t.Fatal(err)};t.Log(\"AUDIT_GOLDEN \"+string(wrapper))\n })}}\n}\n\n// \u5b9e\u9645Go GetPageQuery\u65e0DB\u6267\u884c\uff1berror\u5e03\u5c14\u53ea\u590d\u5236controller.GetAuditLogs\u7684\u4e09\u9879\u6709\u754c\u524d\u7f6e\u5224\u65ad\u3002\nfunc TestAuditPaginationOwningHelperGolden(t *testing.T){\n gin.SetMode(gin.TestMode)\n cases:=[]struct{name,key,value string}{{\"p-overflow\",\"p\",\"9223372036854775808\"},{\"p-negative-overflow\",\"p\",\"-9223372036854775809\"},{\"ps-overflow\",\"ps\",\"9223372036854775808\"},{\"ps-negative-overflow\",\"ps\",\"-9223372036854775809\"},{\"size-overflow\",\"size\",\"9223372036854775808\"},{\"page-size-overflow\",\"page_size\",\"9223372036854775808\"},{\"p-syntax\",\"p\",\"bad\"},{\"normal\",\"p\",\"2\"}}\n for _,c:=range cases{t.Run(c.name,func(t *testing.T){context,_:=gin.CreateTestContext(httptest.NewRecorder());query:=url.Values{};query.Set(c.key,c.value);query.Set(\"size\",\"3\");if c.key==\"size\"{query.Set(c.key,c.value)};context.Request=httptest.NewRequest(\"GET\",\"/?\"+query.Encode(),nil);page:=common.GetPageQuery(context);record:=map[string]any{\"name\":c.name,\"query\":query,\"page\":page.Page,\"page_size\":page.PageSize,\"error\":page.Page<1||page.PageSize<1||page.Page>100000000};encoded,err:=json.Marshal(record);if err!=nil{t.Fatal(err)};t.Log(\"AUDIT_QUERY_GOLDEN \"+string(encoded))})}\n}\n"
+  },
+  "cases": [
+    {
+      "error": true,
+      "name": "p-overflow",
+      "page": 9223372036854775807,
+      "page_size": 3,
+      "query": {
+        "p": [
+          "9223372036854775808"
+        ],
+        "size": [
+          "3"
+        ]
+      }
+    },
+    {
+      "error": true,
+      "name": "p-negative-overflow",
+      "page": -9223372036854775808,
+      "page_size": 3,
+      "query": {
+        "p": [
+          "-9223372036854775809"
+        ],
+        "size": [
+          "3"
+        ]
+      }
+    },
+    {
+      "error": false,
+      "name": "ps-overflow",
+      "page": 1,
+      "page_size": 100,
+      "query": {
+        "ps": [
+          "9223372036854775808"
+        ],
+        "size": [
+          "3"
+        ]
+      }
+    },
+    {
+      "error": true,
+      "name": "ps-negative-overflow",
+      "page": 1,
+      "page_size": -9223372036854775808,
+      "query": {
+        "ps": [
+          "-9223372036854775809"
+        ],
+        "size": [
+          "3"
+        ]
+      }
+    },
+    {
+      "error": false,
+      "name": "size-overflow",
+      "page": 1,
+      "page_size": 100,
+      "query": {
+        "size": [
+          "9223372036854775808"
+        ]
+      }
+    },
+    {
+      "error": false,
+      "name": "page-size-overflow",
+      "page": 1,
+      "page_size": 3,
+      "query": {
+        "page_size": [
+          "9223372036854775808"
+        ],
+        "size": [
+          "3"
+        ]
+      }
+    },
+    {
+      "error": false,
+      "name": "p-syntax",
+      "page": 1,
+      "page_size": 3,
+      "query": {
+        "p": [
+          "bad"
+        ],
+        "size": [
+          "3"
+        ]
+      }
+    },
+    {
+      "error": false,
+      "name": "normal",
+      "page": 2,
+      "page_size": 3,
+      "query": {
+        "p": [
+          "2"
+        ],
+        "size": [
+          "3"
+        ]
+      }
+    }
+  ]
+}
