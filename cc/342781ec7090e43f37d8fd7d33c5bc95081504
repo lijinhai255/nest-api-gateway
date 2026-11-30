@@ -1,0 +1,148 @@
+src/common/account-affiliate.ts
+  s_862e82700784cc::t_a3eb95ae5e15d1 13
+  s_e6eaad37b04dd0::t_da186d7b26baac 1-12,14-17,19-47,50
+  s_e6eaad37b04dd0::t_bd897056fe832d 18,48-49
+database/migrations/026-github-oauth.sql
+  s_e6eaad37b04dd0::t_34fd102dfbf6fd 6-22,24-27,29
+  s_e6eaad37b04dd0::t_da186d7b26baac 1-5
+  s_e6eaad37b04dd0::t_49ac5645743de7 23,28
+src/modules/wallet/README.md
+  s_862e82700784cc::t_1cdc435271503f 32,35-38
+  s_862e82700784cc::t_50a4caa0b7f81f 39-40
+test/unit/oauth-mail-wiring.test.mjs
+  s_e6eaad37b04dd0::t_0ff53ecf9f360f 1-8
+src/modules/oauth/github-oauth.service.ts
+  s_e6eaad37b04dd0::t_2b50abeed35268 35,65-79,89
+  s_e6eaad37b04dd0::t_6b074288f0b0da 23-34,36-64,80-88,90-191,194-200,202-219
+  s_e6eaad37b04dd0::t_39d7ff2c6f6246 1,4-22,220
+  s_e6eaad37b04dd0::t_da186d7b26baac 2-3,192-193,201
+src/modules/oauth/oauth-flow.store.ts
+  s_e6eaad37b04dd0::t_6b074288f0b0da 10-11,13,15-16,19-29,32-35,39-51,53-59,61-79
+  s_e6eaad37b04dd0::t_34fd102dfbf6fd 1-9,12,14,17-18,30-31,36-38,81
+  s_862e82700784cc::t_539fe847e70e44 52,60,80
+src/modules/oauth/github-binding.controller.ts
+  s_e6eaad37b04dd0::t_6b074288f0b0da 7-9,11-19,21-23
+  s_e6eaad37b04dd0::t_d8c66fdedebfe4 1-6,10,24
+  s_e6eaad37b04dd0::t_5540a53075be9c 20
+test/unit/github-client.test.mjs
+  s_e6eaad37b04dd0::t_f75dba96f1e3e6 1-51
+src/modules/oauth/oauth.swagger.ts
+  s_e6eaad37b04dd0::t_28cec73dc0f2f2 1-24
+src/modules/oauth/github-identity.store.ts
+  s_e6eaad37b04dd0::t_a2d97c618b2393 1-3,6,9,14
+  s_e6eaad37b04dd0::t_6b074288f0b0da 4-5,7-8,10-13,15-16
+test/unit/oauth-swagger.test.mjs
+  s_e6eaad37b04dd0::t_ac5f0818d53977 1-8
+src/modules/auth/auth.controller.ts
+  s_e6eaad37b04dd0::t_cf99665fa9b02c 15,214-215
+src/modules/oauth/oauth.types.ts
+  s_e6eaad37b04dd0::t_6b074288f0b0da 6-10,14-17,21-22
+  s_e6eaad37b04dd0::t_a2d97c618b2393 4-5,11
+  s_e6eaad37b04dd0::t_acf3627f53725c 1-3,12-13,18-20,23-27
+test/integration/oauth-affiliate.test.mjs
+  s_e6eaad37b04dd0::t_da186d7b26baac 27
+  s_862e82700784cc::t_0c4e1ab70e41be 33
+  s_862e82700784cc::t_7742a11da81b9f 1-26,28-32,34-39
+src/modules/oauth/github-policy.ts
+  s_e6eaad37b04dd0::t_9c07e1b6e090d1 1-3,5,7
+  s_e6eaad37b04dd0::t_6b074288f0b0da 4,6,8-10
+src/modules/auth/auth.service.ts
+  s_e6eaad37b04dd0::t_3f16a3af3157ca 41,1026-1027,1032-1033,1046,1050-1051
+  s_e6eaad37b04dd0::t_f0fc2fb4a1ea39 948-957,961-962,965-966,969-970,973-974,977-979,982-989
+  s_e6eaad37b04dd0::t_58b2b7bdb42eba 596,930,933-936,947,958-960,963-964,967-968,971-972,975-976
+  s_e6eaad37b04dd0::t_76dc622fc6455d 25-26,51,78,98-99,195,197,312,320,334,345,358,436,479,597
+  s_e6eaad37b04dd0::t_d8c66fdedebfe4 27,139,937-938,940,942,980-981
+  s_e6eaad37b04dd0::t_5540a53075be9c 130,660
+  s_e6eaad37b04dd0::t_73d25f6515b40b 875,909,1070
+  s_862e82700784cc::t_9e0fc87aa48308 990
+src/modules/oauth/github.client.ts
+  s_e6eaad37b04dd0::t_6b074288f0b0da 10-68,70-119
+  s_e6eaad37b04dd0::t_acf3627f53725c 1-9,69,120
+src/modules/auth/auth.types.ts
+  s_e6eaad37b04dd0::t_76dc622fc6455d 29,60
+test/unit/oauth-metadata.test.mjs
+  s_e6eaad37b04dd0::t_ed25f62604155a 1-8
+docs/superpowers/plans/2026-11-30-github-oauth.md
+  s_e6eaad37b04dd0::t_f3fde56018bfa9 44-46,72,111,190
+  s_e6eaad37b04dd0::t_4b96eee497a83e 2,4-12,14-43,47-71,73-110,112-162,165-166,168-189,191-204
+  s_e6eaad37b04dd0::t_5540a53075be9c 1,3,13,163-164,167,205
+src/modules/auth/auth.module.ts
+  s_e6eaad37b04dd0::t_d6b91740a013d0 13,16
+src/modules/oauth/oauth.module.ts
+  s_e6eaad37b04dd0::t_d8c66fdedebfe4 1-13,15
+  s_e6eaad37b04dd0::t_6b074288f0b0da 14,16-18
+test/integration/github-oauth-concurrency.test.mjs
+  s_e6eaad37b04dd0::t_8ba05c89b08bf4 1-12,14-32,41,43-44,46
+  s_e6eaad37b04dd0::t_554bd76f83d29e 42
+  s_e6eaad37b04dd0::t_474d08c5d19fcd 33
+  s_e6eaad37b04dd0::t_da186d7b26baac 13,45
+  s_e6eaad37b04dd0::t_cb4b7475666a32 34-40
+src/modules/recovery/recovery.module.ts
+  s_e6eaad37b04dd0::t_d6b91740a013d0 6,14
+src/modules/wallet/wallet.service.ts
+  s_862e82700784cc::t_91586a09792e78 24-28,30-33,35,37-40,43-47
+  s_e6eaad37b04dd0::t_c2c87b0e4a8eb9 2,36,41-42
+src/modules/oauth/oauth.controller.ts
+  s_e6eaad37b04dd0::t_d8c66fdedebfe4 1,3-5,7-10,45
+  s_e6eaad37b04dd0::t_6b074288f0b0da 11-15,18,21-22,24,26-30,36,38-39,41,43-44
+  s_e6eaad37b04dd0::t_28cec73dc0f2f2 2,6,16-17,19-20,31-35,37
+  s_e6eaad37b04dd0::t_5540a53075be9c 23,25,40,42
+test/integration/github-oauth.test.mjs
+  s_e6eaad37b04dd0::t_891e010cfc12df 42,45
+  s_862e82700784cc::t_6fdf2640d96eaa 43,46-51
+  s_e6eaad37b04dd0::t_10415d1b34df3f 1-6,8-11,14-16,19-21,24-41,44,55
+  s_e6eaad37b04dd0::t_da186d7b26baac 17,54
+  s_e6eaad37b04dd0::t_f4b70d60e5e583 7,12-13,22-23
+  s_e6eaad37b04dd0::t_3232e0e79cd17f 18,52-53
+src/modules/recovery/recovery.service.ts
+  s_e6eaad37b04dd0::t_da186d7b26baac 8,70-71
+  s_862e82700784cc::t_18f3f8c46882bb 75
+src/modules/oauth/oauth.entities.ts
+  s_e6eaad37b04dd0::t_34fd102dfbf6fd 1-3,12
+  s_e6eaad37b04dd0::t_6b074288f0b0da 4-11,13-16
+src/modules/notifications/notifications.module.ts
+  s_e6eaad37b04dd0::t_d6b91740a013d0 1-8
+src/modules/oauth/README.md
+  s_862e82700784cc::t_a3eb95ae5e15d1 13
+  s_e6eaad37b04dd0::t_371d03b5ce4293 1-12,14-36,38-45
+  s_e6eaad37b04dd0::t_15006389cd1595 37,46-55
+src/modules/security/two-factor.service.ts
+  s_e6eaad37b04dd0::t_bdd5c35bf4348f 11,45-46,49-50,58,143,148
+  s_e6eaad37b04dd0::t_3f16a3af3157ca 38-40,47-48
+  s_e6eaad37b04dd0::t_58b2b7bdb42eba 180-181
+  s_e6eaad37b04dd0::t_f0fc2fb4a1ea39 53-57,160-172
+  s_e6eaad37b04dd0::t_5540a53075be9c 142
+  s_e6eaad37b04dd0::t_62cf273b4042ca 173
+test/integration/github-oauth-upgrade.test.mjs
+  s_e6eaad37b04dd0::t_5f68ab48610c36 1-9
+  s_862e82700784cc::t_b7d6fef40df4be 10-21
+src/modules/auth/README.md
+  s_e6eaad37b04dd0::t_5540a53075be9c 21-22
+  s_e6eaad37b04dd0::t_39369cfa5df3e9 11,13
+src/modules/notifications/README.md
+  s_e6eaad37b04dd0::t_401056698d3290 12-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cc342781ec7090e43f37d8fd7d33c5bc95081504",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
