@@ -1,0 +1,35 @@
+src/common/account-preferences.ts
+  s_e6eaad37b04dd0::t_6e8bd65b414edd 19-39
+test/fixtures/go-admin-user-setting.json
+  s_862e82700784cc::t_0cd528035e74c4 1-4
+src/common/README.md
+  s_e6eaad37b04dd0::t_6e8bd65b414edd 4-9
+test/unit/account-preferences.test.mjs
+  s_e6eaad37b04dd0::t_813bd889a1fb4e 1-35
+docs/superpowers/plans/2026-12-01-administrator-account-preferences.md
+  s_e6eaad37b04dd0::t_813bd889a1fb4e 1-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8a57c0eb07ac03287608acb42f3ed2afdcb6c72a",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
