@@ -72,6 +72,14 @@ const keySchema: SchemaObject = {
 function success(data: SchemaObject): SchemaObject {
     return { ...envelope, properties: { ...envelope.properties, data } };
 }
+/** 创建/修改默认模型时沿用Go的HTTP200业务失败，不能在Swagger中声明为必定成功。 */
+const policyResultSchema: SchemaObject = {
+    oneOf: [success(keySchema), {
+        type: "object",
+        required: ["success", "message"],
+        properties: { success: { type: "boolean", enum: [false] }, message: { type: "string" }, code: { type: "string" } },
+    }],
+};
 /** 带数量和前端分页字段的列表响应。 */
 const listSchema = success({
     type: "object",
@@ -93,15 +101,15 @@ const policySchema: SchemaObject = {
         expired_time: { type: "integer", minimum: -1, maximum: Number.MAX_SAFE_INTEGER, default: -1 },
         unlimited_quota: { type: "boolean", default: false },
         status: { type: "integer", enum: [1, 2], default: 1 },
-        group: { type: "string", maxLength: 64, default: "default" },
+        group: { type: "string", maxLength: 64, default: "", description: "Concrete group; empty inherits the current user group; Auto is unsupported" },
         auto_groups: { type: "array", items: { type: "string" }, nullable: true, maxItems: 0 },
         cross_group_retry: { type: "boolean", enum: [false] },
-        default_model: { type: "string", enum: [""] },
+        default_model: { type: "string", maxLength: 256, description: "Exact inference pin from enabled billable models in the selected concrete group; empty disables the pin" },
         model_limits_enabled: { type: "boolean", default: false },
         model_limits: {
             type: "string",
             maxLength: 65536,
-            description: "Exact model names separated by commas; required nonempty when limits are enabled",
+            description: "Comma-separated model names with Go finite alias and routing fallbacks; not arbitrary globs",
         },
         allow_ips: { type: "string", maxLength: 8192, description: "Newline-delimited IP/CIDR rules; empty means unrestricted; invalid nonempty entries never match" },
         allow_user_quota_query: { type: "boolean", enum: [false] },
@@ -201,21 +209,26 @@ export class ApiKeysController {
     }
 
     /**
-     * 查询 default 组启用渠道支持的模型，供模型限制选择器使用。
+     * 查询当前具体组启用且有Go计费配置的模型，供模型限制/默认模型选择器使用。
      * @param req 当前管理会话。
-     * @param query group 必须为 default，非空 Auto 分组拒绝。
+     * @param query group为空继承本人组；model_limit可重复；Auto分组拒绝。
      * @returns 去重排序的渠道模型字符串数组。
      */
     @Get("policy-models")
     @Header("Cache-Control", "no-store")
-    @ApiOperation({ summary: "List enabled default-group channel models for the policy selector" })
+    @ApiOperation({ summary: "List enabled billable concrete-group models for the policy selector" })
     @ApiResponse({ status: 200, schema: success({ type: "array", items: { type: "string" } }) })
     @ApiQuery({ name: "group", required: false, maxLength: 64 })
+    @ApiQuery({ name: "model_limit", required: false, isArray: true, type: String })
     async models(@Req() req: Request, @Query() query: Record<string, string>) {
         const owner = await this.auth.requireUser(req);
-        const group = string(query, "group", "default", 64);
+        const group = string(query, "group", "", 64);
         if (query.auto_group !== undefined) unsupported("Explicit automatic groups are not implemented");
-        return { success: true, message: "", data: await this.keys.policyModels(owner.user.id, group) };
+        // repeated保留空字符串与重复query，不能把显式空限制误作无限制。
+        const repeated: unknown = query.model_limit;
+        const limits = repeated === undefined ? [] : Array.isArray(repeated) ? repeated : [repeated];
+        if (limits.length > 1000 || limits.some((value) => typeof value !== "string" || value.length > 65536)) throw new BadRequestException("Invalid model_limit");
+        return { success: true, message: "", data: await this.keys.policyModels(owner.user.id, group, limits as string[]) };
     }
 
     /**
@@ -243,11 +256,11 @@ export class ApiKeysController {
     @HttpCode(200)
     @Header("Cache-Control", "no-store")
     @ApiOperation({ summary: "Create an owned high-entropy API key; return a masked key" })
-    @ApiResponse({ status: 200, schema: success(keySchema) })
+    @ApiResponse({ status: 200, schema: policyResultSchema })
     @ApiBody({ schema: policySchema })
     async create(@Req() req: Request, @Body() body: unknown) {
         const owner = await this.auth.requireUser(req);
-        return { success: true, message: "", data: await this.keys.create(owner.user.id, keyPolicy(body)) };
+        return { success: true, message: "", data: await this.keys.create(owner.user.id, keyPolicy(body), owner) };
     }
 
     /**
@@ -260,7 +273,7 @@ export class ApiKeysController {
     @Put()
     @Header("Cache-Control", "no-store")
     @ApiOperation({ summary: "Update owned key policy or status only; accounting fields are read-only" })
-    @ApiResponse({ status: 200, schema: success(keySchema) })
+    @ApiResponse({ status: 200, schema: policyResultSchema })
     @ApiQuery({ name: "status_only", required: false, enum: ["true", "false"] })
     @ApiBody({
         schema: {
@@ -272,7 +285,7 @@ export class ApiKeysController {
                         ...policySchema.properties,
                         id: { type: "integer", minimum: 1 },
                         status: { type: "integer", enum: [1, 2], description: "Omit to preserve current status" },
-                        default_model: { type: "string", description: "Existing imported value may be preserved or cleared" },
+                        default_model: { type: "string", maxLength: 256, description: "Omit to preserve; empty clears; changed model and narrowed permissions revalidate billable options" },
                         allow_user_quota_query: {
                             type: "boolean",
                             description: "Existing imported value may be preserved or disabled",
@@ -300,7 +313,7 @@ export class ApiKeysController {
         const data =
             statusOnly === "true"
                 ? await this.keys.status(owner.user.id, keyId, integer(input.status, 0, 1, 2))
-                : await this.keys.update(owner.user.id, keyId, keyPolicy(input, true));
+                : await this.keys.update(owner.user.id, keyId, keyPolicy(input, true), owner);
         return { success: true, message: "", data };
     }
 

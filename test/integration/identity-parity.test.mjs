@@ -100,7 +100,12 @@ test('Go identity parity preserves passwords keys settings and soft deletion', a
       assert.ok(!JSON.stringify(listed.body).includes(raw));
       const revealed = await request(`/api/token/${keyId}/key`, { method: 'POST', token: consumerBundle.access_token });
       assert.equal(revealed.body.data.key, raw);
-      const renamed = await request('/api/token', { method: 'PUT', token: consumerBundle.access_token, body: { id: keyId, name: 'renamed import', group: 'aiflow-seed-lite-test', default_model: 'source-default-model', allow_user_quota_query: true } });
+      // 显式重填pin按Go重新校验；本导入fixture没有该模型启用渠道/价格，应业务失败而非放宽。
+      const revalidated = await request('/api/token', { method: 'PUT', token: consumerBundle.access_token, body: { id: keyId, name: 'renamed import', group: 'aiflow-seed-lite-test', default_model: 'source-default-model', allow_user_quota_query: true } });
+      assert.equal(revalidated.status, 200);
+      assert.equal(revalidated.body.success, false);
+      // 纯改名遗漏pin时保留导入值，不要求重建来源渠道。
+      const renamed = await request('/api/token', { method: 'PUT', token: consumerBundle.access_token, body: { id: keyId, name: 'renamed import', group: 'aiflow-seed-lite-test', allow_user_quota_query: true } });
       assert.equal(renamed.status, 200);
       assert.equal(renamed.body.data.default_model, 'source-default-model');
       assert.equal(renamed.body.data.allow_user_quota_query, true);

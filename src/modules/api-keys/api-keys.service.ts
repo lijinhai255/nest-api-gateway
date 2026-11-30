@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException, NotImplementedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, UnauthorizedException, NotImplementedException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
 import type { Request } from 'express';
@@ -7,11 +7,14 @@ import { ApiKeyEntity } from '../../infrastructure/database/entities/index.js';
 import { SecretsService, keyHash } from '../../common/secrets.service.js';
 import { pagination, string } from '../../common/input.js';
 import { AuthService } from '../auth/auth.service.js';
-import type { GatewayUser } from '../auth/auth.types.js';
+import type { AuthContext, GatewayUser } from '../auth/auth.types.js';
+import type { SqlTransaction } from '../../infrastructure/database/database.types.js';
 import type { KeyPolicy } from './api-keys.input.js';
-import { readGoOptions } from '../../infrastructure/settings/go-options.js';
+import { GO_OPTIONS_LOCK, readGoOptions } from '../../infrastructure/settings/go-options.js';
 import { resolveGroupPolicy } from '../../infrastructure/settings/group-policy.js';
 import { keyIpAllowed } from './key-network-policy.js';
+import { hasModelBillingConfig, pricingMaps } from '../pricing/pricing.config.js';
+import { modelMatchOptions, projectModelAllowed, tokenModelAllowed } from './key-project-policy.js';
 
 /** Key认证的固定非秘密身份；任务解码后复用同一模型策略，不重新相信客户端model。 */
 export interface ApiKeyIdentity {
@@ -19,8 +22,9 @@ export interface ApiKeyIdentity {
   /** 已认证Key主键。 */ keyId: number;
   /** 入场Key名称，仅用于日志。 */ keyName: string;
   /** 已授权的具体组。 */ group: string;
-  /** 启用时的原精确模型集合，省略表示不限制。 */ allowedModels?: string[];
+  /** 启用时的原模型CSV集合，matcher再按Go有限别名规则授权；省略表示不限制。 */ allowedModels?: string[];
   /** 非空时的新推理模型锁定，不能作为缺省模型自动填充。 */ defaultModel?: string;
+  /** 仅模型限制开启时固定的四项非秘密归一设置，不含其余站点配置。 */ modelMatchOptions?: Record<string, string>;
 }
 
 /** 同一用户最多 1000 把密钥；批量扫描搜索不会无界解密历史凭证。 */
@@ -106,40 +110,106 @@ export class ApiKeysService {
   }
 
   /**
-   * 在锁住用户行的事务中签发高熵令牌，不扣增用户余额。
-   * @param ownerId 管理会话确定的所有者，绝不来自请求 JSON。
-   * @param policy 已校验令牌策略。
-   * @returns 创建后的掩码对象；明文须通过专门 POST reveal 获取。
+   * 在事务锁下重验当前actor；内部签发没有会话时也必须读取有效本人行。
+   * @param client 已先持有Go设置锁的写事务。
+   * @param ownerId 由管理认证或内部宿主确定的用户。
+   * @param actor HTTP入场身份，省略仅供可信内部调用。
+   * @returns 当前有效用户行，后续组授权不得使用旧HTTP快照。
    */
-  async create(ownerId: number, policy: KeyPolicy) {
-    await this.assertGroup(ownerId, policy.group);
+  private async currentPolicyOwner(client: SqlTransaction, ownerId: number, actor?: AuthContext): Promise<Record<string, unknown>> {
+    if (actor && actor.user.id !== ownerId) throw new UnauthorizedException('Authentication required');
+    // current来自同一写事务用户锁；HTTP身份同时重验会话/PAT及auth_version。
+    const current = actor ? await this.auth.assertSecurityActor(client, actor) : (await client.query('SELECT * FROM users WHERE id=$1 AND status=1 AND deleted_at IS NULL FOR UPDATE', [ownerId])).rows[0];
+    if (!current) throw new UnauthorizedException('Authentication required');
+    return current;
+  }
+
+  /**
+   * 计算具体组的Go项目允许模型；写入时锁住启用渠道，避免禁用后沿用旧候选。
+   * @param client 当前SQL边界，写事务必须在设置→用户→Key之后调用。
+   * @param user 当前用户行；group_name来自数据库。
+   * @param options 同一服务端设置快照，不读取客户端价格。
+   * @param group 空串继承用户组，auto仍不在本片实现。
+   * @param enabled 是否启用CSV模型限制。
+   * @param csv 原策略或查询限制CSV，保留Go字段存在性。
+   * @param lock true为策略写入，行锁保护选中渠道至提交；false只读选择器。
+   * @returns 去重后的Go字节排序模型；无权/无倍率/无启用渠道时空集合。
+   */
+  private async projectModels(client: Pick<SqlTransaction, 'query'>, user: Record<string, unknown>, options: Record<string, string>, group: string, enabled: boolean, csv: string, lock: boolean): Promise<string[]> {
+    if (group === 'auto') throw new NotImplementedException('Automatic group routing is not implemented');
+    // effective为空组继承结果；policy按当前用户组和同一加密设置快照计算。
+    const effective = group || String(user.group_name);
+    const policy = resolveGroupPolicy(options, String(user.group_name));
+    if (!policy.selectable.includes(effective)) return [];
+    // maps只判断Go计费配置存在性；rows在写入时共享锁住当前仍启用的渠道。
+    const maps = pricingMaps(options);
+    const rows = (await client.query(`SELECT models FROM channels WHERE status=1 AND $1=ANY(group_names)${lock ? ' FOR SHARE' : ''}`, [effective])).rows;
+    // names去重公开模型ID，后续按计费/限制过滤，再复现Go sort.Strings字节序。
+    const names = [...new Set(rows.flatMap((row) => Array.isArray(row.models) ? row.models.map(String) : []))];
+    return names.filter((model) => hasModelBillingConfig(maps, model, options.SelfUseModeEnabled === 'true') && projectModelAllowed(model, enabled, csv, options)).sort((left, right) => Buffer.compare(Buffer.from(left), Buffer.from(right)));
+  }
+
+  /** @param user 当前锁定用户。 @param options 同一设置快照。 @param group 写入分组，空串继承本人组。 @returns 具体组已授权，否则403；root不绕过。 */
+  private assertCurrentGroup(user: Record<string, unknown>, options: Record<string, string>, group: string): void {
+    if (!resolveGroupPolicy(options, String(user.group_name)).selectable.includes(group || String(user.group_name))) throw new ForbiddenException('Group is not available to this user');
+  }
+
+  /** @param model 用户请求的新pin或需重验的旧pin。 @returns 始终抛Go HTTP200业务失败，不改变Key或额度。 */
+  private unavailableDefault(model: string): never { throw new HttpException({ success: false, message: `Model ${model} is unavailable for this API key` }, 200); }
+
+  /**
+   * 在设置→当前用户→渠道锁下签发高熵令牌，不扣增用户余额。
+   * @param ownerId 服务端确定的所有者。
+   * @param policy 白名单表单策略，非空pin必须来自当前可计费模型列表。
+   * @param actor 可选HTTP入场身份，写入时重验原session/PAT和认证版本。
+   * @returns 仅含掩码的Key；明文须通过本人POST reveal获取。
+   */
+  async create(ownerId: number, policy: KeyPolicy, actor?: AuthContext) {
     return this.database.transaction(async (client) => {
-      await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [ownerId]);
+      await client.query('SELECT pg_advisory_xact_lock($1)', [GO_OPTIONS_LOCK]);
+      // current锁住当前有效所有者，options固定同事务设置，model是本次请求的精确pin。
+      const current = await this.currentPolicyOwner(client, ownerId, actor);
+      const options = await readGoOptions(client, this.secrets);
+      const model = policy.default_model ?? '';
+      if (model && !(await this.projectModels(client, current, options, policy.group, policy.model_limits_enabled, policy.model_limits, true)).includes(model)) this.unavailableDefault(model);
+      this.assertCurrentGroup(current, options, policy.group);
+      // count在用户行锁内计算，避免并发创建突破1000把限制。
       const count = await client.query<{ count: number }>('SELECT count(*)::int AS count FROM api_keys WHERE deleted_at IS NULL AND user_id=$1', [ownerId]);
       if (count.rows[0].count >= MAX_KEYS) throw new ConflictException('Maximum of 1000 API keys reached');
-      // key 为 256 位 CSPRNG 生成的 43 字符 base64url；sk- 仅用于协议区分。
+      // key为256位CSPRNG，凭证摘要与密文之外没有明文存储；所有策略已在同事务锁下通过。
       const key = randomBytes(32).toString('base64url');
-      const created = await client.query('INSERT INTO api_keys(user_id,name,key_hash,key_ciphertext,status,remain_quota,unlimited_quota,expired_time,created_time,model_limits_enabled,model_limits,group_name,allow_ips) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *', [ownerId, policy.name, keyHash(`sk-${key}`), this.secrets.encrypt(key), policy.status ?? 1, policy.remain_quota, policy.unlimited_quota, policy.expired_time, Math.floor(Date.now() / 1000), policy.model_limits_enabled, policy.model_limits, policy.group, policy.allow_ips ?? '']);
+      // created只保存凭证散列/密文及已验证策略，序列化后仅返回掩码。
+      const created = await client.query('INSERT INTO api_keys(user_id,name,key_hash,key_ciphertext,status,remain_quota,unlimited_quota,expired_time,created_time,model_limits_enabled,model_limits,group_name,allow_ips,default_model) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *', [ownerId, policy.name, keyHash(`sk-${key}`), this.secrets.encrypt(key), policy.status ?? 1, policy.remain_quota, policy.unlimited_quota, policy.expired_time, Math.floor(Date.now() / 1000), policy.model_limits_enabled, policy.model_limits, policy.group, policy.allow_ips ?? '', model]);
       return this.serialize(created.rows[0]);
     });
   }
 
   /**
-   * 修改自己的策略，仅更新明确可写列；used_quota/accessed_time 只由 Billing 写。
-   * @param ownerId 当前管理会话用户。
-   * @param keyId 目标令牌 ID。
-   * @param policy 新策略。
-   * @returns 更新后的掩码对象。
+   * 原子更新本人策略；权限缩小或显式pin字段触发Go可用模型重验，遗漏pin保持旧值。
+   * @param ownerId 已认证所有者。
+   * @param keyId 本人Key主键。
+   * @param policy 新白名单表单，used_quota/accessed_time不可写。
+   * @param actor HTTP入场身份；内部可信调用可省略，但仍检查当前有效用户。
+   * @returns 当前掩码对象；不合法选择以Go HTTP200/success:false失败并回滚。
    */
-  async update(ownerId: number, keyId: number, policy: KeyPolicy) {
-    await this.assertGroup(ownerId, policy.group);
-    // 保留导入的兼容元数据可继续编辑名称；不能借此激活尚未实现的新能力。
-    const existing = await this.owned(ownerId, keyId);
-    if (policy.default_model && policy.default_model !== existing.default_model) throw new NotImplementedException('Changing a default model is not implemented');
-    if (policy.allow_user_quota_query && !existing.allow_user_quota_query) throw new NotImplementedException('Enabling user quota queries is not implemented');
-    const result = await this.database.query('UPDATE api_keys SET name=$3,status=COALESCE($4,status),remain_quota=$5,unlimited_quota=$6,expired_time=$7,model_limits_enabled=$8,model_limits=$9,group_name=$10,default_model=COALESCE($11,default_model),allow_user_quota_query=COALESCE($12,allow_user_quota_query),allow_ips=COALESCE($13,allow_ips) WHERE deleted_at IS NULL AND id=$1 AND user_id=$2 RETURNING *', [keyId, ownerId, policy.name, policy.status, policy.remain_quota, policy.unlimited_quota, policy.expired_time, policy.model_limits_enabled, policy.model_limits, policy.group, policy.default_model, policy.allow_user_quota_query, policy.allow_ips]);
-    if (!result.rows[0]) throw new NotFoundException('Token not found');
-    return this.serialize(result.rows[0]);
+  async update(ownerId: number, keyId: number, policy: KeyPolicy, actor?: AuthContext) {
+    return this.database.transaction(async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock($1)', [GO_OPTIONS_LOCK]);
+      // current锁住actor后才读取existing本人Key，保持设置→用户→Key锁序。
+      const current = await this.currentPolicyOwner(client, ownerId, actor);
+      const existing = (await client.query('SELECT * FROM api_keys WHERE deleted_at IS NULL AND id=$1 AND user_id=$2 FOR UPDATE', [keyId, ownerId])).rows[0];
+      if (!existing) throw new NotFoundException('Token not found');
+      if (policy.allow_user_quota_query && !existing.allow_user_quota_query) throw new NotImplementedException('Enabling user quota queries is not implemented');
+      // options固定配置；model遗漏时保留；changed与Go权限变更触发条件一致。
+      const options = await readGoOptions(client, this.secrets);
+      const model = policy.default_model ?? String(existing.default_model ?? '');
+      const changed = policy.group !== existing.group_name || policy.model_limits_enabled !== existing.model_limits_enabled || policy.model_limits !== existing.model_limits;
+      if (model && (changed || policy.default_model !== undefined) && !(await this.projectModels(client, current, options, policy.group, policy.model_limits_enabled, policy.model_limits, true)).includes(model)) this.unavailableDefault(model);
+      this.assertCurrentGroup(current, options, policy.group);
+      // result只改可编辑策略，既有used_quota/accessed_time和钱包保持原值。
+      const result = await client.query('UPDATE api_keys SET name=$3,status=COALESCE($4,status),remain_quota=$5,unlimited_quota=$6,expired_time=$7,model_limits_enabled=$8,model_limits=$9,group_name=$10,default_model=$11,allow_user_quota_query=COALESCE($12,allow_user_quota_query),allow_ips=COALESCE($13,allow_ips) WHERE deleted_at IS NULL AND id=$1 AND user_id=$2 RETURNING *', [keyId, ownerId, policy.name, policy.status, policy.remain_quota, policy.unlimited_quota, policy.expired_time, policy.model_limits_enabled, policy.model_limits, policy.group, model, policy.allow_user_quota_query, policy.allow_ips]);
+      return this.serialize(result.rows[0]);
+    });
   }
 
   /**
@@ -175,13 +245,18 @@ export class ApiKeysService {
   }
 
   /**
-   * 返回 default 组启用渠道模型，不泄漏渠道凭证和其他管理字段。
-   * @returns 模型名称去重排序后的字符串数组。
+   * 读取当前用户具体组启用且有Go计费配置的模型，重复query限制按来源CSV处理。
+   * @param ownerId 当前认证用户，禁用/删除后不能沿用旧用户组。
+   * @param group 空串/省略继承当前用户组；不可用具体组返回空集合，auto501。
+   * @param limits 可选重复model_limit查询值，空数组表示未限制；显式['']表示没有可用模型。
+   * @returns 去重排序的模型名，不返回渠道凭证或客户端价格。
    */
-  async policyModels(ownerId: number, group = 'default'): Promise<string[]> {
-    await this.assertGroup(ownerId, group);
-    const result = await this.database.query('SELECT models FROM channels WHERE status=1 AND $1=ANY(group_names)', [group]);
-    return [...new Set(result.rows.flatMap((row) => Array.isArray(row.models) ? row.models.map(String) : []))].sort();
+  async policyModels(ownerId: number, group = '', limits: string[] = []): Promise<string[]> {
+    // user与options在服务端重新读取，不相信前端缓存的用户组或定价列表。
+    const user = (await this.database.query('SELECT * FROM users WHERE id=$1 AND status=1 AND deleted_at IS NULL', [ownerId])).rows[0];
+    if (!user) throw new UnauthorizedException('Authentication required');
+    const options = await readGoOptions(this.database, this.secrets);
+    return this.projectModels(this.database, user, options, group, limits.length > 0, limits.join(','), false);
   }
 
   /**
@@ -207,7 +282,9 @@ export class ApiKeysService {
     }
     if (row.api_key_auto_groups || row.api_key_group === 'auto') throw new NotImplementedException('Imported automatic-group routing policies are not implemented');
     const effectiveGroup = String(row.api_key_group || row.group_name);
-    const policy = resolveGroupPolicy(await readGoOptions(this.database, this.secrets), String(row.group_name));
+    // options只留在服务端，后续identity仅挑出四项非秘密模型归一配置。
+    const options = await readGoOptions(this.database, this.secrets);
+    const policy = resolveGroupPolicy(options, String(row.group_name));
     if (row.api_key_group ? !policy.selectable.includes(effectiveGroup) : !Object.hasOwn(policy.descriptions, effectiveGroup)) throw new ForbiddenException('Group is not available to this user');
     // allowedModels供内部模型列表过滤；空model跳过推理pin，但上方IP检查仍执行。
     const allowedModels = row.api_key_limits_enabled ? String(row.api_key_limits).split(',') : undefined;
@@ -216,7 +293,7 @@ export class ApiKeysService {
     // keyName来自同一次认证SELECT的显示名，绝不读取凭证密文或从请求体取值。
     const keyName=row.api_key_name;if(typeof keyName!=='string')throw new Error('API key name unavailable');
     // identity固定同一次认证读到的模型限制，任务必须在解码真实模型后再次调用assertModel。
-    const identity: ApiKeyIdentity = { user: this.auth.serializeUser(row), keyId, keyName, group: effectiveGroup, ...(allowedModels ? { allowedModels } : {}), ...(row.api_key_default_model ? { defaultModel: String(row.api_key_default_model) } : {}) };
+    const identity: ApiKeyIdentity = { user: this.auth.serializeUser(row), keyId, keyName, group: effectiveGroup, ...(allowedModels ? { allowedModels, modelMatchOptions: modelMatchOptions(options) } : {}), ...(row.api_key_default_model ? { defaultModel: String(row.api_key_default_model) } : {}) };
     this.assertModel(identity, model);
     return identity;
   }
@@ -227,10 +304,10 @@ export class ApiKeysService {
    * @returns 验证通过无副作用；不预留额度或执行上游。
    * @throws ForbiddenException 非空模型违反默认pin或允许集合时403。
    */
-  assertModel(identity: Pick<ApiKeyIdentity, 'allowedModels' | 'defaultModel'>, model: string): void {
+  assertModel(identity: Pick<ApiKeyIdentity, 'allowedModels' | 'defaultModel' | 'modelMatchOptions'>, model: string): void {
     if (model === '') return;
     if (identity.defaultModel && model !== identity.defaultModel) throw new ForbiddenException('Model not allowed by API key');
-    if (identity.allowedModels && !identity.allowedModels.includes(model)) throw new ForbiddenException('Model not allowed by API key');
+    if (!tokenModelAllowed(model, identity.allowedModels !== undefined, identity.allowedModels?.join(',') ?? '', identity.modelMatchOptions ?? {})) throw new ForbiddenException('Model not allowed by API key');
   }
 
 }

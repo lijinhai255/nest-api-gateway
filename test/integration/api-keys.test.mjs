@@ -108,6 +108,13 @@ test('API key management and relay authentication are isolated by owner and cred
     await suite.test('internal model listing exposes restrictions and enabled channel models only', async () => {
       const identity = await authenticate(`sk-${rawKey}`, '');
       assert.deepEqual(identity.allowedModels, ['model-alpha', 'model-beta']);
+      // 显式Go价格使fixture符合项目选择器合同，不把无价格渠道模型冒充可计费模型。
+      const { GO_OPTIONS_LOCK, writeGoOptions } = await import(`${compiledRoot}/infrastructure/settings/go-options.js`);
+      const { SecretsService } = await import(`${compiledRoot}/common/secrets.service.js`);
+      await database.transaction(async client => {
+        await client.query('SELECT pg_advisory_xact_lock($1)', [GO_OPTIONS_LOCK]);
+        await writeGoOptions(client, app.get(SecretsService), { ModelPrice: JSON.stringify({ 'model-alpha': 0.1, 'model-beta': 0.2 }) });
+      });
       await database.query("INSERT INTO channels(name,key_ciphertext,base_url,models,status) VALUES($1,$2,$3,$4,1),($5,$2,$3,$6,0)", ['enabled fixture', 'encrypted test fixture', 'http://127.0.0.1:1/v1', ['model-beta', 'model-alpha'], 'disabled fixture', ['hidden-model']]);
       const response = await request('/api/token/policy-models?group=default', { token: root.access_token });
       assert.equal(response.status, 200);
@@ -136,7 +143,7 @@ test('API key management and relay authentication are isolated by owner and cred
     });
     await suite.test('strict inputs reject mass assignment unsafe values and unsupported security policies', async () => {
       for (const field of [{ used_quota: 2 }, { user_id: Number(second.id) }, { key_hash: 'override' }, { remain_quota: Number.MAX_SAFE_INTEGER + 1 }, { remain_quota: -1 }, { unlimited_quota: 'false' }, { name: 'x'.repeat(257) }, { model_limits_enabled: 'true' }]) assert.equal((await request('/api/token', { method: 'POST', token: root.access_token, body: { ...form, ...field } })).status, 400);
-      for (const field of [{ group: 'auto' }, { auto_groups: ['default'] }, { cross_group_retry: true }, { default_model: 'model-alpha' }, { allow_user_quota_query: true }]) assert.equal((await request('/api/token', { method: 'POST', token: root.access_token, body: { ...form, ...field } })).status, 501);
+      for (const field of [{ group: 'auto' }, { auto_groups: ['default'] }, { cross_group_retry: true }, { allow_user_quota_query: true }]) assert.equal((await request('/api/token', { method: 'POST', token: root.access_token, body: { ...form, ...field } })).status, 501);
       assert.equal((await request('/api/token?status_only=true', { method: 'PUT', token: root.access_token, body: { id: keyId, status: 3 } })).status, 400);
       assert.equal((await request('/api/token?status_only=true', { method: 'PUT', token: root.access_token, body: { id: keyId, status: 2, used_quota: 999 } })).status, 400);
     });

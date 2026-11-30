@@ -125,3 +125,20 @@ export function describePricing(maps:PricingMaps,model:string,selfUse=false):Pri
   const cache_write_mode=lower.includes('claude')?'claude_ttl':Object.hasOwn(configured,'CreateCacheRatio')?lower.includes('gpt')?'openai_ttl':'standard':'none';
   return{configured,effective,version:pricingVersion(configured),cache_write_mode,billing_details:{}};
 }
+
+/**
+ * 复现Go HasModelBillingConfig的配置存在性，供项目默认模型选择；不试算或执行表达式。
+ * @param maps 同一配置快照的Go价格图，显式空图不混入默认。
+ * @param model 启用渠道中的公开模型名，价格别名沿用matchingModel。
+ * @param selfUse Go SelfUseModeEnabled；未配置倍率在此模式下按37.5视为可计费。
+ * @returns 有按次价/倍率（含0）或tiered_expr非空表达式时true；不代表上游协议已实现。
+ */
+export function hasModelBillingConfig(maps: PricingMaps, model: string, selfUse = false): boolean {
+  // alias与Go GetModelPrice/GetModelRatio共用归一，不能把免费0当作未配置。
+  const alias = matchingModel(model);
+  if (Object.hasOwn(maps.ModelPrice, alias) || Object.hasOwn(maps.ModelRatio, alias) || selfUse) return true;
+  // effective包含原版内置表达式回退；这里只核对有值，表达式执行有效性由实际计价入口拒绝。
+  const effective = describePricing(maps, model).effective;
+  const expression = effective['billing_setting.billing_expr'];
+  return effective['billing_setting.billing_mode'] === 'tiered_expr' && typeof expression === 'string' && Boolean(expression.trim());
+}

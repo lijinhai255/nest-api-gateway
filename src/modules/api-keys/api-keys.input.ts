@@ -11,15 +11,15 @@ export interface KeyPolicy {
   expired_time: number;
   /** true 表示不受令牌预算限制，用户余额仍由 Billing 校验。 */
   unlimited_quota: boolean;
-  /** true 时每次调用精确匹配 model_limits 中的模型。 */
+  /** true时按Go exact/有限价格通配符/路由名称规则验证模型集合。 */
   model_limits_enabled: boolean;
-  /** 去重后的模型 CSV，不支持通配符。 */
+  /** 去重模型CSV；仅支持Go固定模型别名/修饰符规则，不执行任意glob。 */
   model_limits: string;
   /** 显式分组；按Go当前可用组/倍率授权，root角色不提供绕过。 */
   group: string;
   /** 原始IP白名单文本；空串不限，非法非空规则在认证时不能匹配。 */
   allow_ips?: string;
-  /** 更新时可保留/清空来源的模型锁定；新增/改变非空需完整可计费模型校验，仍明确501。 */
+  /** 具体组模型锁定；非空写入需当前启用/有计费配置/允许的模型，更新遗漏保留，空串清空。 */
   default_model?: string;
   /** 更新时可保留来源允许查询用户额度的标志，不自动提供该查询接口。 */
   allow_user_quota_query?: boolean;
@@ -60,8 +60,8 @@ function boolean(body: Input, name: string): boolean {
 export function keyPolicy(input: unknown, updating = false): KeyPolicy {
   const body = fields(input, ['name', 'remain_quota', 'expired_time', 'unlimited_quota', 'group', 'auto_groups', 'cross_group_retry', 'default_model', 'model_limits_enabled', 'model_limits', 'allow_ips', 'allow_user_quota_query', 'status', ...(updating ? ['id'] : [])]);
   const name = string(body, 'name').trim();
-  const group = string(body, 'group', 'default', 64);
-  if (!group || /[\u0000-\u001f]/u.test(group)) throw new BadRequestException('Invalid group');
+  const group = string(body, 'group', '', 64);
+  if (/[\u0000-\u001f]/u.test(group)) throw new BadRequestException('Invalid group');
   const allowIPs = string(body, 'allow_ips', '', 8192);
   const defaultModel = string(body, 'default_model', '', 256);
   const autoGroups = body.auto_groups;
@@ -69,13 +69,12 @@ export function keyPolicy(input: unknown, updating = false): KeyPolicy {
   if (group === 'auto') unsupported('Automatic group routing is not implemented');
   if (Array.isArray(autoGroups) && autoGroups.length) unsupported('Explicit automatic groups are not implemented');
   if (boolean(body, 'cross_group_retry')) unsupported('Cross-group retries are not implemented');
-  if (defaultModel !== '' && !updating) unsupported('Default model selection is not implemented');
   if (boolean(body, 'allow_user_quota_query') && !updating) unsupported('User quota queries through API keys are not implemented');
   const modelLimitsEnabled = boolean(body, 'model_limits_enabled');
   const models = [...new Set(string(body, 'model_limits', '', 65536).split(',').map((model) => model.trim()).filter(Boolean))];
   if (models.length > 256 || models.some((model) => model.length > 256)) throw new BadRequestException('Invalid model_limits');
   if (modelLimitsEnabled && !models.length) throw new BadRequestException('Enabled model limits must name at least one model');
-  return { name, group, allow_ips: allowIPs, ...(updating && body.default_model !== undefined ? { default_model: defaultModel } : {}), ...(updating && body.allow_user_quota_query !== undefined ? { allow_user_quota_query: boolean(body, 'allow_user_quota_query') } : {}), remain_quota: integer(body.remain_quota), expired_time: integer(body.expired_time, -1, -1), unlimited_quota: boolean(body, 'unlimited_quota'), model_limits_enabled: modelLimitsEnabled, model_limits: models.join(','), status: updating && body.status === undefined ? undefined : integer(body.status, 1, 1, 2) };
+  return { name, group, allow_ips: allowIPs, ...(!updating || body.default_model !== undefined ? { default_model: defaultModel } : {}), ...(updating && body.allow_user_quota_query !== undefined ? { allow_user_quota_query: boolean(body, 'allow_user_quota_query') } : {}), remain_quota: integer(body.remain_quota), expired_time: integer(body.expired_time, -1, -1), unlimited_quota: boolean(body, 'unlimited_quota'), model_limits_enabled: modelLimitsEnabled, model_limits: models.join(','), status: updating && body.status === undefined ? undefined : integer(body.status, 1, 1, 2) };
 }
 
 /**

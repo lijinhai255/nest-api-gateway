@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import { RelayService } from './relay.service.js';
 import { ModelsService } from '../models/models.service.js';
 import { ApiKeysService } from '../api-keys/api-keys.service.js';
+import { projectModelAllowed } from '../api-keys/key-project-policy.js';
 
 /** chatSchema 描述真实支持的纯文本 OpenAI 子集与预算边界。 */
 const chatSchema = { type: 'object' as const, required: ['model', 'messages'], properties: { model: { type: 'string' as const, description: '启用渠道中的对外模型名' }, messages: { type: 'array' as const, minItems: 1, maxItems: 200, items: { type: 'object' as const, required: ['role', 'content'], properties: { role: { type: 'string' as const, enum: ['system', 'user', 'assistant', 'developer'] }, content: { type: 'string' as const } } } }, stream: { type: 'boolean' as const, default: false }, max_tokens: { type: 'integer' as const, minimum: 1, maximum: 8192, default: 1024 }, max_completion_tokens: { type: 'integer' as const, minimum: 1, maximum: 8192 }, temperature: { type: 'number' as const, minimum: 0, maximum: 2 }, top_p: { type: 'number' as const, minimum: 0, maximum: 1 }, frequency_penalty: { type: 'number' as const, minimum: -2, maximum: 2 }, presence_penalty: { type: 'number' as const, minimum: -2, maximum: 2 }, seed: { type: 'integer' as const }, reasoning_effort: { type: 'string' as const, enum: ['none','minimal','low','medium','high','xhigh','max'], description: '文本协议推理档位；原生Gemini当前仅支持none，其它档位在扣费前拒绝' }, stop: { oneOf: [{ type: 'string' as const }, { type: 'array' as const, items: { type: 'string' as const }, maxItems: 4 }] } } };
@@ -32,7 +33,8 @@ export class RelayController {
     // identity 允许空模型仅用于目录鉴权，chat 入口始终传入已校验的非空模型。
     const identity = await this.keys.authenticate(req, '');
     const names = await this.models.list(identity.group);
-    return { object: 'list', data: names.filter((name) => !identity.allowedModels || identity.allowedModels.includes(name)).map((name) => ({ id: name, object: 'model', created: 0, owned_by: 'gateway' })) };
+    // SDK目录沿用Go项目列表的exact/routing匹配；推理额外的价格别名fallback不扩大列表。
+    return { object: 'list', data: names.filter((name) => projectModelAllowed(name, identity.allowedModels !== undefined, identity.allowedModels?.join(',') ?? '', identity.modelMatchOptions ?? {})).map((name) => ({ id: name, object: 'model', created: 0, owned_by: 'gateway' })) };
   }
 
   /**
