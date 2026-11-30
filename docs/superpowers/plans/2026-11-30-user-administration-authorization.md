@@ -1,6 +1,6 @@
 # Go User Administration and Delegated Authorization Implementation Plan
 
-> **For agentic workers:** 使用 executing-plans 按独立分片执行；本文件记录来源审计与实施边界。U0 已完成独立合同/存储验证；U1普通Admin垂直片已完成独立审查并提交，根整合验证中、尚未发布；U2–U5 尚未实现。每片使用TDD与独立审核，精确提交各自路径，不并发修改共享装配。
+> **For agentic workers:** 使用 executing-plans 按独立分片执行；本文件记录来源审计与实施边界。U0/U1/U2已完成各自合同、独立审查与根整合验证，并已公开至5cf9056；U3四动作正在独立审查，U4/U5尚未实现。每片使用TDD与独立审核，精确提交各自路径，不并发修改共享装配。
 
 **Goal:** 补齐Go用户管理与管理员资源授权，保持目标层级、proof、认证失效、权限撤销和写副作用在同一安全边界，绝不把025额度分支当作用户授权已完成。
 
@@ -246,3 +246,5 @@ Root冻结33bf6f407b1f22a752382e9365f7336cc5cdf16c使用实际AppModule，Admin�
 
 
 A独立核精确包12/12并fresh编译，7项输入/层级/Go prefs对抗通过，无确认P1/P2。8a5cfe7按12路径精确提交，parent bd9913d；Root新增user-admin-root.test.mjs与4旧fixture改动独立管理。后续密码/OAuth新建prefs由另外6路径接线，不把C helper单独存在冒称三入口都已接入。
+
+2026-12-01当前进度：U0/U1/U2已随5cf9056受控发布，完整474unit/16contract/742PGHTTP/5smoke；U2详细范围与实际来源激活见独立计划/发布记录。上方早期候选和冻结说明保留为历史证据，不代表当前仍未装配。U3已形成独立候选但尚未提交/发布，U4金融安全删除与U5其它安全重置继续。

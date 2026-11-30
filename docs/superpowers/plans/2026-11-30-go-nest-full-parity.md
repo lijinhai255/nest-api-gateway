@@ -280,3 +280,7 @@ Authorization事务锁内检查`4a6cd73`、异步self/PAT当前授权`0c0d1dc`�
 Root Writer、来源激活与原渠道字符串backfill已完成固定树42项定向unit/真实PG/HTTP和5项烟测；真实受保护源另在随机临时schema完整导入/逐字段验证170audit、5渠道35个原字段、受控补5与重试保留新事件，资金/认证字段不变，comparison零差异。公开2444206和实际对照库没有应用此U2变更。Users委派/Admin密码/矩阵源消费顺序与Auth审计producer已分别提交078919f及217d577，Channels/Plugins真实授权在最终写入终态审查，U2不能勾完成或先发布矩阵写；U3–U5和其它阶段未勾项继续。
 
 2026-12-01：其它39个现有Admin入口的角色/PAT拒绝顺序及models两路径scope按原Go修正（0cc23f3）；实际App/Reader/Users合并24项PGHTTP与5烟测通过（65af015）。Channels批量终态/NULL优先级问题已由真实PG原例关闭，插件切换写入抑制导致假成功的问题仍在修复；公开版本保持2444206，尚未把U2标为发布完成。
+
+### U2 已受控发布，继续U3
+
+最终5cf9056完整验收474unit/16contract/742真实PGHTTP/5smoke，0失败/跳过/无OOM；对应c84032ee源码归档已公网核验。复制库先迁移028/029及170历史audit/5渠道原字符串基线再开producer；原财务、setting/remark/group/role/status/auth_version逐字未变，Go及独立Worker正常。现有27渠道/绑定/Root插件宿主真正消费当前权限，PAT保留源静态scope交集，Users矩阵与全部副作用后统一核。U3四动作已在隔离分支定向验收并正独立审，不算公开；U4删除/U5其它重置、其余厂商/协议/支付和总计划其它未勾项目继续。

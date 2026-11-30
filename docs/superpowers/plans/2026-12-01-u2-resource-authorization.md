@@ -61,8 +61,8 @@ Root独占importer/受控backfill：仅原5渠道无基线行，在id/type/creat
 - [x] C Users：Root创建Admin（078919f）、普通Admin密码重置、矩阵partial/null/{}、proof消费时点，组/认证版本/资金/defaultprefs/旧Root保护不退化。
 - [x] A真实资源：27现有宿主完整角色/静态PAT/条件动作/绑定/批量/Copy/priority/短网络admission；不以49路由声明替代未实现宿主。
 - [x] B/C/A按Root Writer稳定接口接本片Auth、Users创建/更新、Channels及现有Root插件管理的真实producer；审计故障不伪报已提交资金/token失败，不重复mint或泄露敏感信息。
-- [ ] Root实际AppModule全域合批冻结，源golden/真实PG并发/完整旧能力/启动与Worker验证；不能先发布矩阵写再补消费。
-- [ ] 精确Git提交及对应源码、复制库备份、先hydrate再打开新producer/public路由、字段不变及Go/Worker/HTTPS验证；旧容器保留，回退前保护已发生的新权限/审计语义，不冒称已在线演练。
+- [x] Root实际AppModule全域合批冻结，源golden/真实PG并发/完整旧能力/启动与Worker验证；不能先发布矩阵写再补消费。
+- [x] 精确Git提交及对应源码、复制库备份、先hydrate再打开新producer/public路由、字段不变及Go/Worker/HTTPS验证；旧容器保留，回退前保护已发生的新权限/审计语义，不冒称已在线演练。
 
 U2完成后仍不代表全量Go已迁移；总计划其余未勾选项继续。
 
@@ -73,3 +73,5 @@ Auth/Security/GitHub真实producer已提交`217d577`，Users的proof/矩阵/Admi
 渠道/插件最终43路径已关闭NULL数值、7类跨行终态与插件active/enabled/删除/源码/级联/option真落库问题；474unit/16contract、108本域与Relay/Jobs PGHTTP及独立5项原例均通过。根Writer严格路由key例外0dc56ea修复了Go公开插件标识被凭证键拒绝导致的审计漏记，Root6项unit与B独立22项相关验证通过。完整合批与发布仍待Root固定Git验收，不能用本域数据替代全域结果。
 
 最终装配审查发现并关闭跨resource终态问题：旧逻辑可在第二resource的AFTER副作用后把已核deny改回allow且返回200。现规则mutator在首DML前冻结完整目标subject计划、全资源后统一核，Users在Billing/session等全部副作用后再次核同client原plan。固定9f正式6叶真RED→修正源码8项PG/HTTP全绿（7叶+父），包含双向改写、未提交unknown、创建资金/receipt、撤会话与implicit clear回滚、proof保持已消费及异client/伪plan拒绝；全域最终Git验收仍另跑。
+
+U2最终5cf9056已完成固定Git清洁全量474unit/16contract/742真实PGHTTP/5smoke、独立整体审查，并受控公开发布。真实复制库先028/029+170历史核验/5原文基线，再API/Worker；全部原资金和账户配置保持，源码双包公网SHA一致，原Go健康，244旧三容器停留保留。公开后禁止降回不懂U2的旧授权版本；操作控制16项离线验证不冒称实际回退演练。发布详情见[记录](../../releases/2026-12-01-preview-5cf9056.md)。U2在本文件明确的现有宿主范围完成，U3–U5/其余宿主继续。

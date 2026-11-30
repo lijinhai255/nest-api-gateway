@@ -197,3 +197,5 @@ npm run smoke
 
 
 GitHub使用真实OAuth App配置，默认关闭；生产客户端只连接GitHub官方固定地址，Secret加密且不读回。原前端无需换字段，callback为`PUBLIC_ORIGIN/oauth/github`。匿名state有按浏览器、按仪式隔离的HttpOnly Cookie，登录/绑定/验证不混用；新OAuth账号使用Billing创建收据，不签密码注册默认Key。026同时保留合法长显示名，并为非空邀请码建立包含软删记录的唯一约束；注册/GitHub/钱包三个入口共用有界无偏分配，不改已有代码归属。外部真实GitHub授权未验收，详见[OAuth说明](src/modules/oauth/README.md)。
+
+当前已验证预览为U2后端`5cf9056`：474单测、16契约、742真实PG/HTTP和5启动检查全绿；实际复制库已受控保留170历史审计与5渠道原文基线，原财务/用户配置未变。具体运行状态和回退边界见[发布记录](docs/releases/2026-12-01-preview-5cf9056.md)。用户启停/角色变更U3正在独立审核，尚不以其工作区代码代表已发布。
