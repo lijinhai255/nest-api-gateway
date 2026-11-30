@@ -16,11 +16,17 @@ export const LedgerEntity = new EntitySchema<Record<string, unknown>>({ name: 'B
 
 /** UsageLogEntity 只关联真实 users/ledger FK，不让渠道或 Key 删除带走日志。 */
 export const UsageLogEntity = new EntitySchema<Record<string, unknown>>({ name: 'UsageLog', tableName: 'usage_logs', columns: {
-  id: bigintColumn({ primary: true, generated: 'increment' }), request_id: { type: 'uuid', unique: true }, user_id: bigintColumn(),
+  id: bigintColumn({ primary: true, generated: 'increment' }), request_id: { type: 'uuid', unique: true, nullable: true }, user_id: bigintColumn(),
   token_id: bigintColumn({ nullable: true }), channel: bigintColumn(), model_name: { type: 'text' }, type: { type: 'integer' }, quota: bigintColumn(),
   prompt_tokens: { type: 'integer' }, completion_tokens: { type: 'integer' }, use_time: { type: 'double precision' }, is_stream: { type: 'boolean' },
   content: { type: 'text', default: '' }, created_at: bigintColumn({ default: () => 'extract(epoch FROM now())::bigint' }),
+  /** 性能字段来自Relay真实采集；NULL表示旧记录未观测。 */
+  perf_outcome: { type: 'text', nullable: true }, ttft_ms: { type: 'integer', nullable: true }, generation_ms: { type: 'integer', nullable: true },
+  /** 历史导入标记及原编号；历史没有Nest预留，不能伪造账务外键。 */
+  is_historical: { type: 'boolean', default: false }, source_request_id: { type: 'text', default: '' }, upstream_request_id: { type: 'text', default: '' },
+  /** 来源组、旧名称和客户端信息用于原版日志展示及筛选。 */
+  group_name: { type: 'text', default: 'default' }, source_username: { type: 'text', default: '' }, source_token_name: { type: 'text', default: '' }, source_channel_name: { type: 'text', default: '' }, ip: { type: 'text', default: '' }, other: { type: 'text', default: '{}' },
 }, relations: {
   user: { type: 'many-to-one', target: 'GatewayUser', joinColumn: { name: 'user_id' }, nullable: false, onDelete: 'NO ACTION', cascade: false },
-  ledger: { type: 'one-to-one', target: 'BillingLedger', joinColumn: { name: 'request_id', referencedColumnName: 'request_id' }, nullable: false, onDelete: 'NO ACTION', cascade: false },
+  ledger: { type: 'one-to-one', target: 'BillingLedger', joinColumn: { name: 'request_id', referencedColumnName: 'request_id' }, nullable: true, onDelete: 'NO ACTION', cascade: false },
 } });
