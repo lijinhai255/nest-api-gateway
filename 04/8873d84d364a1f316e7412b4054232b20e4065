@@ -1,0 +1,113 @@
+src/modules/channels/channels.module.ts
+  s_e6eaad37b04dd0::t_eca2fe8679dd00 7,10
+test/unit/provider-parity.test.mjs
+  s_e6eaad37b04dd0::t_bf7aa924854d4b 36,44
+  s_e6eaad37b04dd0::t_8472c7c4d009d6 8,106-111
+  s_e6eaad37b04dd0::t_7df48fa4314bc7 1-7,9-16,19-35,37-43,45-85,88-95,112
+  s_e6eaad37b04dd0::t_f6dc31ac968930 17-18,96-105
+  s_e6eaad37b04dd0::t_203d9d93d4c8e1 86-87
+src/modules/channels/channel-selection.ts
+  s_e6eaad37b04dd0::t_a85bee97d96715 1-29
+src/infrastructure/database/entities/channel.entities.ts
+  s_e6eaad37b04dd0::t_9feee44f8ac61e 9
+  s_e6eaad37b04dd0::t_8a4b51301b8f43 7,13-14,26
+src/modules/providers/adapters/gemini/gemini.adapter.ts
+  s_e6eaad37b04dd0::t_d9748175e54e49 1-29,31-147,152-165,167-179
+  s_e6eaad37b04dd0::t_392805e9e01514 30,151,166
+  s_e6eaad37b04dd0::t_b98656c2bd09d3 148-150
+src/modules/channels/channels.controller.ts
+  s_e6eaad37b04dd0::t_eca2fe8679dd00 7-8,14,16,26,29,56,58,99
+  s_e6eaad37b04dd0::t_2293e4306e0d63 4,15,28,158,186,264,340,353
+  s_e6eaad37b04dd0::t_ca182a5527f477 204,330-339,341-352,354-367
+  s_e6eaad37b04dd0::t_7a2cf8acf17404 205-263,265-329,368-376
+  s_e6eaad37b04dd0::t_379421f721ab3f 27
+  s_862e82700784cc::t_37b4b01560da4d 377
+src/modules/channels/channel.input.ts
+  s_e6eaad37b04dd0::t_74abf19d2952db 87
+  s_e6eaad37b04dd0::t_3daacb00a6c18b 5,116-119
+  s_e6eaad37b04dd0::t_ca182a5527f477 45-58
+  s_e6eaad37b04dd0::t_392805e9e01514 62,65,68-72,105,109
+  s_e6eaad37b04dd0::t_9feee44f8ac61e 125
+  s_e6eaad37b04dd0::t_8a4b51301b8f43 1-4,6-44,59-61,63-64,66-67,73-86,88-104,106-108,110-115,120-124,126-134
+database/migrations/008-channel-parity.sql
+  s_e6eaad37b04dd0::t_8a4b51301b8f43 1-9
+database/migrations/016-channel-status.sql
+  s_e6eaad37b04dd0::t_7ed38097b440ba 1-5
+src/modules/channels/README.md
+  s_e6eaad37b04dd0::t_fa7765ba0e3ea7 5,7,9,13,15-17
+  s_e6eaad37b04dd0::t_74abf19d2952db 11
+src/modules/providers/provider.service.ts
+  s_e6eaad37b04dd0::t_83da10f65680bb 144
+  s_862e82700784cc::t_69f02844e9b2a1 2-5,9-18,66-72,74-81,84,86,97-110,113-116,118
+  s_e6eaad37b04dd0::t_e1e78ab3c95778 19-20
+  s_e6eaad37b04dd0::t_3daacb00a6c18b 44,132
+  s_e6eaad37b04dd0::t_a85bee97d96715 85
+test/unit/channel-priority.test.mjs
+  s_e6eaad37b04dd0::t_043d8c1797af57 1-28
+src/modules/providers/provider.errors.ts
+  s_e6eaad37b04dd0::t_d9748175e54e49 1-17
+test/unit/channel-input.test.mjs
+  s_e6eaad37b04dd0::t_bf7aa924854d4b 1-19
+test/unit/channel-selection.test.mjs
+  s_e6eaad37b04dd0::t_203d9d93d4c8e1 1-18
+src/modules/providers/README.md
+  s_e6eaad37b04dd0::t_74abf19d2952db 7
+  s_e6eaad37b04dd0::t_fa7765ba0e3ea7 8-11
+src/modules/channels/channel-operations.service.ts
+  s_e6eaad37b04dd0::t_9feee44f8ac61e 102-103,151,154
+  s_e6eaad37b04dd0::t_8ac34e07a7183a 178
+  s_e6eaad37b04dd0::t_f59c947f423f7f 1-4,7-13,15,17-101,104-150,152-153,155-156,182-192
+  s_e6eaad37b04dd0::t_ca182a5527f477 5-6,14,16,157-177,179-181
+src/modules/providers/provider.options.ts
+  s_e6eaad37b04dd0::t_d9748175e54e49 1-5,10-13,15-18,20-21,28-48,50-73,77-78,80-81
+  s_e6eaad37b04dd0::t_3daacb00a6c18b 6-9,74-76,79
+  s_e6eaad37b04dd0::t_392805e9e01514 14,19,22-27,49
+test/integration/channels.test.mjs
+  s_e6eaad37b04dd0::t_33f731390893f8 97,165
+  s_e6eaad37b04dd0::t_64e1d8ff6d6f45 124,126,129-130
+  s_e6eaad37b04dd0::t_bd8768e28c6c4b 131
+src/modules/channels/UPSTREAM-LICENSE.txt
+  s_862e82700784cc::t_2d4060cbc1266c 1-661
+test/integration/channel-parity.test.mjs
+  s_e6eaad37b04dd0::t_203d9d93d4c8e1 57,60-63
+  s_e6eaad37b04dd0::t_043d8c1797af57 1-56,58-59,64-70
+src/modules/channels/channel-priority.ts
+  s_e6eaad37b04dd0::t_fa7765ba0e3ea7 1-5
+  s_e6eaad37b04dd0::t_72dec36afe1a63 6-121
+src/modules/channels/channel.service.ts
+  s_e6eaad37b04dd0::t_392805e9e01514 3-4,224-226
+  s_e6eaad37b04dd0::t_9feee44f8ac61e 115,126,131,137,144,173,175
+  s_e6eaad37b04dd0::t_e1e78ab3c95778 170,186
+  s_e6eaad37b04dd0::t_a85bee97d96715 5,233,241,243-244
+  s_e6eaad37b04dd0::t_dfe682805fa587 180-183,193-203
+  s_e6eaad37b04dd0::t_fa7765ba0e3ea7 227-228
+  s_e6eaad37b04dd0::t_83da10f65680bb 116
+  s_e6eaad37b04dd0::t_2293e4306e0d63 22,114
+  s_e6eaad37b04dd0::t_d1e7284a00839f 16-19,67-68,70-74,85,87,89,169,189-190,207-208,229,239
+  s_e6eaad37b04dd0::t_385453e20bbbdb 272-283
+  s_e6eaad37b04dd0::t_c8ecfe9c3af31a 271,284-286
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "048873d84d364a1f316e7412b4054232b20e4065",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
