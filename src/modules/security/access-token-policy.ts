@@ -1,5 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Request } from 'express';
+import type { PermissionMatrix } from '../authorization/authorization.types.js';
+import { permissionCatalog, ADMIN_BASELINE_ACTIONS } from '../authorization/permission.catalog.js';
 
 /** Go AccessTokenResource 的显示字典，权限仍按每次真实用户角色和具体请求执行。 */
 interface Resource {
@@ -23,9 +25,6 @@ const resources: Resource[] = [
   { group: 'admin', resource: 'log', label_key: 'Logs', minRole: 10, actions: ['read'] },
   { group: 'admin', resource: 'redemption', label_key: 'Redemption codes', minRole: 10, actions: ['read', 'write'] },
   { group: 'admin', resource: 'group', label_key: 'Groups', minRole: 10, actions: ['read', 'write'] },
-  { group: 'admin', resource: 'channel', label_key: 'Channel Management', minRole: 10, actions: ['read', 'operate', 'write', 'sensitive_write', 'secret_view'] },
-  { group: 'admin', resource: 'audit', label_key: 'Audit Logs', minRole: 100, actions: ['read'] },
-  { group: 'admin', resource: 'task_plugin', label_key: 'Task Plugin', minRole: 100, actions: ['bind'] },
   { group: 'system', resource: 'option', label_key: 'System settings', minRole: 100, actions: ['read', 'write'] },
   { group: 'system', resource: 'plugin', label_key: 'Task plugins', minRole: 100, actions: ['read', 'write'] },
   { group: 'system', resource: 'ops', label_key: 'Operations', minRole: 100, actions: ['read', 'write'] },
@@ -198,21 +197,47 @@ export function normalizeScopeNames(value: unknown): string[] {
   return [...new Set(value.map((scope: string) => scope.trim()))].sort();
 }
 
-/** @param role 当前角色；返回可显示目录，不声明被角色禁止的敏感渠道授权。 */
-export function accessTokenCatalog(role: number) {
-  return ['personal', 'admin', 'system'].map((group) => ({ group, resources: resources.filter((resource) => resource.group === group && role >= resource.minRole).map((resource) => ({ resource: resource.resource, label_key: resource.label_key, actions: resource.actions.filter((action) => role === 100 || resource.resource !== 'channel' || !['sensitive_write', 'secret_view'].includes(action)).map((action) => ({ action, ...actionLabels[`${resource.resource}:${action}`]! })) })) })).filter((group) => group.resources.length > 0);
+/**
+ * 按Go静态minRole加当前authz矩阵构造可授予目录，不把动态动作当成额外路由scope。
+ * @param role 服务器当前用户角色。
+ * @param matrix 当前规则有效矩阵；生产调用必须传入，省略只提供纯函数的Go默认baseline。
+ * @returns 原Go分组/资源顺序；不可授动作、空资源与空组被省略，每次返回独立对象。
+ */
+export function accessTokenCatalog(role: number, matrix?: PermissionMatrix) {
+  // dynamic是Go注册目录，Admin按当前matrix逐action过滤；Root保留来源fast-allow。
+  const dynamic = role < 10 ? [] : permissionCatalog().map((resource) => ({
+    resource: resource.resource, label_key: resource.label_key,
+    actions: resource.actions.filter(({action}) => role >= 100 || (matrix ? matrix[resource.resource]?.[action] === true : resource.resource === 'channel' && ADMIN_BASELINE_ACTIONS.includes(action))),
+  })).filter((resource) => resource.actions.length > 0);
+  return ['personal', 'admin', 'system'].map((group) => ({ group, resources: [
+    ...resources.filter((resource) => resource.group === group && role >= resource.minRole).map((resource) => ({ resource: resource.resource, label_key: resource.label_key, actions: resource.actions.map((action) => ({ action, ...actionLabels[`${resource.resource}:${action}`]! })) })),
+    ...(group === 'admin' ? dynamic : []),
+  ] })).filter((group) => group.resources.length > 0);
 }
 
-/** @returns 所有已声明scope的标签，不代表当前用户拥有这些权限。 */
-export function accessTokenScopeDictionary() { return accessTokenCatalog(100).flatMap((group) => group.resources); }
+/** @returns 完整静态资源后接authz注册资源的标签字典；撤权不丢失历史grant说明。 */
+export function accessTokenScopeDictionary() {
+  return [...resources.map((resource) => ({resource: resource.resource, label_key: resource.label_key, actions: resource.actions.map((action) => ({action, ...actionLabels[`${resource.resource}:${action}`]!}))})), ...permissionCatalog()];
+}
 
-/** @param value 外部scope；@param role 当前授予者角色；返回实际可授予集合。 */
-export function normalizeTokenScopes(value: unknown, role: number): string[] {
+/**
+ * 根据本次真实目录规范grant；原token的stored scopes不由此函数改写。
+ * @param value 外部scope数组。
+ * @param role 当前授予者真实角色。
+ * @param matrix 同次真实规则矩阵；纯函数省略时仅用默认baseline。
+ * @returns 去重、排序且当前均可授予的精确scope，无通配符。
+ * @throws 顺序与Go相同：逐规范scope区分未知Invalid和已知不可授Forbidden。
+ */
+export function normalizeTokenScopes(value: unknown, role: number, matrix?: PermissionMatrix): string[] {
+  // scopes冻结外部输入；known完整标签，grantable仅本次当前用户能力，三者不可混用。
   const scopes = normalizeScopeNames(value);
   const known = new Set(accessTokenScopeDictionary().flatMap((resource) => resource.actions.map((action) => `${resource.resource}:${action.action}`)));
-  const grantable = new Set(accessTokenCatalog(role).flatMap((group) => group.resources.flatMap((resource) => resource.actions.map((action) => `${resource.resource}:${action.action}`))));
-  if (scopes.some((scope) => !known.has(scope))) throw new BadRequestException({ code: 'ACCESS_TOKEN_SCOPE_INVALID', message: 'Select at least one valid permission.' });
-  if (scopes.some((scope) => !grantable.has(scope))) throw new BadRequestException({ code: 'ACCESS_TOKEN_SCOPE_FORBIDDEN', message: 'You cannot grant one or more of these permissions.' });
+  const grantable = new Set(accessTokenCatalog(role, matrix).flatMap((group) => group.resources.flatMap((resource) => resource.actions.map((action) => `${resource.resource}:${action.action}`))));
+  for (const scope of scopes) {
+    if (grantable.has(scope)) continue;
+    if (!known.has(scope)) throw new BadRequestException({ code: 'ACCESS_TOKEN_SCOPE_INVALID', message: 'Select at least one valid permission.' });
+    throw new BadRequestException({ code: 'ACCESS_TOKEN_SCOPE_FORBIDDEN', message: 'You cannot grant one or more of these permissions.' });
+  }
   return scopes;
 }
 
@@ -221,6 +246,8 @@ export type AccessTokenRouteRule = { kind: 'scope'; scope: string } | { kind: 's
 
 /** 源自 QuantumNous/new-api 的静态路由权限与channel声明，独立保存后运行不依赖Go目录。 */
 const declaredRoutes: Record<string, AccessTokenRouteRule> = {
+  // 全站审计Reader由Root同期接线；这里只声明Go精确静态scope，不放开其它Audit动作。
+  "GET /api/audit": {kind: 'scope', scope: 'audit:read'},
   "GET /api/task_plugin_options": { kind: 'scope', scope: 'task_plugin:bind' },
   "GET /api/models": {
     "kind": "scope",

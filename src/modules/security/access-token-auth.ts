@@ -9,10 +9,10 @@ import { accessTokenRouteRule } from './access-token-policy.js';
  * 按来源nap_格式校验长期凭证并执行请求scope，不产生浏览器会话。
  * @param database 唯一TypeORM数据库入口。
  * @param req Express真实请求；不从body读取伪造的路由/角色。
- * @param serialize 白名单用户序列化器，禁止泄漏u.*内的密码和设置秘密。
+ * @param serialize 同步基础白名单或异步本人权限投影，禁止泄漏u.*的密码/设置秘密；原scope向量不交给该函数裁剪。
  * @returns PAT actor及当前用户，不包含原始token。
  */
-export async function authenticatePersonalToken(database: DatabaseService, req: Request, serialize: (row: Record<string, unknown>) => GatewayUser): Promise<AuthContext> {
+export async function authenticatePersonalToken(database: DatabaseService, req: Request, serialize: (row: Record<string, unknown>) => GatewayUser | Promise<GatewayUser>): Promise<AuthContext> {
   const raw = req.headers.authorization?.slice(7);
   if (!raw || !/^nap_[A-Za-z0-9]{43}$/u.test(raw)) throw new UnauthorizedException('Invalid access token');
   const now = Math.floor(Date.now() / 1000);
@@ -27,5 +27,5 @@ export async function authenticatePersonalToken(database: DatabaseService, req: 
   if (!Number.isSafeInteger(tokenId) || tokenId < 1 || !Number.isSafeInteger(authVersion)) throw new Error('Unsafe token identity');
   // 只有通过scope规则后更新访问元数据；IP通过入口可信代理策略的req.ip解析，不手动信任转发头。
   await database.query('UPDATE user_access_tokens SET last_used_at=$2,last_used_ip=$3 WHERE id=$1 AND (last_used_at=0 OR last_used_at<$2-60)', [tokenId, now, String(req.ip ?? req.socket?.remoteAddress ?? '').slice(0, 64)]);
-  return { user: serialize(row), sessionId: `pat:${tokenId}`, credentialKind: 'access_token', accessTokenId: tokenId, authVersion, scopes: row.token_scopes };
+  return { user: await serialize(row), sessionId: `pat:${tokenId}`, credentialKind: 'access_token', accessTokenId: tokenId, authVersion, scopes: row.token_scopes };
 }

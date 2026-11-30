@@ -22,7 +22,7 @@ B新增长期管理凭证（不代替sk-模型API Key）：
 - PATCH:id只改名无需proof；传scopes必须绑定`access_token.update {token_id,scopes}`。DELETE:id需`access_token.revoke {token_id}`。所有owner检查在消费proof前，他人/不存在均404。
 - session/access-token管理仅浏览器会话；PAT依真实method/path逐次检查resource:action。未知受保护路由fail closed。个人只读PAT不会继承root全权；控制器继续独立执行root/owner权限。新Nest专属路由必须在policy显式声明。
 - proof绑定用户、凭证类型/ID、用户认证版本、scope、规范context。跨浏览器/PAT proof不可用，错context不会消费。每次令牌写入（含改名）在事务内锁用户/session重验活跃状态和认证版本、按当前角色重验grant；PAT敏感事务同时重验当前scope快照，撤销/收窄权限不能借已消费proof竞态完成操作。PAT改密需要profile:write和account_security:write，撤销全部浏览器会话、递增auth_version，不签浏览器凭证或Cookie，原PAT保留。
-- 受Nest尾斜杠匹配影响，`GET /api/models`和`/api/models/`统一保守要求model:read；个人可用`/api/user/models`。完整Casbin自定义角色/覆盖未迁移，目录目前按来源默认role1/10/100策略；普通管理员业务端仍保持现有root guard。
+- 受Nest尾斜杠匹配影响，`GET /api/models`和`/api/models/`统一保守要求model:read；个人可用`/api/user/models`。U2 Core目录现按真实有效矩阵构造；各业务资源的委派权限宿主须与Root整体U2同时接入，本Core不单独对外发布。
 
 测试：access-tokens.test.mjs以真实HTTP/PG随机schema覆盖grant绑定、防重放、owner、期限、路由scope、PAT/浏览器actor隔离与改密；access-token-policy.test.mjs覆盖静态路径优先、未知路由拒绝、默认角色授权边界。未声称Passkey、注册、SMTP、OAuth或历史Go session/PAT迁移已完成。
 
@@ -40,3 +40,9 @@ C提供真实TOTP/恢复码和登录第二因子：
 协议测试使用真实HTTP和独立随机PG schema，包含RFC固定向量、重开/过期、因子锁定后的旧proof、备用码并发、PAT轮换不签Cookie、管理员重置密码后的旧flow和配置限流边界。参考[RFC6238](https://www.rfc-editor.org/rfc/rfc6238)、[RFC4226](https://www.rfc-editor.org/rfc/rfc4226)，行为契约以本地Go controller/twofa.go、service/security_verification.go、middleware/rate-limit.go为准。
 
 当前边界：Go历史MFA数据导入尚未接映射，importer仍明确拒绝来源two_fas/passkey非空，避免降级；原生会话access TTL仍600秒、refresh严格轮换SID，未移植Go并发refresh grace。Passkey/WebAuthn、OAuth/注册/邮件找回、RSA口令加密、legacy access_token迁移、完整Casbin委派和通知投递仍为后续切片；过期flow/会话/proof的后台清理未完成。未进行线上改动或声称真实外部凭据验证成功。
+
+U2 Core更新PAT目录：完整`scopes`字典不随用户失权消失；`catalog`/generate/update的可授予集合由静态minRole资源与当前authz逐action矩阵组成，动态资源按Go注册顺序audit/channel/task_plugin追加。Admin经真实委派可授予audit.read/task_plugin.bind/敏感channel action；Root固定来源fast-allow。请求运行态仍为Go静态route PAT scope∩当前用户条件权限：例如PUTchannel的PAT只需要channel:write，是否需要sensitive_write或bind由宿主按当前user规则判断，不额外要求PAT包含这些动态scope；独立key.read的Root/proof限制不因此放宽。
+
+`AuthContext.scopes`始终保存DB原grant向量，不能替换为当前有效交集；原向量用于锁内t.scopes精确重验。generate/update按policy shared→Auth当前user/credential/version/实时expiry→Authorization.assertPermissions空required验证同池真锁/READ COMMITTED并返回实时matrix→重新校验grant。Root撤权先提交则等待中的授予失败，授予先持shared则撤权等本交易提交。非READ COMMITTED属于内部部署合同错误、整笔失败；不静默修改隔离配置或借RR旧快照mint。proof此前已按来源消费，失败不假称proof未消费。
+
+INSERT/UPDATE必须真实影响恰一行，RETURNING与所有写入（含当前producer）后的最终存储回读都需匹配服务器冻结的owner/name/hash/hint/scopes/expiry/created_at；BEFORE抑制/改写及AFTER篡改使交易回滚，不返回原始新token、不留成功审计或半更新。此片保留现security_audit_events producer，不把它重命名成完整GoAudit，历史迁移/Reader/Writer由Root另片负责。

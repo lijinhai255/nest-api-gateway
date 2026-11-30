@@ -33,7 +33,7 @@ export interface GatewayUser {
   sidebar_modules: string;
   /** 当前密码已配置，允许前端选择口令验证。 */
   has_password: boolean;
-  /** 前端展示权限，后端授权仍使用 requireRoot/requireUser。 */
+  /** 异步本人投影读取的当前权限视图；受保护业务仍须同事务重验当前规则。 */
   permissions: { sidebar_settings: boolean; admin_permissions: Record<string, Record<string, boolean>> };
 }
 
@@ -46,7 +46,7 @@ export interface AuthContext {
   /** 当前凭证类型；PAT 不得提升为浏览器会话。 */ credentialKind?: 'session' | 'access_token';
   /** 仅长期凭证身份携带的数据库主键。 */ accessTokenId?: number;
   /** 鉴权时观察到的认证版本，用于 proof/敏感事务重验。 */ authVersion?: number;
-  /** PAT 明确授予的 resource:action 集合。 */ scopes?: string[];
+  /** PAT 数据库原始授予的 resource:action 集合；不得替换成有效权限交集，否则锁内凭证绑定会失真。 */ scopes?: string[];
 }
 
 /** 前端要求的登录会话展示字段，所有时间均为 Unix 秒。 */

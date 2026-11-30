@@ -25,6 +25,7 @@ import { lockSetup, markSetup, persistSetupModes, readSetupStatus, repairSetupMa
 import type { PrimaryLoginFacts } from "../oauth/oauth.types.js";
 import { lockGithubSubjects, migrateGithubIdentity } from "../oauth/github-identity.store.js";
 import { AccountMailService } from "../notifications/account-mail.service.js";
+import { AuthorizationService } from "../authorization/authorization.service.js";
 
 /** accessLifetime 是访问凭证有效期，单位秒。 */
 const accessLifetime = 600;
@@ -107,7 +108,7 @@ function canonicalContext(scope: string, input: unknown): string {
         } else if (!Number.isSafeInteger(context[field]) || Number(context[field]) < (field === "expires_at" ? 0 : 1))
             throw new BadRequestException("Invalid verification context");
     }
-    if (scope === "admin.user.create" && context.role !== 10)
+    if (scope === "admin.user.create" && ![10, 100].includes(Number(context.role)))
         throw new BadRequestException("Only administrator creation requires this proof");
     return JSON.stringify(Object.fromEntries(fields.sort().map((field) => [field, context[field]])));
 }
@@ -128,6 +129,7 @@ export class AuthService implements OnModuleInit {
      * @param secrets 解密当前Go认证配置，不把选项明文发送给浏览器。
      * @param billing 首次Root固定资金的唯一写入口，不使用注册奖励宿主。
      * @param mail 共享唯一账号邮件服务，绑定/迁移提交后才发送通知。
+     * @param authorization 无进程权限缓存的当前规则读取器，公开投影不取得策略锁。
      * @throws PUBLIC_ORIGIN 缺失或不是标准 HTTP(S) origin 时阻止启动。
      */
     constructor(
@@ -137,6 +139,7 @@ export class AuthService implements OnModuleInit {
         private readonly secrets: SecretsService,
         private readonly billing: BillingService,
         private readonly mail: AccountMailService,
+        private readonly authorization: AuthorizationService,
     ) {
         // configuredOrigin 来自环境，仅允许一个精确浏览器来源。
         const configuredOrigin = process.env.PUBLIC_ORIGIN;
@@ -198,16 +201,23 @@ export class AuthService implements OnModuleInit {
             sidebar_modules: typeof setting.sidebar_modules === "string" ? setting.sidebar_modules : "",
             permissions: {
                 sidebar_settings: Number(row.role) !== 100,
-                admin_permissions:
-                    Number(row.role) === 100
-                        ? {
-                              channel: { read: true, operate: true, write: true, sensitive_write: true, secret_view: true },
-                              audit: { read: true },
-                              task_plugin: {},
-                          }
-                        : {},
+                admin_permissions: {},
             },
         };
+    }
+
+    /**
+     * 读取当前有效权限后投影本人资料；只读视图不能作为业务写授权凭据。
+     * @param row 服务器真实users行；只把同步白名单送给浏览器。
+     * @param client 可选同池活动事务；省略时用唯一池读取，不在深层取得策略锁。
+     * @returns 含完整安全布尔矩阵的本人DTO，每次调用重新读取当前规则。
+     * @throws 规则读取/校验失败时抛错，宿主交易必须回滚，不得返回旧权限或新Cookie。
+     */
+    async projectSelfUser(row: Record<string, unknown>, client?: SqlTransaction): Promise<GatewayUser> {
+        // user固定白名单与当前角色；matrix是此次读取时点视图，不替换PAT原grant。
+        const user = this.serializeUser(row);
+        const matrix = await this.authorization.capabilities(user.id, user.role, client);
+        return { ...user, permissions: { ...user.permissions, admin_permissions: matrix } };
     }
 
     /**
@@ -318,6 +328,8 @@ export class AuthService implements OnModuleInit {
         expiresAt?: Date,
         loginMethod = String(row.session_login_method ?? row.login_method ?? "password"),
     ): Promise<{ bundle: AuthBundle; refresh: string }> {
+        // user先完成同事务权限投影，失败不能落新会话或向调用方交付Cookie。
+        const user = await this.projectSelfUser(row, client);
         // access/refresh/sid 独立随机生成，数据库仅保存凭证摘要。
         const access = randomBytes(32).toString("base64url");
         const refresh = randomBytes(48).toString("base64url");
@@ -350,7 +362,7 @@ export class AuthService implements OnModuleInit {
                 access_token: access,
                 token_type: "Bearer",
                 access_expires_at: accessExpires,
-                user: this.serializeUser(row),
+                user,
                 session: {
                     sid,
                     current: true,
@@ -542,7 +554,7 @@ export class AuthService implements OnModuleInit {
         // authorization 只接受管理端签发的 32 字节 opaque token。
         const authorization = req.headers.authorization;
         if (authorization?.startsWith("Bearer nap_"))
-            return authenticatePersonalToken(this.database, req, (row) => this.serializeUser(row));
+            return authenticatePersonalToken(this.database, req, (row) => this.projectSelfUser(row));
         if (!authorization || !/^Bearer [A-Za-z0-9_-]{43}$/.test(authorization))
             throw new UnauthorizedException("Authentication required");
         // result/row 关联会话及最新用户状态，避免缓存权限导致禁用不生效。
@@ -553,7 +565,7 @@ export class AuthService implements OnModuleInit {
         const row = result.rows[0];
         if (!row) throw new UnauthorizedException("Authentication required");
         return {
-            user: this.serializeUser(row),
+            user: await this.projectSelfUser(row),
             sessionId: String(row.session_id),
             credentialKind: "session",
             authVersion: Number(row.auth_version),
@@ -742,10 +754,10 @@ export class AuthService implements OnModuleInit {
         return auth;
     }
     /**
-     * 先确认身份，再决定 scope 是否属于 root 或本人操作。
+     * 先确认身份，按Go区分Admin用户操作、Root渠道秘密及本人操作。
      * @param req 当前登录请求。
      * @param scope 服务器认可的精确动作范围。
-     * @returns 当前可执行该动作的会话身份。
+     * @returns 通过proof前置要求的身份；目标/矩阵权限仍由业务宿主校验。
      */
     private async proofIdentity(req: Request, scope: string): Promise<AuthContext> {
         if (!supportedScopes.has(scope)) throw new BadRequestException("Unsupported verification scope");
@@ -765,7 +777,7 @@ export class AuthService implements OnModuleInit {
             !scope.startsWith("account.") &&
             !scope.startsWith("2fa.") &&
             !scope.startsWith("access_token.") &&
-            identity.user.role !== 100
+            (scope.startsWith("admin.user.") ? identity.user.role < 10 : identity.user.role !== 100)
         )
             throw new ForbiddenException("Root permission required");
         if (scope === "account.delete" && identity.user.role === 100)
@@ -1078,7 +1090,7 @@ export class AuthService implements OnModuleInit {
                 identity.user.id,
             ]);
             return identity.credentialKind === "access_token"
-                ? { user: this.serializeUser(updated) }
+                ? { user: await this.projectSelfUser(updated, client) }
                 : this.issueSession(client, req, updated, row.session_expires_at as Date,String(row.session_login_method??'password'));
         });
         if ("user" in issued) return { has_password: true, notification_warning: Boolean(issued.user.email) };
