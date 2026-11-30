@@ -1,11 +1,19 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHmac } from 'node:crypto';
 import test from 'node:test';
 import { Pool } from 'pg';
 import { NestFactory } from '@nestjs/core';
 import { Module } from '@nestjs/common';
+
+/** 独立RFC6238 SHA1计算器，用合成密钥执行真实channel factor proof。 */
+function channelCode(secret) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; const bits = [...secret].map((char) => alphabet.indexOf(char).toString(2).padStart(5, '0')).join('');
+  const key = Buffer.from(bits.match(/.{8}/g).map((part) => parseInt(part, 2))); const counter = Buffer.alloc(8); counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const digest = createHmac('sha1', key).update(counter).digest(); const offset = digest[19] & 15;
+  return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
 
 // compiledRoot 指向隔离构建，避免并行任务覆盖根目录 dist。
 const compiledRoot = process.env.CHANNELS_TEST_DIST ?? '../../dist';
@@ -136,7 +144,12 @@ test('channels enforce root access, encrypted persistence and working upstream r
     });
     await suite.test('single-use channel proof is mandatory and bound to target', async () => {
       assert.equal((await request(`/api/channel/${channelId}/key`, { method: 'POST' })).status, 403);
-      const verified = await request('/api/verify', { method: 'POST', body: { method: 'password', password, scope: 'channel.key.read', context: { channel_id: channelId } } });
+      // 该scope按Go不允许password降级；fixture显式保存已注册的加密真实factor。
+      const { SecretsService } = await import(`${compiledRoot}/common/secrets.service.js`);
+      const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+      await database.query('INSERT INTO two_fas(user_id,secret_ciphertext,is_enabled) SELECT id,$1,true FROM users WHERE role=100', [app.get(SecretsService).encrypt(secret)]);
+      const verified = await request('/api/verify', { method: 'POST', body: { method: '2fa', code: channelCode(secret), scope: 'channel.key.read', context: { channel_id: channelId } } });
+      assert.equal(verified.body.success, true);
       const proof = verified.body.data.proof_token;
       assert.equal((await request(`/api/channel/${channelId + 1}/key`, { method: 'POST', proof })).status, 403);
       const response = await request(`/api/channel/${channelId}/key`, { method: 'POST', proof });

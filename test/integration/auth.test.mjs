@@ -2,6 +2,12 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+// HTTP契约fixture使用Go默认关键请求配置；独立critical-rate-limit测试覆盖环境覆盖/禁用。
+const criticalDefaults = { CRITICAL_RATE_LIMIT_ENABLE: 'true', CRITICAL_RATE_LIMIT: '20', CRITICAL_RATE_LIMIT_DURATION: '1200' };
+const originalCritical = Object.fromEntries(Object.keys(criticalDefaults).map((name) => [name, process.env[name]]));
+Object.assign(process.env, criticalDefaults);
+test.after(() => { for (const name of Object.keys(criticalDefaults)) { if (originalCritical[name] === undefined) delete process.env[name]; else process.env[name] = originalCritical[name]; } });
+
 import { Pool } from 'pg';
 import { NestFactory } from '@nestjs/core';
 // compiledRoot 允许隔离构建，避免并行任务争用 dist。
@@ -43,7 +49,7 @@ test('frontend authentication contracts and security boundaries', async (suite) 
       if (cookie) headers.Cookie = cookie;
       if (sid) headers['X-Auth-Session'] = sid;
       const response = await fetch(`${base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-      return { status: response.status, body: await response.json(), cookies: response.headers.getSetCookie() };
+      return { status: response.status, body: await response.json(), cookies: response.headers.getSetCookie(), retryAfter: response.headers.get('Retry-After') };
     };
     /** 提取服务端颁发的刷新凭证，只存内存，不打印或写文件。 */
     const cookieFrom = (response) => response.cookies.find((item) => item.startsWith('new_api_refresh='))?.split(';')[0];
@@ -134,6 +140,14 @@ test('frontend authentication contracts and security boundaries', async (suite) 
       await database.query('UPDATE auth_proofs SET expires_at=now()-interval \'1 second\'');
       await assert.rejects(auth.consumeProof(authenticatedRequest(bundle.access_token, expired), scope, context));
     });
+    await suite.test('Go default permits six legitimate proofs without the old five-attempt preview cap', async () => {
+      await database.query('DELETE FROM auth_throttles');
+      for (let index = 0; index < 6; index++) {
+        const response = await request('/api/verify', { method: 'POST', token: bundle.access_token, body: { method: 'password', password, scope: 'account.password.change', context: {} } });
+        assert.equal(response.status, 200); assert.ok(response.body.data.proof_token);
+        assert.ok(response.body.data.expires_at <= Math.floor(Date.now() / 1000) + 60);
+      }
+    });
     await suite.test('ordinary user cannot requireRoot or obtain admin proofs', async () => {
       const passwordHash = await auth.hashPassword(password);
       await database.query('INSERT INTO users(username,display_name,password_hash) VALUES($1,$2,$3)', ['normal', 'normal', passwordHash]);
@@ -150,10 +164,13 @@ test('frontend authentication contracts and security boundaries', async (suite) 
       assert.equal((await request('/api/user/self', { token: bundle.access_token })).status, 401);
       assert.equal((await request('/api/user/auth/refresh', { method: 'POST', cookie: refreshCookie })).status, 401);
     });
-    await suite.test('login throttles repeated failures and stores only credential digests', async () => {
-      const statuses = [];
-      for (let index = 0; index < 7; index += 1) statuses.push((await request('/api/user/login', { method: 'POST', body: { username: 'locked-test', password: 'incorrect' } })).status);
-      assert.ok(statuses.includes(429));
+    await suite.test('login follows Go critical twenty-request bucket and retains only credential digests', async () => {
+      await database.query('DELETE FROM auth_throttles');
+      const outcomes = [];
+      for (let index = 0; index < 21; index += 1) outcomes.push(await request('/api/user/login', { method: 'POST', body: { username: 'locked-test', password: 'incorrect' } }));
+      assert.deepEqual(outcomes.slice(0, 20).map((response) => response.status), Array(20).fill(401));
+      assert.equal(outcomes[20].status, 429);
+      assert.ok(Number(outcomes[20].retryAfter) > 0 && Number(outcomes[20].retryAfter) <= 1200);
       const rows = (await database.query('SELECT password_hash FROM users')).rows;
       assert.ok(rows.every((row) => row.password_hash.startsWith('$argon2id$') && !row.password_hash.includes(password)));
       const sessions = (await database.query('SELECT access_hash,refresh_hash FROM auth_sessions')).rows;

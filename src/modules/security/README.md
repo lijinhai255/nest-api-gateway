@@ -1,6 +1,6 @@
-# Account security — 切片 A/B
+# Account security — 切片 A/B/C
 
-当前切片提供Go前端使用的浏览器会话管理和自助密码/注销仪式；尚未声明Passkey、TOTP、注册/找回、OAuth已可用。
+当前切片提供Go前端使用的浏览器会话管理和自助密码/注销仪式；TOTP/恢复码和登录挑战由C提供；Passkey、注册/找回、OAuth仍未声明可用。
 
 - GET `/api/user/sessions` 返回最多100个本人真实活跃会话，含sid/current/login_method/ip/user_agent与Unix秒created_at/last_active_at/expires_at，不返回access/refresh摘要。
 - DELETE `/api/user/sessions/:sid` 严格owner，返回`{revoked_sid,current}`；未知/他人sid404。只有刷新Cookie实际匹配被撤会话才清Cookie，避免旧标签页退出另一新登录。
@@ -10,7 +10,7 @@
 
 011加入auth_sessions.user_auth_version和auth_proofs.method；所有管理Bearer/刷新都与users.auth_version比对。旧数据版本在增量迁移时绑定当前用户版本，不导入Go活跃会话。A的审计表security_audit_events只存服务器选定事件及sid/计数等非凭证元数据，业务与审计同事务；SecurityAuditEventEntity可注册到根DataSource（root协调注册），当前安全事务直接参数化SQL写入。
 
-通知投递未配置时，密码变化响应如有邮箱设置则notification_warning=true，不伪造已发送通知。setup/admin-create和本人新密码均已统一Go8–128字符+Argon2id写入；身份双格式读取不变。
+通知投递未配置时，密码变化响应如有邮箱设置则notification_warning=true，不伪造已发送通知。setup/admin-create和本人新密码均已统一Go8–128字符+Argon2id写入；身份Argon2id/scrypt/历史bcrypt读取不变。
 
 验证使用test/integration/security-sessions.test.mjs随机schema。失败、过期、跨会话proof不得完成敏感变化；没有外部真实SMTP/OAuth/Passkey验证成功的声明。
 
@@ -24,4 +24,19 @@ B新增长期管理凭证（不代替sk-模型API Key）：
 - proof绑定用户、凭证类型/ID、用户认证版本、scope、规范context。跨浏览器/PAT proof不可用，错context不会消费。每次令牌写入（含改名）在事务内锁用户/session重验活跃状态和认证版本、按当前角色重验grant；PAT敏感事务同时重验当前scope快照，撤销/收窄权限不能借已消费proof竞态完成操作。PAT改密需要profile:write和account_security:write，撤销全部浏览器会话、递增auth_version，不签浏览器凭证或Cookie，原PAT保留。
 - 受Nest尾斜杠匹配影响，`GET /api/models`和`/api/models/`统一保守要求model:read；个人可用`/api/user/models`。完整Casbin自定义角色/覆盖未迁移，目录目前按来源默认role1/10/100策略；普通管理员业务端仍保持现有root guard。
 
-测试：access-tokens.test.mjs以真实HTTP/PG随机schema覆盖grant绑定、防重放、owner、期限、路由scope、PAT/浏览器actor隔离与改密；access-token-policy.test.mjs覆盖静态路径优先、未知路由拒绝、默认角色授权边界。未声称TOTP/Passkey、注册、SMTP、OAuth或历史Go session/PAT迁移已完成。
+测试：access-tokens.test.mjs以真实HTTP/PG随机schema覆盖grant绑定、防重放、owner、期限、路由scope、PAT/浏览器actor隔离与改密；access-token-policy.test.mjs覆盖静态路径优先、未知路由拒绝、默认角色授权边界。未声称Passkey、注册、SMTP、OAuth或历史Go session/PAT迁移已完成。
+
+
+C提供真实TOTP/恢复码和登录第二因子：
+
+- GET `/api/user/2fa/status` 返回`{enabled,locked,backup_codes_remaining?}`实际状态。POST setup需`2fa.setup {}` proof，返回20字节Base32 secret、标准otpauth QR URI、4个`XXXX-XXXX`恢复码和5分钟flow。秘密AES-GCM加密，恢复码bcrypt cost10，均不出现在列表/状态/日志。重开setup失效旧flow和旧pending凭证。
+- POST `/api/user/2fa/enable {flow_token,code}` 绑定owner、浏览器/PAT actor、认证版本和pending factor ID，仅数字TOTP可激活；错码不消费flow，过期/actor变化409 `TWOFA_SETUP_INVALID`。成功在同一事务启用factor、推进auth_version、撤旧native session；仅浏览器actor得到新bundle/Cookie。
+- TOTP遵循RFC6238 SHA1/6位/30秒、±1时间窗；5次失败锁300秒，锁过期后新失败计数从1开始。恢复码大小写/连字符按Go规范化，行锁下仅能用一次。POST disable需`2fa.disable {}` proof；POST backup_codes需`2fa.backup_codes.regenerate {}` proof，后者只接受数字认证器码、不允许用恢复码再生恢复码。替换时旧恢复码按来源保留软删元数据；禁用时硬删factor及全部恢复码。
+- 有factor时step-up仅给`2fa`，锁定不会回退password；channel.key.read无factor时methods为空、password方法明确拒绝。proof有效期统一Go60秒，消费前重新检查当前method可用性，锁定因子不能沿用旧proof；方法不可用时proof保持未消费。
+- 密码主认证后若启用factor，返回`{require_verification:true,flow_token,expires_at,methods}`，不签Bearer/Cookie。POST `/api/user/login/verify`和`/api/user/login/2fa`用真实TOTP/恢复码完成一次性flow，版本变化/过期/已消费都拒绝。管理员重置密码也递增目标auth_version，不能沿用旧密码已取得的登录flow。
+- GET `/api/user/2fa/stats`返回真实统计；DELETE `/api/user/:id/2fa`需要root和`admin.user.2fa.disable {user_id}` proof，事务内重验root后清factor、推进目标版本、撤目标native session。Go允许root管理自身；普通管理员委派权限目前仍未迁移。
+- 关键请求按Go默认20次/1200秒固定窗，支持`CRITICAL_RATE_LIMIT_ENABLE`、`CRITICAL_RATE_LIMIT`、`CRITICAL_RATE_LIMIT_DURATION`启动配置，429带Retry-After。login/login-verify用共享IP CT；verify同时用IP CT及用户`security-verification`，setup/enable仅共享该用户桶；access_tokens写入用IP CT及用户`access-token`，PUTself用IP CT。旧Nest5次/5分钟preview规则已移除；factor失败5次/300秒是独立锁定。IP由Express req.ip按入口可信代理配置解析，不自行信任XFF；main按Go TRUSTED_PROXIES默认/none/custom配置，嵌入式入口未配置Express信任规则时回退socket。
+
+协议测试使用真实HTTP和独立随机PG schema，包含RFC固定向量、重开/过期、因子锁定后的旧proof、备用码并发、PAT轮换不签Cookie、管理员重置密码后的旧flow和配置限流边界。参考[RFC6238](https://www.rfc-editor.org/rfc/rfc6238)、[RFC4226](https://www.rfc-editor.org/rfc/rfc4226)，行为契约以本地Go controller/twofa.go、service/security_verification.go、middleware/rate-limit.go为准。
+
+当前边界：Go历史MFA数据导入尚未接映射，importer仍明确拒绝来源two_fas/passkey非空，避免降级；原生会话access TTL仍600秒、refresh严格轮换SID，未移植Go并发refresh grace。Passkey/WebAuthn、OAuth/注册/邮件找回、RSA口令加密、legacy access_token迁移、完整Casbin委派和通知投递仍为后续切片；过期flow/会话/proof的后台清理未完成。未进行线上改动或声称真实外部凭据验证成功。

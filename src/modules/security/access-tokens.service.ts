@@ -46,7 +46,9 @@ export class AccessTokensService {
    * @returns 一次性原始nap_令牌和脱敏item。
    */
   async create(req: Request, input: unknown) {
-    const identity = await this.auth.requireBrowserUser(req); const body = object(input);
+    const identity = await this.auth.requireBrowserUser(req);
+    await this.auth.limitCritical(req, identity.user.id, 'access-token');
+    const body = object(input);
     if (Object.keys(body).some((key) => !['name', 'scopes', 'expires_at'].includes(key))) throw new BadRequestException('Unexpected access token field');
     const name = normalizeAccessTokenName(body.name);
     const scopes = normalizeTokenScopes(body.scopes, identity.user.role);
@@ -77,7 +79,9 @@ export class AccessTokensService {
    * @returns 更新后的脱敏item。
    */
   async update(req: Request, tokenId: number, input: unknown) {
-    const identity = await this.auth.requireBrowserUser(req); const body = object(input);
+    const identity = await this.auth.requireBrowserUser(req);
+    await this.auth.limitCritical(req, identity.user.id, 'access-token');
+    const body = object(input);
     if (Object.keys(body).some((key) => !['name', 'scopes'].includes(key))) throw new BadRequestException('Unexpected access token field');
     const name = normalizeAccessTokenName(body.name);
     await this.owned(identity.user.id, tokenId);
@@ -96,6 +100,7 @@ export class AccessTokensService {
   /** @param req 浏览器身份及access_token.revoke proof；@param tokenId 本人令牌，成功后立即失效。 */
   async revoke(req: Request, tokenId: number) {
     const identity = await this.auth.requireBrowserUser(req);
+    await this.auth.limitCritical(req, identity.user.id, 'access-token');
     await this.owned(identity.user.id, tokenId);
     const authorized = await this.auth.consumeProof(req, 'access_token.revoke', { token_id: tokenId });
     await this.database.transaction(async (client) => {
@@ -107,5 +112,5 @@ export class AccessTokensService {
   }
 
   /** @param req 浏览器身份；未导入旧凭证不伪造撤销成功，也不消费用户proof。 */
-  async revokeLegacy(req: Request): Promise<never> { await this.auth.requireBrowserUser(req); throw new NotFoundException({ code: 'ACCESS_TOKEN_NOT_FOUND', message: 'Access token not found' }); }
+  async revokeLegacy(req: Request): Promise<never> { const identity = await this.auth.requireBrowserUser(req); await this.auth.limitCritical(req, identity.user.id, 'access-token'); throw new NotFoundException({ code: 'ACCESS_TOKEN_NOT_FOUND', message: 'Access token not found' }); }
 }

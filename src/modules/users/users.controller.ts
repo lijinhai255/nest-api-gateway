@@ -37,6 +37,8 @@ export class UsersController {
   @ApiBody({ schema: { type: 'object', additionalProperties: false, properties: { language: { type: 'string', enum: ['zh', 'zh-CN', 'zh-TW', 'zhCN', 'zhTW', 'en', 'fr', 'ru', 'ja', 'vi'] }, sidebar_modules: { type: 'string', maxLength: 32768 }, username: { type: 'string', maxLength: 64 }, display_name: { type: 'string', maxLength: 128 }, password: { type: 'string', minLength: 8, maxLength: 128, format: 'password' }, original_password: { type: 'string', maxLength: 128, format: 'password' } } } })
   @ApiResponse({ status: 200, schema: userResponse })
   async updateSelf(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    await this.auth.requireUser(req);
+    await this.auth.limitCritical(req);
     if (body && typeof body === 'object' && !Array.isArray(body) && 'password' in body && body.password !== '') return { success: true, message: '', data: await this.auth.changeOwnPassword(req, res, body as Record<string, unknown>) };
     return { success: true, message: 'Update successful', data: await this.users.updateSelf(req, body) };
   }

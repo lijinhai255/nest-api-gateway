@@ -59,6 +59,13 @@ export class AuthController {
   @ApiResponse({ status: 429, description: 'Authentication throttled' })
   async login(@Req() req: Request, @Res({ passthrough: true }) response: Response, @Body() body: Record<string, unknown>) { return { success: true, message: '', data: await this.auth.login(req, response, body ?? {}) }; }
 
+  /** @param req 匿名flow请求；@param response 第二因子成功后写Cookie；@param body 五分钟flow及TOTP/备用码。 */
+  @Post(['user/login/verify', 'user/login/2fa'])
+  @HttpCode(200) @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Complete version-bound login challenge with TOTP or one-use recovery code' })
+  @ApiBody({ schema: { type: 'object', required: ['flow_token', 'code'], additionalProperties: false, properties: { flow_token: { type: 'string' }, method: { type: 'string', enum: ['2fa'], default: '2fa' }, code: { type: 'string', maxLength: 128 } } } })
+  async verifyLogin(@Req() req: Request, @Res({ passthrough: true }) response: Response, @Body() body: Record<string, unknown>) { return { success: true, message: '', data: await this.auth.verifyLogin(req, response, body ?? {}) }; }
+
   /**
    * 消费刷新 Cookie，轮换访问凭证及服务器会话 ID。
    * @param req 携带 Cookie、可选 X-Auth-Session 的请求。
@@ -100,9 +107,9 @@ export class AuthController {
 
   /**
    * 查询明确范围支持的重新验证方式。
-   * @param req 已登录 root 请求。
+   * @param req 已登录actor请求，管理范围另行检查root。
    * @param scope 前端指定的敏感操作范围。
-   * @returns 仅声明实际实现的 password 验证。
+   * @returns 实际password/2fa状态；强制factor范围无factor时为空。
    */
   @Get('verify/methods')
   @Header('Cache-Control', 'no-store')
@@ -112,8 +119,8 @@ export class AuthController {
   async methods(@Req() req: Request, @Query('scope') scope: string) { return { success: true, message: '', data: await this.auth.verificationMethods(req, scope) }; }
 
   /**
-   * 重新验证口令并签发绑定操作的两分钟单次 proof。
-   * @param req 已登录 root 请求。
+   * 重新验证口令并签发绑定操作的一分钟单次 proof。
+   * @param req 已登录actor请求，管理范围另行检查root。
    * @param body password、scope 与操作目标 context。
    * @returns 不可重放的 proof 元数据。
    */
@@ -121,8 +128,8 @@ export class AuthController {
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @ApiBearerAuth('session')
-  @ApiOperation({ summary: 'Issue a 120-second, single-use, context-bound step-up proof' })
-  @ApiBody({ schema: { type: 'object', required: ['method', 'password', 'scope'], properties: { method: { type: 'string', enum: ['password'] }, password: { type: 'string', format: 'password', maxLength: 128 }, scope: { type: 'string', enum: ['channel.key.read', 'admin.user.create', 'admin.user.update', 'admin.user.delete', 'admin.user.manage', 'account.password.change', 'account.delete', 'access_token.generate', 'access_token.update', 'access_token.revoke'] }, context: { type: 'object', additionalProperties: true } } } })
+  @ApiOperation({ summary: 'Issue a 60-second, single-use, context-bound step-up proof' })
+  @ApiBody({ schema: { type: 'object', required: ['method', 'scope'], properties: { method: { type: 'string', enum: ['password', '2fa'] }, password: { type: 'string', format: 'password', maxLength: 128 }, code: { type: 'string', maxLength: 128 }, scope: { type: 'string', enum: ['channel.key.read', 'admin.user.create', 'admin.user.update', 'admin.user.delete', 'admin.user.manage', 'account.password.change', 'account.delete', 'access_token.generate', 'access_token.update', 'access_token.revoke', '2fa.setup', '2fa.disable', '2fa.backup_codes.regenerate', 'admin.user.2fa.disable'] }, context: { type: 'object', additionalProperties: true } } } })
   @ApiResponse({ status: 200, schema: successEnvelope })
   async verify(@Req() req: Request, @Body() body: Record<string, unknown>) { return { success: true, message: '', data: await this.auth.verify(req, body ?? {}) }; }
 }

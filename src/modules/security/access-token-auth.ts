@@ -25,7 +25,7 @@ export async function authenticatePersonalToken(database: DatabaseService, req: 
   if (rule.kind === 'scope' && !row.token_scopes.includes(rule.scope)) throw new ForbiddenException({ code: 'ACCESS_TOKEN_SCOPE_DENIED', message: `The access token lacks the required permission: ${rule.scope}` });
   const tokenId = Number(row.personal_token_id); const authVersion = Number(row.auth_version);
   if (!Number.isSafeInteger(tokenId) || tokenId < 1 || !Number.isSafeInteger(authVersion)) throw new Error('Unsafe token identity');
-  // 只有通过scope规则后更新访问元数据；不从转发头相信任意客户端IP。
-  await database.query('UPDATE user_access_tokens SET last_used_at=$2,last_used_ip=$3 WHERE id=$1 AND (last_used_at=0 OR last_used_at<$2-60)', [tokenId, now, String(req.socket?.remoteAddress ?? '').slice(0, 64)]);
+  // 只有通过scope规则后更新访问元数据；IP通过入口可信代理策略的req.ip解析，不手动信任转发头。
+  await database.query('UPDATE user_access_tokens SET last_used_at=$2,last_used_ip=$3 WHERE id=$1 AND (last_used_at=0 OR last_used_at<$2-60)', [tokenId, now, String(req.ip ?? req.socket?.remoteAddress ?? '').slice(0, 64)]);
   return { user: serialize(row), sessionId: `pat:${tokenId}`, credentialKind: 'access_token', accessTokenId: tokenId, authVersion, scopes: row.token_scopes };
 }
