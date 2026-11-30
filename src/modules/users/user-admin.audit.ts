@@ -1,53 +1,69 @@
 import {Logger} from '@nestjs/common';
 import type {DatabaseService} from '../../infrastructure/database/database.service.js';
 import type {AuthContext} from '../auth/auth.types.js';
+import {auditActorFacts,type AuditRequestFacts,type AuditWriterService} from '../audit-storage/audit-writer.service.js';
 
-/** 入场时已认证的最小操作者信息；不保留Bearer、密码、邮箱或AuthContext引用。 */
+/** 入场已认证操作者；不会保留整个AuthContext或任何Bearer。 */
 export interface UserManagementActor {
-  /** 真实管理身份ID，也是security_audit_events归属者。 */ readonly id:number;
-  /** 入场认证时的显示用户名，不在提交后按users当前值重读。 */ readonly username:string;
-  /** 入场角色，用于未来audit权限判断，不能用target角色代替。 */ readonly role:number;
-  /** 真实凭证来源，PAT不能伪装session。 */ readonly authMethod:'session'|'access_token';
+  /** 真正操作者也是两种审计的owner，不是被管理用户。 */ readonly id:number;
+  /** 入场用户名用于admin_info，不能被提交后lookup的新名称覆盖。 */ readonly username:string;
+  /** 入场冻结的系统角色。 */ readonly role:number;
+  /** 浏览器与PAT来源，不能由body伪造。 */ readonly authMethod:'session'|'access_token';
 }
-/** 已提交管理动作的本地审计事实；不是客户端request body或完整Go audit host。 */
+/** 仅业务成功提交后的白名单事实，不接受原请求对象。 */
 export interface UserManagementAudit {
-  /** 首次requireAdmin得到的独立标量快照。 */ actor:Readonly<UserManagementActor>;
-  /** 固定Go资源动作。 */ action:'user.create'|'user.update';
-  /** 真实创建/更新用户，非self时放入op.params.target_user_id。 */ targetUserId:number;
-  /** create新用户名；update修改前锁定行的用户名。 */ username:string;
-  /** 仅create保留原请求role，0/省略不能偷换成落库后的1。 */ requestedRole?:number;
-  /** 仅Root密码流程已成功消费的proof SHA256；只查询method，绝不持久化此散列或原凭证。 */ proofHash?:string;
+  /** 首次requireAdmin冻结的actor。 */ actor:Readonly<UserManagementActor>;
+  /** 服务器固定动作。 */ action:'user.create'|'user.update';
+  /** 真实创建/更新目标，只进入op.params。 */ targetUserId:number;
+  /** 目标名称：create新值/update锁内旧值；不是审计row.username。 */ username:string;
+  /** create原输入角色；0/省略不能改记成实际落库1。 */ requestedRole?:number;
+  /** 已消费proof的SHA256，只用于查method，不落审计或输出。 */ proofHash?:string;
+  /** update实际密码重置事实，只有proof操作才输出。 */ passwordReset?:boolean;
+  /** update显式非null矩阵事实，nil隐式clear不能冒充该flag。 */ adminPermissionsUpdated?:boolean;
 }
-/** 静态logger只写通用投影故障，不输出SQL、原始异常或敏感参数。 */
+/** 生产Users提供Root提交后Writer及冻结request，旧两参调用只保留兼容表。 */
+export interface UserManagementAuditHost {
+  /** 不接受业务事务client，不反向依赖Auth。 */ writer:Pick<AuditWriterService,'recordAfterCommit'>;
+  /** 不含query/body/凭证的入场请求。 */ request:Readonly<AuditRequestFacts>;
+}
+/** 固定warning不携带SQL、原异常或任何操作原文。 */
 const logger=new Logger('UserManagementAudit');
 
-/** @param identity 首次真实Auth认证上下文。 @returns 冻结的Go admin_info来源，不随事务等待中的角色/显示变化重读。 */
-export function userManagementActor(identity:AuthContext):Readonly<UserManagementActor>{
-  return Object.freeze({id:identity.user.id,username:identity.user.username,role:identity.user.role,authMethod:identity.credentialKind??'session'});
-}
+/** @param identity 首次认证上下文。 @returns 服务器标量的独立冻结快照。 */
+export function userManagementActor(identity:AuthContext):Readonly<UserManagementActor>{return auditActorFacts(identity);}
 
 /**
- * 在账号/资金事务提交后尝试一次本地审计；失败不改变已经提交的业务结果。
- * @param database 唯一DataSource的普通query入口，不接受尚未commit的交易client。
- * @param event 服务器冻结的已提交事实，禁止传入整个body/密码/邮箱Token。
- * @returns 完成或记录通用投影故障；不会抛异常让客户端重试已提交资金。
+ * 业务提交后一次性写入旧兼容表及Root Go审计，两处故障都不能使已提交用户/奖励被重试。
+ * @param database 唯一DataSource普通query，不传尚未提交client。
+ * @param event 服务器成功事实，不传body、密码、完整矩阵或凭证。
+ * @param modern 生产宿主的Root Writer与请求；省略不冒称完整Go审计。
+ * @returns 两个best-effort尝试结束，不回滚、重试或抛出审计错误。
  */
-export async function recordUserManagementAudit(database:Pick<DatabaseService,'query'>,event:UserManagementAudit):Promise<void>{
+export async function recordUserManagementAudit(database:Pick<DatabaseService,'query'>,event:UserManagementAudit,modern?:UserManagementAuditHost):Promise<void>{
+  // actor/action/target/username/role/proof/flags/request在首次I/O前复制，外部可变对象不进入后续等待。
+  const actor=Object.freeze({...event.actor}),action=event.action,target=event.targetUserId,username=event.username,role=event.requestedRole??0,proofHash=event.proofHash,passwordReset=event.passwordReset??Boolean(proofHash),matrixUpdated=event.adminPermissionsUpdated??false,writer=modern?.writer,request=modern?Object.freeze({...modern.request}):undefined;
+  // params只列Go操作白名单；目标名不作为row owner名，self不重复target_user_id。
+  const params:Record<string,unknown>=action==='user.create'?{role,username}:{username,id:target};
+  const adminInfo={admin_id:actor.id,admin_username:actor.username,admin_role:actor.role,auth_method:actor.authMethod};
   try{
-    // params仅重建Go owning controller公开白名单，actor/target不能从client actor_*字段取得。
-    const params:Record<string,unknown>=event.action==='user.create'?{role:event.requestedRole??0,username:event.username}:{username:event.username,id:event.targetUserId};
-    if(event.targetUserId!==event.actor.id)params.target_user_id=event.targetUserId;
-    if(event.proofHash){
-      // 沿现有Github proof宿主模式只读已消费的真实method；缺元数据则整个projection失败，不捏造method。
-      if(event.action!=='user.update'||!/^[a-f0-9]{64}$/u.test(event.proofHash))throw new Error('Invalid management audit proof facts');
-      const proof=(await database.query("SELECT method FROM auth_proofs WHERE proof_hash=$1 AND user_id=$2 AND scope='admin.user.update' AND context_json::jsonb=$3::jsonb AND consumed_at IS NOT NULL",[event.proofHash,event.actor.id,JSON.stringify({user_id:event.targetUserId})])).rows[0];
+    if(target!==actor.id)params.target_user_id=target;
+    if(proofHash){
+      if(!/^[a-f0-9]{64}$/u.test(proofHash)||action==='user.create'&&role<10)throw new Error('Invalid management audit proof facts');
+      // scope/context对应真实已消费操作，只查method；不保存散列或因缺数据捏造验证方式。
+      const scope=action==='user.create'?'admin.user.create':'admin.user.update',context=action==='user.create'?{role}:{user_id:target};
+      const proof=(await database.query('SELECT method FROM auth_proofs WHERE proof_hash=$1 AND user_id=$2 AND scope=$3 AND context_json::jsonb=$4::jsonb AND consumed_at IS NOT NULL',[proofHash,actor.id,scope,JSON.stringify(context)])).rows[0];
       if(!proof||!['password','2fa','passkey','oauth'].includes(String(proof.method)))throw new Error('Management audit proof method unavailable');
-      params.verification_method=String(proof.method);params.password_reset=true;params.admin_permissions_updated=false;
+      params.verification_method=String(proof.method);
+      if(action==='user.update'){params.password_reset=passwordReset;params.admin_permissions_updated=matrixUpdated;}
     }
-    // adminInfo采用Go原字段；user_id归操作者，不把被管理用户伪作操作人。
-    const adminInfo={admin_id:event.actor.id,admin_username:event.actor.username,admin_role:event.actor.role,auth_method:event.actor.authMethod};
-    const payload={success:true,admin_info:adminInfo,op:{action:event.action,params}};
-    const inserted=await database.query('INSERT INTO security_audit_events(user_id,event_key,params_json)VALUES($1,$2,$3::jsonb) RETURNING id',[event.actor.id,event.action,JSON.stringify(payload)]);
+  }catch{logger.warn('User management audit projection could not be stored');return;}
+  try{
+    // 旧security_audit_events只为兼容，不能被称为完整Go audit_logs。
+    const payload={success:true,admin_info:adminInfo,op:{action,params}},inserted=await database.query('INSERT INTO security_audit_events(user_id,event_key,params_json)VALUES($1,$2,$3::jsonb) RETURNING id',[actor.id,action,JSON.stringify(payload)]);
     if(inserted.rowCount!==1||inserted.rows.length!==1)throw new Error('Management audit projection was not applied');
+  }catch{logger.warn('User management audit projection could not be stored');}
+  if(writer&&request)try{
+    // 不传event.username为row名：Root Writer按actor记录时lookup，admin_info继续使用入场名称。
+    await writer.recordAfterCommit({actor,request,category:'operation',action,status:200,success:true,content:action==='user.create'?`Created user ${username} (role ${role})`:`Updated user ${username} (ID: ${target})`,other:{admin_info:adminInfo,op:{action,params}}});
   }catch{logger.warn('User management audit projection could not be stored');}
 }

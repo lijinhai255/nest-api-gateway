@@ -18,7 +18,7 @@ const userFields = {
   github_id: { type: 'string' as const }, discord_id: { type: 'string' as const }, oidc_id: { type: 'string' as const }, wechat_id: { type: 'string' as const }, telegram_id: { type: 'string' as const }, linux_do_id: { type: 'string' as const }, stripe_customer: { type: 'string' as const }, setting: { type: 'string' as const },
   // Go列表的兼容零值，不提供任何口令/验证码内容。
   password: { type: 'string' as const, maxLength: 0, readOnly: true }, original_password: { type: 'string' as const, maxLength: 0, readOnly: true }, verification_code: { type: 'string' as const, maxLength: 0, readOnly: true },
-  admin_permissions: { type: 'object' as const, readOnly: true, additionalProperties: { type: 'object' as const, additionalProperties: { type: 'boolean' as const } }, description: 'Detail-only effective permission view; permission writes remain unsupported until U2' },
+  admin_permissions: { type: 'object' as const, readOnly: true, additionalProperties: { type: 'object' as const, additionalProperties: { type: 'boolean' as const } }, description: 'Detail-only effective permission view; Root writes partial matrices with a bound update proof' },
 };
 /** userResponse 描述已实现的单用户成功信封。 */
 const userResponse = { type: 'object' as const, properties: { success: { type: 'boolean' as const }, message: { type: 'string' as const }, data: { type: 'object' as const, properties: userFields } } };
@@ -27,7 +27,7 @@ const pageResponse = { ...userResponse, properties: { ...userResponse.properties
 /** 写入成功只有Go success/message，不返回扩展data。 */
 const writeResponse = { type: 'object' as const, required: ['success', 'message'], properties: { success: { type: 'boolean' as const }, message: { type: 'string' as const }, message_key: { type: 'string' as const, description: 'Go ApiErrorT translation key on business failure only' } } };
 /** Go资料输入；财务/绑定字段不成为写指令。 */
-const userForm = { type: 'object' as const, properties: { id: { type: 'integer' as const }, username: { type: 'string' as const, minLength: 1, maxLength: 20 }, display_name: { type: 'string' as const, maxLength: 20 }, password: { type: 'string' as const, format: 'password', minLength: 8, maxLength: 128 }, role: { type: 'integer' as const, enum: [0, 1, 10, 100], description: '0/omitted creates role1; privileged creation remains unsupported' }, group: { type: 'string' as const, maxLength: 64, description: 'Ignored on create; omitted/empty clears group on update' }, email: { type: 'string' as const, maxLength: 50, description: 'Ignored by Go admin create/profile writes' }, remark: { type: 'string' as const, maxLength: 255 } } };
+const userForm = { type: 'object' as const, properties: { id: { type: 'integer' as const }, username: { type: 'string' as const, minLength: 1, maxLength: 20 }, display_name: { type: 'string' as const, maxLength: 20 }, password: { type: 'string' as const, format: 'password', minLength: 8, maxLength: 128 }, role: { type: 'integer' as const, enum: [0, 1, 10, 100], description: '0/omitted creates role1; Root creates role10 with admin.user.create role proof; equal/higher creation denied' }, group: { type: 'string' as const, maxLength: 64, description: 'Ignored on create; omitted/empty clears group on update' }, email: { type: 'string' as const, maxLength: 50, description: 'Ignored by Go admin create/profile writes' }, remark: { type: 'string' as const, maxLength: 255 }, admin_permissions: { type: 'object' as const, nullable: true, additionalProperties: { type: 'object' as const, nullable: true, additionalProperties: { type: 'boolean' as const, nullable: true } }, description: 'Root partial resource overrides; null/omitted differs from {}; non-null update requires admin.user.update proof' } } };
 
 /** Admin 普通用户管理入口；静态 search/group/catalog 在动态用户 ID 路由前注册。 */
 @ApiTags('Users')
@@ -102,27 +102,27 @@ export class UsersController {
   async search(@Req() req: Request, @Query() query: Record<string, string>) { return this.sourceResult(async () => ({ success: true, message: '', data: await this.users.list(req, query, true) })); }
 
   /**
-   * 创建普通账户。
+   * 创建普通账户或Root委派Admin10。
    * @param req 有效Admin/Root请求。
    * @param body 实际用户名和新口令；角色0归一1，额外财务/绑定字段忽略。
    * @returns Go成功信封，无data。
    */
   @Post('user')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Admin creates ordinary role1 with atomic credit; role0 normalizes to1; privileged creation remains501' })
+  @ApiOperation({ summary: 'Admin creates ordinary role1 with atomic credit; Root creates Admin10 with role-bound proof and Go preferences' })
   @ApiBody({ schema: { ...userForm, required: ['username', 'password'] } })
   @ApiResponse({ status: 200, schema: writeResponse })
   async create(@Req() req: Request, @Body() body: unknown) { return this.sourceResult(async () => { await this.users.create(req, body); return { success: true, message: '' }; }); }
 
   /**
    * 更新资料，非空新口令还需绑定 proof。
-   * @param req Admin普通资料；仅Root既有口令流程携带X-Security-Proof。
+   * @param req Admin普通资料；密码/显式矩阵均携带精确更新X-Security-Proof；矩阵只允许Root。
    * @param body 必须包含ID和用户名，group/display_name/remark省略按Go清空。
    * @returns Go成功信封，无data。
    */
   @Put('user')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Admin updates profile; group omitted/empty clears it; Root password reset retains bound proof' })
+  @ApiOperation({ summary: 'Admin updates lower-user profile/password; password or explicit matrix consumes target-bound proof; only Root writes matrices' })
   @ApiBody({ schema: { ...userForm, required: ['id', 'username'] } })
   @ApiResponse({ status: 200, schema: writeResponse })
   async update(@Req() req: Request, @Body() body: unknown) { return this.sourceResult(async () => { await this.users.update(req, body); return { success: true, message: '' }; }); }
@@ -156,13 +156,13 @@ export class UsersController {
   async groups(@Req() req: Request) { return { success: true, message: '', data: await this.users.groups(req) }; }
 
   /**
-   * 返回当前有限角色目录。
+   * 返回Go固定角色与委派权限目录。
    * @param req root 请求。
-   * @returns 无委派资源的角色目录信封。
+   * @returns 七个来源动作与Root/Admin角色目录信封。
    */
   @Get('authz/catalog')
-  @ApiOperation({ summary: 'Read root/user role catalog; delegated permission resources are not implemented' })
-  @ApiResponse({ status: 200, schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'object', properties: { resources: { type: 'array', items: { type: 'object' }, maxItems: 0 }, roles: { type: 'array', items: { type: 'object', properties: { key: { type: 'string' }, name: { type: 'string' }, built_in: { type: 'boolean' }, superuser: { type: 'boolean' }, grants: { type: 'object', additionalProperties: true } } } } } } } } })
+  @ApiOperation({ summary: 'Root reads source permission catalog and built-in root/admin grants' })
+  @ApiResponse({ status: 200, schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'object', properties: { resources: { type: 'array', items: { type: 'object' } }, roles: { type: 'array', items: { type: 'object', properties: { key: { type: 'string' }, name: { type: 'string' }, built_in: { type: 'boolean' }, superuser: { type: 'boolean' }, grants: { type: 'object', additionalProperties: true } } } } } } } } })
   async catalog(@Req() req: Request) { return { success: true, message: '', data: await this.users.catalog(req) }; }
 
   /**

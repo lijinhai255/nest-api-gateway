@@ -7,8 +7,9 @@ import { resolveGroupPolicy } from '../../infrastructure/settings/group-policy.j
 import type { SqlTransaction } from '../../infrastructure/database/database.types.js';
 import { AuthorizationService } from '../authorization/authorization.service.js';
 import { decideUserAction } from '../authorization/user-role.policy.js';
-import type { UserAdminAction, UserActionInput, UserFacts } from '../authorization/authorization.types.js';
-import { ordinaryAccountPreferencesJSON } from '../../common/account-preferences.js';
+import type { PermissionUpdate, UserAdminAction, UserActionInput, UserFacts } from '../authorization/authorization.types.js';
+import { permissionCatalog, authorizationRoles } from '../authorization/permission.catalog.js';
+import { administratorAccountPreferencesJSON, ordinaryAccountPreferencesJSON } from '../../common/account-preferences.js';
 import { allocateAccountAffiliateCode } from '../../common/account-affiliate.js';
 import { parseAdminUserForm, parseAdminUserQuery, parseGoUsername, UserAdministrationError } from './user-admin.input.js';
 import { AuthService } from '../auth/auth.service.js';
@@ -16,6 +17,7 @@ import { integer, object, string, unsupported, type Input } from '../../common/i
 import type { AuthContext, GatewayUser } from '../auth/auth.types.js';
 import { BillingService } from '../billing/billing.service.js';
 import { recordUserManagementAudit, userManagementActor } from './user-admin.audit.js';
+import { AuditWriterService, auditRequestFacts } from '../audit-storage/audit-writer.service.js';
 import { randomUUID } from 'node:crypto';
 
 /** UserRecord 是管理用户页白名单，不暴露登录提示或权限内部结构。 */
@@ -32,9 +34,10 @@ export class UsersService {
    * @param auth 管理端认证、口令派生与单次 proof 服务。
    * @param secrets 解密Go分组设置，不向用户响应输出密文或主密钥。
    * @param billing 账户创建同一事务发放初始额度的唯一资金入口。
-   * @param authorization U0纯角色合同及同池shared策略锁，无凭证/会话写入。
+   * @param authorization 纯角色合同、实时矩阵及同池shared/exclusive策略锁，无凭证写入。
+   * @param audit Root只依DB的提交后Go Writer，不把Reader引入认证依赖。
    */
-  constructor(private readonly database: DatabaseService, private readonly auth: AuthService, private readonly secrets: SecretsService, private readonly billing: BillingService, private readonly authorization: AuthorizationService) {}
+  constructor(private readonly database: DatabaseService, private readonly auth: AuthService, private readonly secrets: SecretsService, private readonly billing: BillingService, private readonly authorization: AuthorizationService, private readonly audit:AuditWriterService) {}
 
   /**
    * 序列化列表资料，仅保留现有前端 User 契约允许的字段。
@@ -58,9 +61,24 @@ export class UsersService {
 
   /** @param req 当前真实管理凭证。 @returns 有效Admin/Root身份；角色不能由body提供。 */
   private async requireAdmin(req: Request): Promise<AuthContext> {
-    const actor = await this.auth.requireUser(req);
-    if (actor.user.role < 10) throw new ForbiddenException('Administrator permission required');
-    return actor;
+    return this.auth.requireUser(req,10);
+  }
+  /** @param role 锁内当前角色。 @returns 仍满足Go AdminAuth min10，否则返回带Auth稳定码的403。 */
+  private assertAdmin(role:number):void{if(role<10)throw new ForbiddenException({success:false,message:'Unauthorized, insufficient privileges',code:'AUTH_INSUFFICIENT_PRIVILEGE'});}
+  /**
+   * Go权限副作用发生在资料写入同Tx末尾；不得用纯策略早拒绝替代已消费proof的来源顺序。
+   * @param client 宿主先持exclusive策略锁的同池事务。
+   * @param role 当前锁内操作者角色，不取请求role。
+   * @param targetId 真实创建/更新ID。
+   * @param targetRole 当前锁定目标角色，普通用户永不因规则行变成管理员。
+   * @param matrix nil省略时Root清普通目标known规则；显式{}不全清，resource:null清对应override。
+   * @returns 规则真实完成；非Root显式矩阵返回Go业务错误，整个profile Tx回滚而proof不恢复。
+   */
+  private async applyPermissions(client:SqlTransaction,role:number,targetId:number,targetRole:number,matrix:PermissionUpdate|undefined):Promise<void>{
+    if(matrix===undefined){if(role===100&&targetRole<10)await this.authorization.clearUserPermissions(client,targetId);return;}
+    if(role!==100)throw new UserAdministrationError('only root can update admin permissions',false);
+    if(targetRole<10)await this.authorization.clearUserPermissions(client,targetId);
+    else await this.authorization.replaceUserPermissions(client,targetId,matrix);
   }
   /** @param row 锁定数据库行。 @returns 纯合同只读事实，不包含密码或任何令牌。 */
   private facts(row: Record<string, unknown>): UserFacts {
@@ -122,15 +140,20 @@ export class UsersService {
       }
     }
     return this.database.transaction(async (client) => {
-      const row = (await client.query('SELECT * FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [current.user.id])).rows[0];
-      if (!row) throw new NotFoundException('User not found');
+      // Self也先policy、后user/credential；既不从深层投影补锁，也不允许旧浏览器在等待撤销后写资料。
+      await this.authorization.lockPolicy(client,'shared');
+      await this.lockUsers(client,[current.user.id]);
+      const row=await this.auth.assertSecurityActor(client,current);
       let setting: Input = {};
       try { setting = object(JSON.parse(String(row.setting || '{}'))); } catch { throw new ConflictException('Stored user settings must be repaired before modification'); }
       for (const key of ['language', 'sidebar_modules']) if (body[key] !== undefined) setting[key] = body[key];
       const username = body.username === undefined ? String(row.username) : this.username(body);
       const displayName = string(body, 'display_name', String(row.display_name), 128);
       const updated = await client.query('UPDATE users SET username=$2,display_name=$3,setting=$4,updated_at=now() WHERE id=$1 AND deleted_at IS NULL RETURNING *', [current.user.id, username, displayName, JSON.stringify(setting)]);
-      return this.auth.serializeUser(updated.rows[0]!);
+      // actual核对真实终态，self资料写不能被触发器伪装成改余额/角色/凭证成功。
+      const actual=(await client.query('SELECT * FROM users WHERE id=$1',[current.user.id])).rows[0],protectedFields=['password_hash','role','status','quota','used_quota','request_count','aff_count','aff_quota','aff_history_quota','group_name','auth_version','email','github_id','discord_id','oidc_id','wechat_id','telegram_id','linux_do_id','stripe_customer','aff_code','inviter_id'];
+      if(updated.rowCount!==1||updated.rows.length!==1||!actual||actual.deleted_at||actual.username!==username||actual.display_name!==displayName||actual.setting!==JSON.stringify(setting)||protectedFields.some(field=>actual[field]!==row[field]))throw new Error('Self profile update was not applied');
+      return this.auth.projectSelfUser(actual,client);
     });
   }
 
@@ -148,7 +171,7 @@ export class UsersService {
       await this.authorization.lockPolicy(client, 'shared');
       await this.lockUsers(client, [identity.user.id]);
       const actor = await this.auth.assertSecurityActor(client, identity);
-      if (Number(actor.role) < 10) throw new ForbiddenException('Administrator permission required');
+      this.assertAdmin(Number(actor.role));
       // clauses与params逐项绑定外部值，列/排序只来自固定映射；普通list不接受search过滤。
       const clauses: string[] = [], params: unknown[] = [];
       /** @param value 过滤参数。 @returns 本查询唯一占位符，不拼接外部SQL。 */
@@ -169,7 +192,7 @@ export class UsersService {
     });
   }
 
-  /** @param req 有效Admin凭证。 @param userId 路径ID。 @returns Go层级允许的非软删用户和只读有效矩阵；未接委派写。 */
+  /** @param req 有效Admin凭证。 @param userId 路径ID。 @returns Go层级允许的非软删用户和只读有效矩阵；委派写在独立敏感入口处理。 */
   async get(req: Request, userId: number | string): Promise<UserRecord> {
     const identity = await this.requireAdmin(req);
     // 先认证再解析路径，匿名/普通用户不能用坏ID绕过Go AdminAuth入口错误。
@@ -179,7 +202,7 @@ export class UsersService {
       await this.authorization.lockPolicy(client, 'shared');
       const users = await this.lockUsers(client, [identity.user.id, targetId]);
       const actor = await this.auth.assertSecurityActor(client, identity), row = users.find(user => Number(user.id) === targetId);
-      if (Number(actor.role) < 10) throw new ForbiddenException('Administrator permission required');
+      this.assertAdmin(Number(actor.role));
       this.assertAction(actor, row, 'detail');
       return { ...this.present(row!), admin_permissions: await this.authorization.capabilities(targetId, Number(row!.role), client) };
     });
@@ -187,42 +210,49 @@ export class UsersService {
 
   /**
    * Go cleanUser普通创建：客户端group/财务/绑定丢弃，role0明确归一为1；初始资金仅Billing。
-   * @param req Admin/Root真实请求；创建Admin仍501到U2，不能只放开角色。
+   * @param req Admin/Root真实请求；创建Admin10必须精确role proof；Root100仍受严格低级创建门。
    * @param input 原JSON，先同步固定字段，再派生口令。
    * @returns 真实创建资料只供内部调用；Controller严格返回Go无data成功信封。
    */
   async create(req: Request, input: unknown): Promise<UserRecord> {
-    const identity = await this.requireAdmin(req), form = parseAdminUserForm(input, 'create');
+    let identity = await this.requireAdmin(req);
+    const form = parseAdminUserForm(input, 'create');
     this.assertAction({ id: identity.user.id, role: identity.user.role, status: 1, deleted_at: null, auth_version: identity.authVersion }, undefined, 'create', { requestedRole: form.role });
-    if (form.matrixPresent) unsupported('Administrator permission changes require the U2 authorization workflow');
-    if (form.role === 10) unsupported('Creating delegated administrators is not supported');
-    // auditActor冻结入场显示/角色，不由target或随后重读的actor覆盖。
-    const auditActor = userManagementActor(identity);
-    // 只初始化本入口新建的role1最终偏好；不覆盖Root、历史或另外两个注册writer。
-    const initialSetting = ordinaryAccountPreferencesJSON();
+    // audit事实来自第一次入场；proof重验不改变当时显示名称、角色或请求元数据。
+    const auditActor = userManagementActor(identity), auditRequest = auditRequestFacts(req, '/api/user/');
+    let proofHash: string | undefined;
+    if (form.role >= 10) {
+      identity = await this.auth.consumeProof(req, 'admin.user.create', { role: form.role });
+      proofHash = keyHash(String(req.headers['x-security-proof']));
+    }
+    // 只初始化本入口新账号；role0归一1，管理员10使用真实Go双层JSON，不提供Root工厂。
+    const role = form.role === 0 ? 1 : form.role, initialSetting = role === 10 ? administratorAccountPreferencesJSON() : ordinaryAccountPreferencesJSON();
     const passwordHash = await this.auth.hashPassword(form.password);
     try {
       const created = await this.database.transaction(async client => {
-        // 设置→策略→空邮箱(Go创建丢弃email)→邀请码分配→actor→session/PAT，不能持user后取affiliate锁。
+        // GO→exclusive策略→空邮箱→邀请码分配→actor→session/PAT；规则写不可在user锁之后升级shared。
         await this.billing.readAccountCreationPolicy(client, this.secrets);
-        await this.authorization.lockPolicy(client, 'shared');
+        await this.authorization.lockPolicy(client, 'exclusive');
         const affiliateCode = await allocateAccountAffiliateCode(client);
         await this.lockUsers(client, [identity.user.id]);
         const actor = await this.auth.assertSecurityActor(client, identity);
-        if (Number(actor.role) < 10) throw new ForbiddenException('Administrator permission required');
+        this.assertAdmin(Number(actor.role));
+        await this.authorization.assertPermissions(client, {id:Number(actor.id),role:Number(actor.role)}, []);
         this.assertAction(actor, undefined, 'create', { requestedRole: form.role });
         if ((await client.query('SELECT id FROM users WHERE username=$1 LIMIT 1', [form.username])).rows[0]) throw new UserAdministrationError('Username already exists', false);
-        const inserted = await client.query("INSERT INTO users(username,display_name,password_hash,role,status,group_name,email,remark,quota,aff_code,setting)VALUES($1,$2,$3,1,1,'default','','',0,$4,$5) RETURNING *", [form.username, form.displayName, passwordHash, affiliateCode, initialSetting]);
+        const inserted = await client.query("INSERT INTO users(username,display_name,password_hash,role,status,group_name,email,remark,quota,aff_code,setting)VALUES($1,$2,$3,$4,1,'default','','',0,$5,$6) RETURNING *", [form.username, form.displayName, passwordHash, role, affiliateCode, initialSetting]);
         const row = inserted.rows[0], userId = Number(row?.id);
         /** @param current 本事务真实行。 @returns 创建的身份/资金零值不被触发器改写。 */
-        const validIdentity = (current: Record<string, unknown> | undefined): boolean => Boolean(current && Number.isSafeInteger(Number(current.id)) && Number(current.id) === userId && current.username === form.username && current.display_name === form.displayName && current.password_hash === passwordHash && Number(current.role) === 1 && Number(current.status) === 1 && current.group_name === 'default' && current.email === '' && current.remark === '' && current.aff_code === affiliateCode && current.setting === initialSetting && Number(current.auth_version) === 1 && !current.deleted_at && ['used_quota', 'request_count', 'aff_count', 'aff_quota', 'aff_history_quota', 'inviter_id'].every(field => Number(current[field]) === 0));
+        const validIdentity = (current: Record<string, unknown> | undefined): boolean => Boolean(current && Number.isSafeInteger(Number(current.id)) && Number(current.id) === userId && current.username === form.username && current.display_name === form.displayName && current.password_hash === passwordHash && Number(current.role) === role && Number(current.status) === 1 && current.group_name === 'default' && current.email === '' && current.remark === '' && current.aff_code === affiliateCode && current.setting === initialSetting && Number(current.auth_version) === 1 && !current.deleted_at && ['used_quota', 'request_count', 'aff_count', 'aff_quota', 'aff_history_quota', 'inviter_id'].every(field => Number(current[field]) === 0));
         if (inserted.rowCount !== 1 || inserted.rows.length !== 1 || userId < 1 || !validIdentity(row) || Number(row!.quota) !== 0) throw new Error('User creation was not applied');
+        // 与Go一样先插入再处理显式矩阵；Admin错误整Tx回滚，不能提前绕过来源错误优先级。
+        await this.applyPermissions(client, Number(actor.role), userId, role, form.adminPermissions);
         const receipt = await this.billing.applyAccountCreationCredits({ creationId: randomUUID(), userId, entrypoint: 'admin_create', actorId: Number(actor.id) }, client, this.secrets);
         const actual = (await client.query('SELECT * FROM users WHERE id=$1', [userId])).rows[0];
         if (!validIdentity(actual) || Number(actual!.quota) !== receipt.policy.quotaForNewUser) throw new Error('Created user identity was changed');
         return this.present(actual!);
       });
-      await recordUserManagementAudit(this.database, { actor: auditActor, action: 'user.create', targetUserId: created.id, username: created.username, requestedRole: form.role });
+      await recordUserManagementAudit(this.database, { actor: auditActor, action: 'user.create', targetUserId: created.id, username: created.username, requestedRole: form.role, ...(proofHash ? {proofHash} : {}) }, {writer:this.audit,request:auditRequest});
       return created;
     } catch (error) {
       if (error && typeof error === 'object' && 'code' in error && error.code === '23505') throw new UserAdministrationError('Username already exists', false);
@@ -232,47 +262,55 @@ export class UsersService {
 
   /**
    * 普通资料仅写Go EditWithTx map；缺省group清空，实际改组推进认证版本并撤销浏览器会话。
-   * @param req 当前Admin/Root；Admin密码/所有权限矩阵仍不开放，Root已有密码proof保持。
+   * @param req 当前Admin/Root；密码与非null矩阵需精确proof；矩阵写仅Root且与资料同事务。
    * @param input Go User表单，所有财务/status/绑定/setting客户端字段只校验类型后忽略。
    * @returns 内部真实提交资料；Controller返回success/message，无data。
    */
   async update(req: Request, input: unknown): Promise<UserRecord> {
     let identity = await this.requireAdmin(req);
-    const form = parseAdminUserForm(input, 'update'), auditActor = userManagementActor(identity);
-    if (form.matrixPresent) unsupported('Administrator permission changes require the U2 authorization workflow');
-    if (form.password && identity.user.role !== 100) throw new ForbiddenException('Administrator password reset requires the U2 proof workflow');
-    // Root敏感口令先核对来源目标/角色，再消费单次proof；事务内仍重复当前事实检查。
+    const form = parseAdminUserForm(input, 'update'), auditActor = userManagementActor(identity), auditRequest = auditRequestFacts(req, '/api/user/');
+    // 层级/角色检查先于proof；显式矩阵的Root条件必须留在Edit同Tx之后，不能用U0早拒绝替代消费。
     let passwordHash: string | undefined, proofHash: string | undefined;
-    if (form.password) {
+    if (form.password || form.matrixPresent) {
       const target = (await this.database.query('SELECT * FROM users WHERE id=$1 AND deleted_at IS NULL', [form.userId])).rows[0];
-      this.assertAction({ id: identity.user.id, role: identity.user.role, status: 1, deleted_at: null, auth_version: identity.authVersion }, target, 'profile_update', { requestedRole: form.role, passwordChanged: true });
-      passwordHash = await this.auth.hashPassword(form.password);
+      this.assertAction({ id: identity.user.id, role: identity.user.role, status: 1, deleted_at: null, auth_version: identity.authVersion }, target, 'profile_update', { requestedRole: form.role, passwordChanged: Boolean(form.password) });
       identity = await this.auth.consumeProof(req, 'admin.user.update', { user_id: form.userId });
       proofHash = keyHash(String(req.headers['x-security-proof']));
     }
+    if (form.password) {
+      // Go StructExceptPassword在proof前，真正长度校验在消费之后，失败仍不能复用该proof。
+      if ([...form.password].length < 8 || [...form.password].length > 128) throw new UserAdministrationError('Password must contain between 8 and 128 characters.', false);
+      passwordHash = await this.auth.hashPassword(form.password);
+    }
     try {
       const changed = await this.database.transaction(async client => {
-        await this.authorization.lockPolicy(client, 'shared');
-        // 本入口不写email，不取得虚假的客户端email锁；用户ID升序后才由Auth锁当前凭证。
+        await this.authorization.lockPolicy(client, 'exclusive');
+        // 本入口不写email；按用户ID升序锁actor/target，然后Auth当前凭证，再写实体和规则。
         const users = await this.lockUsers(client, [identity.user.id, form.userId]);
         const actor = await this.auth.assertSecurityActor(client, identity), row = users.find(user => Number(user.id) === form.userId);
-        if (Number(actor.role) < 10) throw new ForbiddenException('Administrator permission required');
-        if (passwordHash && Number(actor.role) !== 100) throw new ForbiddenException('Root permission required');
+        this.assertAdmin(Number(actor.role));
+        await this.authorization.assertPermissions(client, {id:Number(actor.id),role:Number(actor.role)}, []);
         this.assertAction(actor, row, 'profile_update', { requestedRole: form.role, passwordChanged: Boolean(passwordHash) });
         const version = Number(row!.auth_version) + (passwordHash || row!.group_name !== form.group ? 1 : 0);
         if (!Number.isSafeInteger(version)) throw new Error('Unsafe authentication version');
         const updated = await client.query('UPDATE users SET username=$2,display_name=$3,group_name=$4,remark=$5,password_hash=COALESCE($6,password_hash),auth_version=$7,updated_at=now() WHERE id=$1 AND deleted_at IS NULL RETURNING *', [form.userId, form.username, form.displayName, form.group, form.remark, passwordHash ?? null, version]);
         const returned = updated.rows[0];
         if (updated.rowCount !== 1 || updated.rows.length !== 1 || !returned) throw new Error('User profile update was not applied');
-        // 严格读取真实终态；AFTER触发器另写行也不能用RETURNING旧候选伪造成功。
+        // AFTER触发器另写行也不能用RETURNING旧候选伪造成功；资料写不得覆盖财务、绑定、设置。
         const actual = (await client.query('SELECT * FROM users WHERE id=$1', [form.userId])).rows[0];
-        // protectedFields逐个比对当前锁定行；资料写不能意外改财务、身份绑定或设置。
         const protectedFields = ['role', 'status', 'email', 'github_id', 'discord_id', 'oidc_id', 'wechat_id', 'telegram_id', 'linux_do_id', 'stripe_customer', 'setting', 'quota', 'used_quota', 'request_count', 'aff_count', 'aff_quota', 'aff_history_quota', 'aff_code', 'inviter_id'];
-        if (!actual || actual.username !== form.username || actual.display_name !== form.displayName || actual.group_name !== form.group || actual.remark !== form.remark || actual.password_hash !== (passwordHash ?? row!.password_hash) || Number(actual.auth_version) !== version || actual.deleted_at || protectedFields.some(field => actual[field] !== row![field])) throw new Error('User profile identity was changed');
+        /** @param candidate 真实终态；每个事务内副作用后都须保持profile/凭证版本及旧保护字段。 @returns true表示这次资料写没有越界改变账户。 */
+        const validProfile = (candidate:Record<string,unknown>|undefined):boolean => Boolean(candidate && candidate.username === form.username && candidate.display_name === form.displayName && candidate.group_name === form.group && candidate.remark === form.remark && candidate.password_hash === (passwordHash ?? row!.password_hash) && Number(candidate.auth_version) === version && !candidate.deleted_at && protectedFields.every(field => candidate[field] === row![field]));
+        if (!validProfile(actual)) throw new Error('User profile identity was changed');
+        await this.applyPermissions(client, Number(actor.role), form.userId, Number(actual.role), form.adminPermissions);
+        // 权限矩阵本身不推进认证版本；密码/改组继续撤销浏览器，不删除保留PAT或API keys。
         if (version !== Number(row!.auth_version)) await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1', [form.userId]);
-        return { user: this.present(actual), previousUsername: String(row!.username) };
+        // 规则/撤会话也可能有AFTER触发器：所有事务副作用后再次读取，而非复用UPDATE后的旧候选。
+        const final = (await client.query('SELECT * FROM users WHERE id=$1', [form.userId])).rows[0];
+        if (!validProfile(final)) throw new Error('User profile identity was changed');
+        return { user: this.present(final!), previousUsername: String(row!.username) };
       });
-      await recordUserManagementAudit(this.database, { actor: auditActor, action: 'user.update', targetUserId: form.userId, username: changed.previousUsername, ...(proofHash ? { proofHash } : {}) });
+      await recordUserManagementAudit(this.database, { actor: auditActor, action: 'user.update', targetUserId: form.userId, username: changed.previousUsername, passwordReset:Boolean(form.password),adminPermissionsUpdated:form.matrixPresent, ...(proofHash ? { proofHash } : {}) }, {writer:this.audit,request:auditRequest});
       return changed.user;
     } catch (error) {
       if (error && typeof error === 'object' && 'code' in error && error.code === '23505') throw new UserAdministrationError('Username already exists', false);
@@ -291,8 +329,7 @@ export class UsersService {
   async manage(req: Request, input: unknown, requestId?:string): Promise<UserRecord|undefined> {
     // quota分支按Go AdminAuth>=10；其它管理仍保留既有Root/proof合同。
     if(input && typeof input==='object' && !Array.isArray(input) && (input as Input).action==='add_quota'){
-      const actor=await this.auth.requireUser(req);
-      if(actor.user.role<10)throw new ForbiddenException('Administrator permission required');
+      const actor=await this.requireAdmin(req);
       const body=input as Input;
       await this.billing.adjustUserWallet({operationId:randomUUID(),userId:body.id as number,actorId:actor.user.id,mode:body.mode as 'add'|'subtract'|'override',value:(body.value===undefined||body.value===null?0:body.value) as number,requestId,authMethod:actor.credentialKind??'session',admissionActor:{username:actor.user.username,role:actor.user.role},authorize:async client=>{await this.auth.assertSecurityActor(client,actor);}});
       // 已提交成功不再依赖额外查询；用户详情由独立GET读取，不将投影故障误报资金失败。
@@ -342,12 +379,12 @@ export class UsersService {
   async groups(req: Request): Promise<string[]> { await this.requireAdmin(req); return Object.keys(resolveGroupPolicy(await readGoOptions(this.database, this.secrets), '').ratios).sort(); }
 
   /**
-   * 返回当前实际角色目录，不伪造委派权限矩阵。
+   * 返回Go固定资源/动作与Root/Admin角色目录。
    * @param req root 请求。
-   * @returns 无可编辑资源、root 超级用户和普通用户基线。
+   * @returns 三个资源的七项动作及Root超级用户/Admin基线。
    */
   async catalog(req: Request) {
     await this.auth.requireRoot(req);
-    return { resources: [], roles: [{ key: 'root', name: 'Root', built_in: true, superuser: true, grants: {} }, { key: 'user', name: 'User', built_in: true, superuser: false, grants: {} }] };
+    return { resources: permissionCatalog(), roles: authorizationRoles() };
   }
 }

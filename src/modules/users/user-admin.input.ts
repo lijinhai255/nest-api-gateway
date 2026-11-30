@@ -1,3 +1,5 @@
+import type {PermissionUpdate} from '../authorization/authorization.types.js';
+
 /** Go控制器的HTTP200业务拒绝；凭证401/403和真实SQL错误不经过此类。 */
 export class UserAdministrationError extends Error {
   /** Go ApiErrorT的可翻译键；普通数据库/查无记录错误不伪造键。 */ readonly messageKey?: string;
@@ -14,7 +16,8 @@ export interface AdminUserForm {
   /** 创建总为default；更新缺省/空/null均为Go map的空串。 */ group: string;
   /** 更新管理员备注；创建输入被cleanUser丢弃。 */ remark: string;
   /** 非空新密码必须经过原Auth proof流程，空串更新保持旧密码。 */ password: string;
-  /** 只有非null显式矩阵为true；U1继续501留给U2完整宿主。 */ matrixPresent: boolean;
+  /** 只有非null显式矩阵为true；{}也需精确更新proof，nil沿来源隐式清理分支。 */ matrixPresent: boolean;
+  /** 原矩阵的独立冻结副本；省略/null为undefined，resource:null保留，Go bool:null解false。 */ adminPermissions?:PermissionUpdate;
 }
 
 /** 参数化列表/搜索所需的安全参数，所有SQL列必须取服务端白名单。 */
@@ -71,17 +74,26 @@ export function parseAdminUserForm(input:unknown,mode:'create'|'update'):AdminUs
   // username与displayName/password保留Go字符串缺省语义，TrimSpace采用Unicode空白集。
   const username=parseGoUsername(text(body,'username')),displayName=text(body,'display_name'),password=text(body,'password');
   maxRunes(displayName,20);maxRunes(text(body,'email'),50);maxRunes(text(body,'remark'),255);
-  if((mode==='create'||password!=='')&&([...password].length<8||[...password].length>128))throw new UserAdministrationError('Invalid input');
+  // Go Update StructExceptPassword：更新长度必须留到proof已消费后，创建仍在入口验证。
+  if(mode==='create'&&([...password].length<8||[...password].length>128))throw new UserAdministrationError('Invalid input');
   // role创建缺省0，DB宿主明确写1；更新缺省0，不直接修改系统角色。
   const role=(body.role??0) as number,userId=(body.id??0) as number;
   if(mode==='create'&&![0,1,10,100].includes(role))throw new UserAdministrationError('Invalid parameters');
   if(mode==='update'&&userId<1)throw new UserAdministrationError('Invalid parameters');
   // permissions非null map的存在性是敏感事实，{}同样不能绕过U2 proof/Root gate。
   const permissions=body.admin_permissions,matrixPresent=permissions!==undefined&&permissions!==null;
-  if(matrixPresent){for(const actions of Object.values(formObject(permissions))){if(actions===null)continue;for(const allowed of Object.values(formObject(actions)))if(typeof allowed!=='boolean')throw new UserAdministrationError('Invalid parameters');}}
+  // adminPermissions每层都复制；Object.fromEntries保留__proto__为数据键，不执行原型赋值。
+  const adminPermissions=matrixPresent?Object.freeze(Object.fromEntries(Object.entries(formObject(permissions)).map(([resource,actions])=>{
+    if(actions===null)return[resource,null];
+    const copied=Object.fromEntries(Object.entries(formObject(actions)).map(([action,allowed])=>{
+      if(allowed!==null&&typeof allowed!=='boolean')throw new UserAdministrationError('Invalid parameters');
+      return[action,allowed===null?false:allowed];
+    }));
+    return[resource,Object.freeze(copied)];
+  }))) as PermissionUpdate:undefined;
   const group=mode==='create'?'default':text(body,'group');
   if(mode==='update')maxRunes(group,64);
-  return{userId:mode==='create'?0:userId,username,displayName:mode==='create'?(displayName||username):displayName,role,group,remark:mode==='create'?'':text(body,'remark'),password,matrixPresent};
+  return{userId:mode==='create'?0:userId,username,displayName:mode==='create'?(displayName||username):displayName,role,group,remark:mode==='create'?'':text(body,'remark'),password,matrixPresent,...(matrixPresent?{adminPermissions}:{})};
 }
 
 /** @param value HTTP单值文本。 @returns Go Atoi可精确表示的整数；语法/范围错误省略。 */
