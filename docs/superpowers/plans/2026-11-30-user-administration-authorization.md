@@ -1,6 +1,6 @@
 # Go User Administration and Delegated Authorization Implementation Plan
 
-> **For agentic workers:** 使用 executing-plans 按独立分片执行；本文件记录来源审计与实施边界。U0 已获授权并完成独立合同/存储验证，U1–U5 尚未实现。每片使用TDD与独立审核，精确提交各自路径，不并发修改共享装配。
+> **For agentic workers:** 使用 executing-plans 按独立分片执行；本文件记录来源审计与实施边界。U0 已完成独立合同/存储验证；U1普通Admin垂直片已完成独立审查并提交，根整合验证中、尚未发布；U2–U5 尚未实现。每片使用TDD与独立审核，精确提交各自路径，不并发修改共享装配。
 
 **Goal:** 补齐Go用户管理与管理员资源授权，保持目标层级、proof、认证失效、权限撤销和写副作用在同一安全边界，绝不把025额度分支当作用户授权已完成。
 
@@ -174,12 +174,12 @@ assert.equal(canPermission(2,10,{resource:'channel',action:'unknown'},[]),false)
 
 **Consumes:** U0角色decision、现有Auth.requireUser/assertSecurityActor、Billing.readAccountCreationPolicy/applyAccountCreationCredits。
 
-- [ ] 首RED：Admin可list/search软删/Root行，不能读同级/Root详情；Root可读自身；数值ID搜索、status=-1、非法role/status过滤回退、排序稳定；返回无凭证。
-- [ ] 首RED：Admin创建普通用户成功、不需proof；普通资料更新成功、不需proof；Admin不能操作同级/更高；Root创建Admin暂保持501直到U2同片支持proof+矩阵。
-- [ ] 用隔离Go源码合成DB golden确认create role0与省略role结果；确认group遗漏/空串的源结果。没有真实结果不将推断写入最终兼容说明。
-- [ ] 普通更新在同Tx锁定actor/target后重验层级；仅SQL白名单username/display_name/group/remark，可选password留U2。对客户端金融字段深比较前后，按Go忽略而非写入；role变化拒绝，email绑定走专属业务。
-- [ ] group实际变化推进auth_version并撤销浏览器，普通显示资料不踢登录；PAT后续按当前role/group工作。与Billing创建奖励同Tx，不能先创建再异步发奖。
-- [ ] Run 独立`tsc --outDir work/user-admin-u1-dist`、新HTTP/PG+旧users/recovery/creation-credit测试。验证钱包/奖励/所有会话字段副作用后commit `feat: enable source-aligned admin user reads and routine edits`。
+- [x] 首RED：Admin可list/search软删/Root行，不能读同级/Root详情；Root可读自身；数值ID搜索、status=-1、非法role/status过滤回退、排序稳定；返回无凭证。
+- [x] 首RED：Admin创建普通用户成功、不需proof；普通资料更新成功、不需proof；Admin不能操作同级/更高；Root创建Admin暂保持501直到U2同片支持proof+矩阵。
+- [x] 用隔离Go源码合成DB golden确认create role0与省略role结果；确认group遗漏/空串的源结果。没有真实结果不将推断写入最终兼容说明。
+- [x] 普通更新在同Tx锁定actor/target后重验层级；仅SQL白名单username/display_name/group/remark，Admin密码重置留U2，Root既有精确proof流程保留。对客户端金融字段深比较前后，按Go忽略而非写入；role变化拒绝，email绑定走专属业务。
+- [x] group实际变化推进auth_version并撤销浏览器，普通显示资料不踢登录；PAT后续按当前role/group工作。与Billing创建奖励同Tx，不能先创建再异步发奖。
+- [x] Run 独立`tsc --outDir work/user-admin-u1-dist`、新HTTP/PG+旧users/recovery/creation-credit测试。验证钱包/奖励/所有会话字段副作用后commit `feat: enable source-aligned admin user reads and routine edits`。
 
 ### U2：矩阵/管理员创建/密码重置与资源授权原子接线
 
@@ -232,3 +232,15 @@ assert.equal(canPermission(2,10,{resource:'channel',action:'unknown'},[]),false)
 - [ ] 不以API列表/路由数量/菜单可见度报告完成率；分别报告用户CRUD、角色状态、资源授权、PAT交集、安全重置、软/硬删除、恢复不存在的来源事实。
 
 U0已在Root授权的独占13文件中完成合同/参数化规则存储；17项Node测试及禁网Go authz的10个顶层测试独立通过。原Go源码clean，未读真实DB/凭证，未执行HTTP业务或修改Auth/Users/Billing/Root装配。冻结基线为f81b4e0加这13文件，不含并行OAuth/KeyUsage/Root WIP；提交暂候Root窗口。U1–U5仍须Root另行分配共享文件窗口，不能因U0纯策略allowed而放宽HTTP权限。
+
+
+## U1候选验证记录（2026-12-01）
+
+最终隔离输入为514ae4f加12独占路径，普通新账号prefs取禁网Go实际CreateUser/FinishInsert golden；role省略/0均存1、create group清洗为default、update group省略清空均有实际Go结果，不再沿用静态推断。Go24叶子/29命名与Node相关64项通过；最终精确包fresh typecheck/build及5启动烟测通过。管理投影独立固定来源字段，空remark省略；本人DTO的管理员备注排除由514ae4f负责。
+
+Root冻结33bf6f407b1f22a752382e9365f7336cc5cdf16c使用实际AppModule，Admin新建/默认prefs/一次Billing收据、普通资料更新/金额与绑定不变、管理remark与self隐私、group变化旧session失效经真实HTTP验证。联同Auth privacy和tool policy共18项全绿。完整268单测/16契约已通过。首轮513项PG/HTTP为506通过/7失败（含2父失败与5叶失败），均定位4个旧fixture：create成功data.id、profile更新省略username/读data、管理员email写入旧假设；未发现对应运行代码故障。Root按Go成功无data/username必填/email忽略调整4个fixture，保留原绑定唯一赢家、钱包与凭证/MFA断言，冻结57240cb4的相关33项全部通过，0失败/跳过，尚不把此拼写成单轮513全绿。
+
+管理动作仅提供去敏、提交后best-effort的本地security_audit_events投影，审计宿主完整查询/导入/清理仍未完成。U2权限写/Root创建Admin/普通Admin重置密码、U3角色与状态、U4删除、U5安全绑定重置继续按未勾选分片推进；U1不能代替这些验收。负分页有界回退及管理setting过滤是明确的实现边界，见Users README。
+
+
+A独立核精确包12/12并fresh编译，7项输入/层级/Go prefs对抗通过，无确认P1/P2。8a5cfe7按12路径精确提交，parent bd9913d；Root新增user-admin-root.test.mjs与4旧fixture改动独立管理。后续密码/OAuth新建prefs由另外6路径接线，不把C helper单独存在冒称三入口都已接入。

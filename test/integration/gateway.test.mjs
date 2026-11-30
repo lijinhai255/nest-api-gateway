@@ -78,7 +78,9 @@ test('real management and relay lifecycle enforces ownership and settles exact u
   response = await request('/api/user/login', { method: 'POST', token: null, body: { username: 'root', password: 'Gateway fixture root password!' } });
   assert.equal(response.status, 200, response.text); adminToken = response.json.data.access_token;
   response = await request('/api/user/', { method: 'POST', body: { username: 'consumer', password: 'Gateway fixture user password!', display_name: 'Fixture consumer', role: 1 } });
-  assert.equal(response.status, 200, response.text); userId = response.json.data.id;
+  assert.equal(response.status, 200, response.text); assert.deepEqual(response.json, { success: true, message: '' });
+  // Go创建成功无data；只从刚由真实端点创建的唯一账号读取ID，不绕过创建/资金入口。
+  userId = Number((await pool.query(`SELECT id FROM ${schema}.users WHERE username=$1`, ['consumer'])).rows[0].id);
   response = await request('/api/user/manage', { method: 'POST', body: { id: userId, action: 'add_quota', mode: 'add', value: 10000 } });
   assert.equal(response.status, 200, response.text);
   response = await request('/api/channel', { method: 'POST', body: { mode: 'single', channel: { type: 1, name: 'local protocol fixture', base_url: `http://127.0.0.1:${fixture.address().port}/v1`, key: 'upstream-fixture-secret', models: 'fixture-model', group: 'default' } } });

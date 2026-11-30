@@ -223,7 +223,9 @@ test('administrator password reset fences pending second-factor login flows', as
     await db.query('INSERT INTO two_fas(user_id,secret_ciphertext,is_enabled) VALUES($1,$2,true)', [owner, secrets.encrypt(secret)]);
     const challenge = (await request('/api/user/login', { username: 'reset-user', password })).body.data;
     const proof = (await request('/api/verify', { method: 'password', password, scope: 'admin.user.update', context: { user_id: owner } }, root.access_token)).body.data.proof_token;
-    assert.equal((await request('/api/user', { id: owner, password: 'Reset8!!' }, root.access_token, proof, 'PUT')).body.success, true);
+    // Go管理更新需显式username；保留原group，仅密码变化推进版本，成功信封不含data。
+    const reset = await request('/api/user', { id: owner, username: 'reset-user', group: 'default', password: 'Reset8!!' }, root.access_token, proof, 'PUT');
+    assert.equal(reset.status, 200); assert.deepEqual(reset.body, { success: true, message: '' });
     const stale = await request('/api/user/login/verify', { flow_token: challenge.flow_token, code: codeFor(secret) });
     assert.equal(stale.body.success, false); assert.equal(stale.body.code, 'AUTH_FLOW_INVALID');
     assert.equal((await fetch(base + '/api/user/self', { headers: { Authorization: `Bearer ${native.access_token}` } })).status, 401);

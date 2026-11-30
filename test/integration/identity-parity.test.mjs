@@ -82,9 +82,12 @@ test('Go identity parity preserves passwords keys settings and soft deletion', a
       assert.equal((await request('/api/user/self', { method: 'PUT', token: consumerBundle.access_token, body: { language: 12 } })).status, 400);
     });
     await suite.test('root profile edits retain an imported explicit user group', async () => {
-      const response = await request('/api/user', { method: 'PUT', token: rootBundle.access_token, body: { id: Number(consumer.id), group: 'aiflow-seed-lite-test', display_name: 'Source profile edit' } });
-      assert.equal(response.status, 200);
-      assert.equal(response.body.data.group, 'aiflow-seed-lite-test');
+      // Go更新表单需username且成功无data；显式原group不应推进版本或丢失导入分组。
+      const beforeVersion = (await db.query('SELECT auth_version FROM users WHERE id=$1', [consumer.id])).rows[0].auth_version;
+      const response = await request('/api/user', { method: 'PUT', token: rootBundle.access_token, body: { id: Number(consumer.id), username: 'imported-consumer', group: 'aiflow-seed-lite-test', display_name: 'Source profile edit' } });
+      assert.equal(response.status, 200); assert.deepEqual(response.body, { success: true, message: '' });
+      const persisted = (await db.query('SELECT group_name,display_name,auth_version FROM users WHERE id=$1', [consumer.id])).rows[0];
+      assert.equal(persisted.group_name, 'aiflow-seed-lite-test'); assert.equal(persisted.display_name, 'Source profile edit'); assert.equal(persisted.auth_version, beforeVersion);
     });
     await suite.test('48-character source key works for its explicit group and keeps source metadata masked', async () => {
       raw = randomBytes(24).toString('hex'); assert.equal(raw.length, 48);

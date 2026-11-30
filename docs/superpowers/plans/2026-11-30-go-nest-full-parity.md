@@ -260,3 +260,8 @@ OpenAI用户function/structured协议为后续独立切片：工具按次收费�
 ### OpenAI工具与结构化输出完成根装配验证
 
 3f98e47已完成受限SDK协议与JSON/SSE、原始schema精度/顺序拒绝和强制工具价门控。独立263单测/16契约/23PG与HTTP/5烟测全绿，Root e4646dea生产AppModule另21项真实PG/HTTP及5烟测通过；514ae4f本人资料备注隐私修复独立77关联/最终8标记测试通过，管理备注投影不受影响。均未宣称已在86ccbef公开版启用；U1普通Admin管理继续冻结/独立审查，后续与新账户prefs合批验证。
+
+
+### U1普通管理员垂直片已提交
+
+8a5cfe7实现Go Admin列表/搜索/详情层级、role0普通创建、忽略客户端财务/绑定和普通资料更新；同事务Billing、默认普通prefs、group变更认证版本/浏览器撤销与本地去敏audit。C相关64及5烟测、禁网Go实测和A独立7对抗/精确source审通过。Root实际AppModule 18定向绿，首轮268unit/16contract绿、513 PG/HTTP有5叶/2父旧fixture失败，4个旧测试按已实测Go合同修正后33关联绿。Root新增生产Admin fixture与旧fixture修正单独提交，公开86ccbef仍不含本片。U2–U5保持未完成，Recovery/OAuth新账号prefs由后续窄片接线。
