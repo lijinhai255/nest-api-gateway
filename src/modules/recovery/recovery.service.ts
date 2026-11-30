@@ -64,10 +64,9 @@ export class RecoveryService {
    await lockNormalizedEmail(client, email);
    if (email) { const verification = (await client.query("SELECT * FROM account_verifications WHERE purpose='email_verification' AND email=$1 AND code_hash=$2 AND expires_at>now() AND consumed_at IS NULL FOR UPDATE", [email, this.codeHash('email_verification', email, code)])).rows[0]; if (!verification) recoveryError('EMAIL_VERIFICATION_INVALID', 'Verification code is incorrect or has expired'); await ensureEmailAvailable(client, email); }
    if ((await client.query('SELECT id FROM users WHERE username=$1 LIMIT 1', [username])).rows[0]) recoveryError('USERNAME_TAKEN', 'Username already exists or has been deleted');
-   // inviter只接受已存在未删除账号的aff_code，奖励配置已明确为0，不代替Billing改资金。
+   // inviter只接受已存在未删除账号的aff_code；零奖励仅保留关联，Go也不增加aff_count/aff_quota/aff_history。
    const inviter = typeof body.aff_code === 'string' && body.aff_code ? (await client.query('SELECT id FROM users WHERE aff_code=$1 AND deleted_at IS NULL ORDER BY id LIMIT 1', [body.aff_code])).rows[0] : undefined;
    await client.query('INSERT INTO users(username,password_hash,display_name,email,role,status,quota,aff_code,inviter_id,setting) VALUES($1,$2,$1,$3,1,1,0,$4,$5,$6)', [username, passwordHash, email, randomBytes(3).toString('hex').slice(0, 4), inviter?.id ?? 0, '{}']);
-   if (inviter) await client.query('UPDATE users SET aff_count=aff_count+1 WHERE id=$1', [inviter.id]);
    if (email) await client.query("UPDATE account_verifications SET consumed_at=now() WHERE purpose='email_verification' AND email=$1", [email]);
   });
  }
