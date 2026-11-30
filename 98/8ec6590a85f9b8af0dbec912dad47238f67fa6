@@ -1,0 +1,48 @@
+test/integration/channel-source-form.test.mjs
+  s_862e82700784cc::t_15c5ed8688a304 1-99
+docs/compatibility/channel-source-form.md
+  s_e6eaad37b04dd0::t_db51eb9072d7e4 1-40
+database/migrations/029-channel-source-forms.sql
+  s_e6eaad37b04dd0::t_f6b256c49d244b 1-3
+src/infrastructure/database/entities/channel.entities.ts
+  s_e6eaad37b04dd0::t_f6b256c49d244b 11,27
+test/fixtures/channel-source-form-go.json
+  s_862e82700784cc::t_15c5ed8688a304 1-246
+test/unit/channel-source-form.test.mjs
+  s_e6eaad37b04dd0::t_f34d1d6fcdc4ac 10-30,36-85,87-88,96-118
+  s_862e82700784cc::t_50715ff8637533 89,91-92
+  s_862e82700784cc::t_8d73a3951775e2 1-9
+  s_862e82700784cc::t_6bb18821412ce1 86
+  s_862e82700784cc::t_bc5f6ee5cc449c 90,93-95
+  s_e6eaad37b04dd0::t_7988e9b3adce83 119-123
+  s_862e82700784cc::t_ed211e2e74a3a3 31-35
+src/common/channel-source-form.ts
+  s_e6eaad37b04dd0::t_d92b4a3daa0305 1-71,78-101,108-136,141-167,169-218,222-254,256-268
+  s_e6eaad37b04dd0::t_170b2b595658e4 72,137-140
+  s_e6eaad37b04dd0::t_b1d352672af7c3 102-107,219-221
+  s_e6eaad37b04dd0::t_6b57f5e6ccd481 73-77,168,255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "988ec6590a85f9b8af0dbec912dad47238f67fa6",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
