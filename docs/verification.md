@@ -147,3 +147,14 @@ C用真实U1 HTTP复现GO设置锁等待：旧helper以BEGIN时间判access expi
 
 
 86ccbef随后已部署，实际复制库金额字段逐字未变、Root旧款receipt0/marker1；026/027 SQL指纹、TEXT/邀请码索引/3条内部seed/0 claims已核验。HTTPS新路由文档、错误state403、原setup形状及两份源码SHA通过；浏览器确认源码两个链接可见并保留原署名。GitHub仍关闭，Worker和原Go正常，详见86发布记录；后续Tools/U1/Auth备注隐私候选不在此镜像。
+
+
+### 2444206：Tools / U1 / self隐私 / 三入口新账户偏好
+
+固定提交244420690d3dbfa289625d4ebbc918c3fe567ef7，从Git archive建立清洁验证容器（删除旧源码、dist和work，仅保留锁版本node_modules，创建空合成.env），fresh typecheck/build0，268/268单测、16/16静态契约、522/522真实PG/HTTP、5/5启动烟测通过，0失败/跳过，OOM=false。真实PG整轮372.0秒。合成身份/SMTP/GitHub/供应商HTTP，随机schema，不连接Go/真实复制库、不发真实邮件或付费推理。源码包SHA9e31630d2011caf186450c7c28e2cc1fa82281ac442417fc95aa81d936c2bf93。
+
+原33bf候选完整513项出现5叶/2父旧测试失败，分别依赖旧Nest create/update成功data、更新省略username、管理员email写入；4个fixture按Go实际合同调整，邮箱并发唯一赢家、余额/绑定及MFA旧flow失效断言保留。57240cb4相关33全部绿；最终244整轮522覆盖修正和B新账户prefs，不能将首轮写为513全绿。
+
+新账号prefs最后completePrimaryLogin写last_login_at之后再次实际回读，故障触发器样本200 RED→500 GREEN；无user/claim/奖励收据/钱包/defaultKey/session或refresh Cookie残留。旧/Root/个性化配置保持，普通Admin创建由C同一Go golden验证。
+
+已实际部署，公开文档/匿名401/源码SHA/当前页脚、原Go200、独立Worker及现有账户financial+setting/remark/group/role/status/auth_version逐字不变。工具价实际复制库只读预检通过；026/027迁移内容、索引及内部3seed/0claims/0历史Root receipt/1marker再核通过。GitHub保持关闭。细节见[244发布记录](releases/2026-12-01-preview-2444206.md)；真实现有账号登录与外部服务正向验收仍未完成。

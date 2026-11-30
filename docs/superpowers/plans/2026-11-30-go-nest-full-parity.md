@@ -265,3 +265,10 @@ OpenAI用户function/structured协议为后续独立切片：工具按次收费�
 ### U1普通管理员垂直片已提交
 
 8a5cfe7实现Go Admin列表/搜索/详情层级、role0普通创建、忽略客户端财务/绑定和普通资料更新；同事务Billing、默认普通prefs、group变更认证版本/浏览器撤销与本地去敏audit。C相关64及5烟测、禁网Go实测和A独立7对抗/精确source审通过。Root实际AppModule 18定向绿，首轮268unit/16contract绿、513 PG/HTTP有5叶/2父旧fixture失败，4个旧测试按已实测Go合同修正后33关联绿。Root新增生产Admin fixture与旧fixture修正单独提交，公开86ccbef仍不含本片。U2–U5保持未完成，Recovery/OAuth新账号prefs由后续窄片接线。
+
+
+### 2444206已部署
+
+工具/structured、U1普通Admin CRUD、本人的备注隐私与密码/Admin/GitHub新role1默认prefs现已合批发布。固定244从清洁Git源码fresh编译，268unit/16contract/522PGHTTP/5smoke全绿，0失败/跳过/无OOM；源码SHA9e316已公开核对。复制库真实财务与原账户setting/remark/group/role/status/auth_version逐字保持，Root历史receipt0/marker1、026/027指纹/索引/internal3seed、GitHub继续关闭，原Go和独立Worker正常。真实账号/外部服务验收、完整custom工具费/任意RawMessage及其它阶段仍未完成。
+
+下一U2按Users/Authorization、Auth/PAT、Channels/Plugins和Root Audit四域准备完整垂直接线；只读设计明确Go静态PAT route scope与用户条件权限分别校验，请求插件设置变化不冒充Go任务绑定额外bind条件，未实现渠道/宿主不随权限放宽。U2–U5仍未完成，不能把草稿当运行代码。
