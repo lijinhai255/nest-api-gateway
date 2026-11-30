@@ -16,7 +16,7 @@
 | C (Reader独立窗口) | audit-reader/*、专属unit/PGHTTP与本域计划 | 已经冻结的协议消费与权限受控查询；Root负责App装配 |
 | Root | AuditStorage/Writer、028、其它Entity/index/App/filter、Go importer/受控hydrate、实际AppModule测试与发布 | 无循环依赖的真实审计、170条源审计保留/读取、私有渠道原字符串来源补齐、精确403出口与全域验收 |
 
-Authorization Core、Auth/PAT Core与029/pure raw已经分别冻结、审查和提交，Reader也已独立17项PG/HTTP验证并提交；Root App装配另通过6项实际HTTP及5项启动/Worker烟测。Users与Auth真实producer已冻结审查提交；Channels真实资源消费者在最终写入终态审查，尚不公开发布矩阵写。每片列精确路径→RED/GREEN→冻结SHA→独立review→精准commit，不直接push/deploy。
+Authorization Core、Auth/PAT Core与029/pure raw已经分别冻结、审查和提交，Reader也已独立17项PG/HTTP验证并提交；Root App装配另通过6项实际HTTP及5项启动/Worker烟测。Users、Auth与Channels/现有Root插件真实消费者已冻结、独立审查和定向验证；Root完整合批PG/HTTP及受控部署仍为发布门，当前公开2444206尚未开放本片矩阵写。每片列精确路径→RED/GREEN→冻结SHA→独立review→精准commit，不直接push/deploy。
 
 ## 固定合同
 
@@ -59,8 +59,8 @@ Root独占importer/受控backfill：仅原5渠道无基线行，在id/type/creat
 - [x] A Core：029迁移/私有Entity/纯helper，真实GoCreate/Update nil与零值golden，坏密文/移植/漂移、JSON键安全、post-write readback（988ec65）。
 - [x] Root Core：028/Writer/Reader/Source hydrate/精确403（946c041、47c3782、743b350、92d205a、1bbf68a）；Go actor-role/self/筛选/metadata数字golden、源170与归档逐字段/秘密不可见。
 - [x] C Users：Root创建Admin（078919f）、普通Admin密码重置、矩阵partial/null/{}、proof消费时点，组/认证版本/资金/defaultprefs/旧Root保护不退化。
-- [ ] A真实资源：27现有宿主完整角色/静态PAT/条件动作/绑定/批量/Copy/priority/短网络admission；不以49路由声明替代未实现宿主。
-- [ ] B/C/A按Root Writer稳定接口接各自真实producer；审计故障不伪报已提交资金/token失败，不重复mint或泄露敏感信息。
+- [x] A真实资源：27现有宿主完整角色/静态PAT/条件动作/绑定/批量/Copy/priority/短网络admission；不以49路由声明替代未实现宿主。
+- [x] B/C/A按Root Writer稳定接口接本片Auth、Users创建/更新、Channels及现有Root插件管理的真实producer；审计故障不伪报已提交资金/token失败，不重复mint或泄露敏感信息。
 - [ ] Root实际AppModule全域合批冻结，源golden/真实PG并发/完整旧能力/启动与Worker验证；不能先发布矩阵写再补消费。
 - [ ] 精确Git提交及对应源码、复制库备份、先hydrate再打开新producer/public路由、字段不变及Go/Worker/HTTPS验证；旧容器保留，回退前保护已发生的新权限/审计语义，不冒称已在线演练。
 
@@ -69,3 +69,5 @@ U2完成后仍不代表全量Go已迁移；总计划其余未勾选项继续。
 ### 2026-12-01 合并回归前进度
 
 Auth/Security/GitHub真实producer已提交`217d577`，Users的proof/矩阵/Admin创建与低级密码重置已提交`078919f`；事务末尾核验修正已由独立触发器原例验证。其它39个已实现Admin入口统一先角色后PAT scope，两个models路径按原Go区分，提交`0cc23f3`。根装配加旧fixture隔离`65af015`，固定树24项实际App/Reader/Users PGHTTP及5项启动/Worker烟测通过。Channels v2的470unit/16contract及定向真实PG已关闭NULL数值与跨行批量终态问题，插件activation抑制写入假成功正在修复；不将这些定向结果视为全域发布验收。公开版本仍2444206，复制库未启用028/029。
+
+渠道/插件最终43路径已关闭NULL数值、7类跨行终态与插件active/enabled/删除/源码/级联/option真落库问题；474unit/16contract、108本域与Relay/Jobs PGHTTP及独立5项原例均通过。根Writer严格路由key例外0dc56ea修复了Go公开插件标识被凭证键拒绝导致的审计漏记，Root6项unit与B独立22项相关验证通过。完整合批与发布仍待Root固定Git验收，不能用本域数据替代全域结果。
