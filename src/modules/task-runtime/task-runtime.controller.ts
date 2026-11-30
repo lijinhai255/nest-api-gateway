@@ -22,8 +22,10 @@ export class TaskRuntimeController {
   * @returns 已确认受理后的真实任务，失败绝不假成功。
   */
  private async submit(req: Request, body: unknown, key: string, res: Response): Promise<Input> {
-  const input = object(body); const identity = await this.keys.authenticate(req, typeof input.model === 'string' ? input.model : '<missing-model>');
+  // 先验证凭证/IP；路由模型以原始插件decoder结果为准，不能先相信客户端model。
+  const input = object(body); const identity = await this.keys.authenticate(req, '');
   const plugin = await this.jobs.registry.effective(key); if (!plugin || !this.jobs.supports(plugin)) throw new BadRequestException('Task plugin is not executable'); this.routePlugins.set(req, plugin); const decoded = await this.jobs.decode(plugin, input);
+  this.keys.assertModel(identity, decoded.model);
   const requestIdHeader = req.headers['idempotency-key']; if (Array.isArray(requestIdHeader)) throw new BadRequestException('Invalid idempotency key');
   const requestId = this.jobs.requestId(requestIdHeader); res.setHeader('X-Request-ID', requestId); const task = await this.jobs.enqueue({ requestId, pluginKey: key, model: decoded.model, body: decoded.body, action: decoded.action, path: req.path }, { userId: identity.user.id, keyId: identity.keyId, group: identity.group, userGroup: identity.user.group, logIdentity: { source_username: identity.user.username, source_token_name: identity.keyName } });
   res.setHeader('X-Task-ID', String(task.task_id)); await this.jobs.processOne(requestId); const current = await this.jobs.task(String(task.task_id), identity.user.id);

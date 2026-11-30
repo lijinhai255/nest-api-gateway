@@ -15,9 +15,11 @@ export interface KeyPolicy {
   model_limits_enabled: boolean;
   /** 去重后的模型 CSV，不支持通配符。 */
   model_limits: string;
-  /** 显式分组；普通用户只可选择自己的组或 default，root 可配置显式组。 */
+  /** 显式分组；按Go当前可用组/倍率授权，root角色不提供绕过。 */
   group: string;
-  /** 更新时可保留来源的默认模型；新增/改变为非空仍需后续请求默认模型能力。 */
+  /** 原始IP白名单文本；空串不限，非法非空规则在认证时不能匹配。 */
+  allow_ips?: string;
+  /** 更新时可保留/清空来源的模型锁定；新增/改变非空需完整可计费模型校验，仍明确501。 */
   default_model?: string;
   /** 更新时可保留来源允许查询用户额度的标志，不自动提供该查询接口。 */
   allow_user_quota_query?: boolean;
@@ -65,7 +67,6 @@ export function keyPolicy(input: unknown, updating = false): KeyPolicy {
   const autoGroups = body.auto_groups;
   if (autoGroups !== undefined && autoGroups !== null && (!Array.isArray(autoGroups) || autoGroups.some((item) => typeof item !== 'string'))) throw new BadRequestException('Invalid auto_groups');
   if (group === 'auto') unsupported('Automatic group routing is not implemented');
-  if (allowIPs !== '') unsupported('IP allowlists are not implemented');
   if (Array.isArray(autoGroups) && autoGroups.length) unsupported('Explicit automatic groups are not implemented');
   if (boolean(body, 'cross_group_retry')) unsupported('Cross-group retries are not implemented');
   if (defaultModel !== '' && !updating) unsupported('Default model selection is not implemented');
@@ -74,7 +75,7 @@ export function keyPolicy(input: unknown, updating = false): KeyPolicy {
   const models = [...new Set(string(body, 'model_limits', '', 65536).split(',').map((model) => model.trim()).filter(Boolean))];
   if (models.length > 256 || models.some((model) => model.length > 256)) throw new BadRequestException('Invalid model_limits');
   if (modelLimitsEnabled && !models.length) throw new BadRequestException('Enabled model limits must name at least one model');
-  return { name, group, ...(updating && body.default_model !== undefined ? { default_model: defaultModel } : {}), ...(updating && body.allow_user_quota_query !== undefined ? { allow_user_quota_query: boolean(body, 'allow_user_quota_query') } : {}), remain_quota: integer(body.remain_quota), expired_time: integer(body.expired_time, -1, -1), unlimited_quota: boolean(body, 'unlimited_quota'), model_limits_enabled: modelLimitsEnabled, model_limits: models.join(','), status: updating && body.status === undefined ? undefined : integer(body.status, 1, 1, 2) };
+  return { name, group, allow_ips: allowIPs, ...(updating && body.default_model !== undefined ? { default_model: defaultModel } : {}), ...(updating && body.allow_user_quota_query !== undefined ? { allow_user_quota_query: boolean(body, 'allow_user_quota_query') } : {}), remain_quota: integer(body.remain_quota), expired_time: integer(body.expired_time, -1, -1), unlimited_quota: boolean(body, 'unlimited_quota'), model_limits_enabled: modelLimitsEnabled, model_limits: models.join(','), status: updating && body.status === undefined ? undefined : integer(body.status, 1, 1, 2) };
 }
 
 /**

@@ -103,7 +103,7 @@ const policySchema: SchemaObject = {
             maxLength: 65536,
             description: "Exact model names separated by commas; required nonempty when limits are enabled",
         },
-        allow_ips: { type: "string", enum: [""] },
+        allow_ips: { type: "string", maxLength: 8192, description: "Newline-delimited IP/CIDR rules; empty means unrestricted; invalid nonempty entries never match" },
         allow_user_quota_query: { type: "boolean", enum: [false] },
     },
 };

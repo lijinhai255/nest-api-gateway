@@ -10,10 +10,14 @@
 
 数据库 api_keys 同时保存完整 sk- Key 的 SHA256 查找索引和独立 AES-256-GCM 密文，密文依赖部署 ENCRYPTION_KEY。新令牌使用32随机字节，明文不写日志/数据库列。HTTP 成功响应设置 no-store；普通 GET 不返回秘密。会话 Bearer 和 API Key 不可互换。
 
-`ApiKeysService.authenticate(req, model)` 检查用户启用、令牌启用、有效期和精确模型限制；返回 `{user,keyId,group,allowedModels?}`。仅内部 GET /v1/models 可传空 model，并必须用 allowedModels 过滤列表；公开聊天入口应先验证非空 model。authenticate 不扣额度、不更新 used_quota/accessed_time，这些由 Billing 在其事务中统一处理。
+`ApiKeysService.authenticate(req, model)` 检查用户启用、令牌启用、有效期、来源IP、组和模型限制，返回固定的非秘密入场身份 `{user,keyId,keyName,group,allowedModels?,defaultModel?}`。非空 `default_model` 沿用Go模型锁定：新推理/提交必须精确使用该模型，其他模型403；不补全空model。模型列表与既有任务读取使用空model跳过推理pin，但仍执行IP、状态、期限和所有权检查；模型列表另按allowedModels过滤。任务先认证身份/IP，再对原始插件decoder解析的真实模型调用 `assertModel`，不相信未经解码的客户端模型。authenticate/assertModel不扣额度、不改消费计数，这些由Billing在其事务中处理。
 
-支持 name(1–256字符)、status(1/2)、非负安全整数 remain_quota、expired_time(-1永久或安全整数秒)、unlimited_quota、明确模型CSV限制和显式分组。root可配置显式组，普通用户只可选择default或自己的用户组；完整UserUsableGroups站点配置规则待迁移。前端默认 auto_groups=[]/null、cross_group_retry=false、default_model=''、allow_ips=''、allow_user_quota_query=false 兼容；显式Auto分组、IP限制、跨组重试、新增默认模型与启用用户余额查询仍501。导入的default_model/allow_user_quota_query会按原值展示，可编辑名称时原样保留或关闭；这不代表缺省model调用或额度查询接口已实现。类型非法和只读字段（user_id、used_quota、key_hash 等）400，不能借表单批量赋值修改。
+支持 name(1–256字符)、status(1/2)、非负安全整数 remain_quota、expired_time(-1永久或安全整数秒)、unlimited_quota、明确模型CSV限制和显式分组。显式组按实时UserUsableGroups、特殊增删、用户所属组与倍率策略授权，root角色不绕过。前端默认 auto_groups=[]/null、cross_group_retry=false、default_model=''、allow_ips=''、allow_user_quota_query=false 兼容；IP限制支持读写；显式Auto分组、跨组重试、新增/改变非空默认模型与启用用户余额查询仍501。导入的default_model/allow_user_quota_query会按原值展示，可编辑名称时原样保留或关闭；默认模型的非空新增/改变仍需下一片可用组、启用渠道与可计费模型完整校验，不能据此宣称项目策略编辑器已实现。类型非法和只读字段（user_id、used_quota、key_hash 等）400，不能借表单批量赋值修改。
 
 OpenAPI 声明请求/响应字段及 session Bearer。安全边界参考 [OWASP REST Security](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html)（管理端与 API Key 区分、秘密不暴露）、[Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)（逐请求 owner 校验、默认拒绝）。验证使用 `test/integration/api-keys.test.mjs` 的随机 PostgreSQL schema 与隔离构建目录，绝不使用 public 表作 fixtures。
 
-006增量保留来源deleted_at、allow_ips、default_model、auto_groups、cross_group_retry、allow_user_quota_query与1–4状态。模型认证排除软删Key/用户；1是唯一可用状态；导入的非空IP/Auto策略明确501，不放宽来源限制。删除Key改为设置deleted_at，账务历史保留。Go tokens.key导入需调用keyHash('sk-'+裸key)与SecretsService.encrypt(裸key)，绝不把明文作为新表列；Go tokens.group→group_name，空组认证时继承用户组。
+006增量保留来源deleted_at、allow_ips、default_model、auto_groups、cross_group_retry、allow_user_quota_query与1–4状态。模型认证排除软删Key/用户；1是唯一可用状态；导入的非空IP策略实际执行；Auto策略仍明确501，不放宽来源限制。删除Key改为设置deleted_at，账务历史保留。Go tokens.key导入需调用keyHash('sk-'+裸key)与SecretsService.encrypt(裸key)，绝不把明文作为新表列；Go tokens.group→group_name，空组认证时继承用户组。
+
+IP清洗/匹配复现Go `model/token.go:GetIpLimits` 与 `common/ip.go:IsIpInCIDRList`：按换行而非CSV分割，去ASCII空格、行首尾Unicode空白及逗号。空结果不限IP；无效规则可保存但不能匹配，非空全部无效时403。只使用既有Express可信代理配置计算的 `req.ip`，不自行信任XFF。Node IPv6全网段对IPv4的匹配与Go不同，helper在CIDR匹配前保留Go的To4/地址族语义；IPv4映射IPv6则等价匹配。使用[Node 24.21官方网络API](https://nodejs.org/download/release/v24.21.0/docs/api/net.html)，不引入新依赖。
+
+专属验证：`test/unit/api-key-network-policy.test.mjs` 与 `test/integration/api-key-network-policy.test.mjs`；后者以真实HTTP、随机PG schema、原始Seed3D decoder及合成上游验证IP/代理边界、模型pin、拒绝前无账务/上游副作用，以及既有任务读取语义。
