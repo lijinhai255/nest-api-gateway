@@ -1,0 +1,35 @@
+src/modules/authorization/authorization.service.ts
+  s_e6eaad37b04dd0::t_9e3143e6a2c3cd 56,60-64
+  s_e6eaad37b04dd0::t_1918e254907749 1,13-18,52,57-59,65,74-79,83,86-92,94-108
+  s_e6eaad37b04dd0::t_89bd8d397adffc 53-55,93
+src/modules/authorization/permission.policy.ts
+  s_e6eaad37b04dd0::t_1918e254907749 36-37
+test/unit/authorization-core.test.mjs
+  s_e6eaad37b04dd0::t_3c28f74988f49a 5,45-51
+  s_e6eaad37b04dd0::t_8299230c334d95 1-4,6-44,52
+test/integration/authorization-core.test.mjs
+  s_e6eaad37b04dd0::t_0eb30846508e3b 80-92
+  s_e6eaad37b04dd0::t_ed5b38beb3c65e 1-79,93-105
+src/modules/authorization/README.md
+  s_e6eaad37b04dd0::t_89bd8d397adffc 23
+  s_e6eaad37b04dd0::t_9e3143e6a2c3cd 25-26
+  s_e6eaad37b04dd0::t_b255dd67b26b48 3,54
+  s_e6eaad37b04dd0::t_78b7ffd20eeb8c 11,19-22,24,27-33
+  s_e6eaad37b04dd0::t_e234ca178c095d 34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a6cd73ec469ff36b2294892b54755449fb051ee",
+  "prompts": {},
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
