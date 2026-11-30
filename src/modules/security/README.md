@@ -52,3 +52,9 @@ U2 producer 后续片已把真正 GoAudit 接到 Auth/PAT 完成点，旧 privat
 `requireUser(req,minRole=1)` 和 PAT helper 的服务端角色门按 Go middleware/auth.go 先当前角色、后静态route scope；双失败先403 AUTH_INSUFFICIENT_PRIVILEGE，拒绝前不更新 last_used。0/NaN/非正安全整数 minRole 是内部配置错误，不能关闭角色门。requireRoot 先100门后保留 exact100，锁后凭证/实时expiry/原grant与权限规则重验均保留。
 
 U4所有身份删除经独立AccountLifecycle内核，Auth/Users作为proof和审计宿主，内核不反向依赖Auth。硬删在内部保留私有User/Key财务父行但真正删除live凭证、hash/cipher、factor/flow/claim；公开身份入口按不存在处理，模型Key不因金融父行保留而重新可用。这是有明确说明的存储差异，不是Go物理删除逐字相同，也不是恢复入口。现有MFA、PAT scope/原grant、proof上下文/单次性/TTL不因删除放宽。
+
+## U5 管理TOTP
+
+GET /api/user/2fa/stats接受Admin10和user:read PAT，统计保Go分母Scoped users、分子Scoped enabled factors（不JOIN owner），可高于100%，0用户为0.0%。一位小数按实际Go binary64精确ties-even，16用户1因素=6.2%，不使用toFixed或改Billing舍入。
+
+DELETE /api/user/:id/2fa源顺序为Admin/静态user:write、ID、Scoped目标、Root例外或严格低级、admin.user.2fa.disable/{user_id}、enabled因素。未enabled也先消费proof再返回来源业务200。成功固定Two-factor authentication reset/message_key/data:null，同事务硬删因素/backup、版本安全+1、撤全部browser，保PAT/Key/其它flow/金额/规则；pending MFA依旧版本自然失败。无新Cookie/凭证，包括Root self。因素验证/本人setup/disable等原错误合同保持。

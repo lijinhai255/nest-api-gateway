@@ -1,8 +1,9 @@
 import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Req, Res } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
-import { id, object } from '../../common/input.js';
+import { object } from '../../common/input.js';
 import { AuthService } from '../auth/auth.service.js';
+import {adminSecurityFailure,adminTwoFAResetSuccess} from './admin-user-security.protocol.js';
 import { TwoFactorService } from './two-factor.service.js';
 
 /** Go前端TOTP与恢复码真实仪式；秘密只在授权setup和重建时返回。 */
@@ -46,10 +47,11 @@ export class TwoFactorController {
     const identity = await this.auth.consumeProof(req, '2fa.backup_codes.regenerate', {});
     return { success: true, message: '', data: await this.auth.mutateSecurity(req, res, identity, 'user.2fa_backup_codes', (client) => this.factors.regenerate(client, identity.user.id)) };
   }
-  /** @param req root身份；返回真实全库非软删统计。 */
-  @Get('2fa/stats') @Header('Cache-Control', 'no-store') @ApiOperation({ summary: 'Read actual TOTP enrollment statistics as root' })
-  async stats(@Req() req: Request) { await this.auth.requireRoot(req); return { success: true, message: '', data: await this.factors.stats() }; }
-  /** @param req root及admin.user.2fa.disable目标proof；@param target 目标账号；Go允许root管理自身，当前未开放普通管理员委派。 */
-  @Delete(':id/2fa') @Header('Cache-Control', 'no-store') @ApiOperation({ summary: 'Reset account TOTP as root with target-bound administrator proof' })
-  async reset(@Req() req: Request, @Param('id') target: string) { await this.auth.adminDisableFactor(req, id(target)); return { success: true, message: '', data: null }; }
+  /** @param req Admin10及静态user:read；返回Go两个独立Scoped计数与精确一位小数比例。 */
+  @Get('2fa/stats') @Header('Cache-Control', 'no-store') @ApiOperation({ summary: 'Read actual TOTP enrollment statistics as Admin' })
+  async stats(@Req() req: Request) { await this.auth.requireUser(req,10); return { success: true, message: '', data: await this.factors.stats() }; }
+  /** @param req Admin10及目标bound proof。 @param target 原始目标ID，认证/层级先于proof。 @returns 来源重置成功或业务200；Root可自身/同级，Admin仅低级。 */
+  @Delete(':id/2fa') @Header('Cache-Control', 'no-store') @ApiOperation({ summary: 'Reset target TOTP as Admin with source hierarchy and target proof' })
+  @ApiHeader({name:'X-Security-Proof',required:true,description:'admin.user.2fa.disable with exact {user_id}'})
+  async reset(@Req() req: Request, @Param('id') target: string) { try{await this.auth.adminDisableFactor(req,target);return adminTwoFAResetSuccess();}catch(error){const failure=adminSecurityFailure(error);if(failure)return failure;throw error;} }
 }

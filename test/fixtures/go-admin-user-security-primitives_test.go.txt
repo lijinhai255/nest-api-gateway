@@ -1,0 +1,45 @@
+package u5vectors
+
+import (
+ "encoding/json"
+ "fmt"
+ "math"
+ "math/rand/v2"
+ "os"
+ "strconv"
+ "strings"
+ "testing"
+ "unicode"
+ "unicode/utf8"
+)
+
+// TestU5PureVectors只调用原宿主使用的Go标准fmt/strings；不导入网关main、模型或任何网络/数据库。
+func TestU5PureVectors(t *testing.T) {
+ // named是实际float64值而非短十进制再格式化的代理；bits固定Node侧原始输入。
+ named:=[]struct{Name string; Value float64}{
+ {"zero",0},{"negative-zero",math.Copysign(0,-1)},{"half-even-6.25",6.25},{"before-6.25",math.Nextafter(6.25,math.Inf(-1))},{"after-6.25",math.Nextafter(6.25,math.Inf(1))},
+ {"binary-0.15",0.15},{"before-0.15",math.Nextafter(0.15,math.Inf(-1))},{"after-0.15",math.Nextafter(0.15,math.Inf(1))},
+ {"binary-0.35",0.35},{"before-0.35",math.Nextafter(0.35,math.Inf(-1))},{"after-0.35",math.Nextafter(0.35,math.Inf(1))},
+ {"negative-0.15",-0.15},{"negative-0.35",-0.35},{"negative-half-even",-6.25},{"0.05",0.05},{"0.25",0.25},{"0.45",0.45},{"1.15",1.15},{"1.25",1.25},{"1.35",1.35},
+ {"smallest",math.SmallestNonzeroFloat64},{"negative-smallest",-math.SmallestNonzeroFloat64},{"largest",math.MaxFloat64},{"negative-largest",-math.MaxFloat64},{"maxsafe",9007199254740991},{"unsafe-exact-even",9007199254740992},
+ {"positive-inf",math.Inf(1)},{"negative-inf",math.Inf(-1)},{"nan",math.NaN()},
+ }
+ floats:=make([]map[string]any,0,len(named)+512)
+ for _,entry:=range named{floats=append(floats,map[string]any{"case":entry.Name,"bits":fmt.Sprintf("%016x",math.Float64bits(entry.Value)),"go_short":strconv.FormatFloat(entry.Value,'g',-1,64),"fixed_one":fmt.Sprintf("%.1f",entry.Value)})}
+ // 固定PCG种子仅生成覆盖全指数域的确定bitpattern，不用于任何认证/秘密。
+ random:=rand.New(rand.NewPCG(739201005,32))
+ for i:=range 512 {bits:=random.Uint64();value:=math.Float64frombits(bits);floats=append(floats,map[string]any{"case":fmt.Sprintf("bits-%d",i),"bits":fmt.Sprintf("%016x",bits),"go_short":strconv.FormatFloat(value,'g',-1,64),"fixed_one":fmt.Sprintf("%.1f",value)})}
+ // 原输入仅为合成协议字符串，JSON例覆盖Go decoder对非配对surrogate的标准替换。
+ inputs:=[]struct{Name string; Value string}{
+ {"ascii-trim"," GITHUB \t\r\n"},{"NEL-trim","\u0085GITHUB\u0085"},{"BOM-not-trim","\ufeffGITHUB\ufeff"},{"greek-simple-sigma","ΟΣ"},{"turkish-capital-i-dot","İ"},{"turkish-32-after-lower",strings.Repeat("İ",32)},{"turkish-33-after-lower",strings.Repeat("İ",33)},
+ {"unknown-uppercase"," UNKNOWN "},{"all-Go-space","\u0085\u2000\u3000"},{"zero-width-not-space","\u200bGITHUB\u200b"},{"32-ascii",strings.Repeat("A",32)},{"33-ascii",strings.Repeat("A",33)},{"32-utf8",strings.Repeat("Σ",16)},{"34-utf8",strings.Repeat("Σ",17)},{"combining-33bytes",strings.Repeat("i\u0307",11)},{"kelvin-sign","K"},{"nul-remains","\x00GITHUB\x00"},
+ }
+ for _,escaped:=range []string{`"\ud800"`,`"\udc00"`,`"\ud800A"`,`"\ud83d\ude00"`}{var decoded string;if err:=json.Unmarshal([]byte(escaped),&decoded);err!=nil{t.Fatal(err)};inputs=append(inputs,struct{Name string;Value string}{"json-"+escaped,decoded})}
+ norms:=make([]map[string]any,0,len(inputs))
+ for _,entry:=range inputs{normalized:=strings.ToLower(strings.TrimSpace(entry.Value));norms=append(norms,map[string]any{"case":entry.Name,"input":entry.Value,"normalized":normalized,"utf8_bytes":len(normalized),"proof_type_valid":normalized!=""&&len(normalized)<=32})}
+ // 导出官方Unicode版本的完整简单小写差异集与空白集，Node可以完整枚举核对ICU版本差异。
+ lower:=make([][2]int,0,1600);space:=make([]int,0,25)
+ for r:=rune(0);r<=utf8.MaxRune;r++{if r>=0xd800&&r<=0xdfff{continue};if unicode.IsSpace(r){space=append(space,int(r))};if lowered:=unicode.ToLower(r);lowered!=r{lower=append(lower,[2]int{int(r),int(lowered)})}}
+ result:=map[string]any{"source_commit":"f7561205e2b0da1ce72b885cd917b8baf07ffac0","boundary":"official Go1.26 stdlib fmt.Sprintf and strings.TrimSpace/ToLower used by owning source; pure named test, no listener/network/database","unicode_version":unicode.Version,"float_vectors":floats,"normalization_vectors":norms,"simple_lower_pairs":lower,"space_codepoints":space}
+ raw,err:=json.MarshalIndent(result,"","  ");if err!=nil{t.Fatal(err)};if err=os.WriteFile("/audit/output/pure-vectors.json",append(raw,'\n'),0600);err!=nil{t.Fatal(err)}
+}

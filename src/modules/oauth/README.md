@@ -57,3 +57,9 @@ GitHub已验证的公开显示名按Go原列语义完整保留，026将`users.di
 GitHub首次创建普通账号时同样复用`ordinaryAccountPreferencesJSON()`，与密码注册/管理普通账号共用固定Go最终prefs（gotify_priority0和三块非admin sidebar）。只在确认需要新role1后绑定INSERT参数，真实入账后回读仍须一致；该新建分支携带私有expectedNewPreferences标记，在Auth最后写last_login_at与会话之后再查实际setting，否则账号/claim/奖励/会话同事务回滚且不写认证Cookie。已有数字身份、legacy迁移、bind/verify、重复登录和历史/导入行不会回填；已个性化偏好不被登录覆盖。此存储偏好不改变模型/分组/菜单权限或原凭证与计费策略。
 
 U4保留soft的GitHub兼容列与永久claim占用，不能借匿名callback重建已软删owner。hard由统一Core同事务清live兼容身份/claim/owner flow，公开选择排purged，用户名INSERT的ON CONFLICT使用与030相同的`WHERE purged_at IS NULL` partial index predicate。已hard身份可经真实GitHub协议建立新ID/新receipt，不把旧flow、session、钱包、权限或档案恢复到新owner。bind/verify begin和callback原已在当前user/credential行锁下创建flow/proof，这些授权与MFA顺序不改；匿名login flow无owner，不误删全站匿名流程。未实现provider/Passkey/上游revoke不算已交付。
+
+## U5 内置管理员清绑定
+
+DELETE /api/user/:id/bindings/:binding_type支持真实github/email，沿Go Atoi→规范空type→零ID业务错误→Scoped目标/层级→精确admin.user.binding.clear proof。Admin10仅低级，Root100可自身/同级；disabled未删目标允许。成功{success:true,message:success}无data，已有空绑定新proof幂等成功。已知缺宿主discord/oidc/wechat/telegram/linuxdo在proof后明确501，未知type消费proof后来源invalid binding type普通200；不假成功、不声称其它OAuth/Passkey已迁移。
+
+GitHub清兼容ID及本owner claim，先按现subject域锁定并重验preview。email只在原规范邮箱namespace下清email字段；不推进版本、不撤session/PAT、不删flow/reset、不发邮件或改钱。旧非空邮箱流程/重置链接依当前email校验失败；原本空邮箱的幂等clear不额外撤销pending邮箱流程。没有来源不存在的管理员last-login保护，也不实现自助解绑。两分支共同Auth事务全集合末核及提交后安全审计，保留proof前目标名/入场actor事实而不记录邮箱/凭证/proof。

@@ -298,3 +298,10 @@ Root Writer、来源激活与原渠道字符串backfill已完成固定树42项�
 后端aa31aaa（固定源码树204d43bd）完整481unit/16contract/842真实PGHTTP/5smoke全绿，实际复制库026–030原SHA/索引/约束/023 FK核验通过。旧API/Worker停稳后才应用030，原财务/账户配置不变；170审计和5渠道原文仅verify，root credit0/setup1，未执行真实账号删除。API/Worker同镜像、前后端源码包SHA与公网Swagger/页脚、原Go200均核对。030旧writer即使零purged也不兼容，回退门保留新库/流水且要求同能力版本。来源/权限/凭证/完整集合/任务准入和在途结算的三个独立域审查通过；27运维故障模拟不冒称真实公开回退演练。详见U4发布记录。
 
 下一U5只读来源准备已确认真实TOTP、GitHub和email清绑定范围；Go15项业务样本/单独stats舍入样本及Unicode/float64标准库向量与Node私有原型不等同于Node宿主已实现。U5产品尚未接线，Passkey/其它OAuth、其它厂商/协议/支付与总计划未勾项继续，全量Go迁移未完成。
+
+
+### U5 已实现宿主候选，等待同树全量验证与发布
+
+固定c31基线新增纯协议、现有Auth/TOTP/GitHub/email宿主接线和错误投影，未新增迁移或修改Billing/Worker。实际Go35case、16/1统计、541float64/21规范化及Unicode15表均有归档；TOTP精确信封与Admin层级、两种绑定真正清除/claim释放、锁后身份/目标重验和全部副作用后完整终态检查已有隔离回归。独审发现的锁等待后Scoped目标Date错误、长类型缺proof校验顺序及refresh尾斜杠信封差异已按原反例修正，最终冻结包仍待Root统一全套与部署。
+
+此片只覆盖已有TOTP、GitHub和email宿主，Passkey及其它OAuth/provider依然未完成，不能把U5这一实现包称为完整安全域或全Go迁移完成。其余厂商/协议、自动分组/跨组重试、支付/订阅、插件/任务/运维和全量前端/数据行为对照继续。

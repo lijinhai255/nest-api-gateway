@@ -21,13 +21,27 @@ export class ApiErrorFilter implements ExceptionFilter {
     let details = exception instanceof HttpException ? exception.getResponse() : { message: 'Internal server error' };
     if (typeof exception === 'object' && exception && 'code' in exception && exception.code === '23505') { status = 409; details = { message: 'Resource already exists' }; }
     // message/code 提供前端可展示的错误，不含 SQL、连接字符串或上游原文。
-    const message = typeof details === 'string' ? details : (details as { message?: unknown }).message ?? 'Request failed';
-    const code = typeof details === 'object' && details && 'code' in details ? details.code : status === 501 ? 'FEATURE_NOT_SUPPORTED' : 'REQUEST_FAILED';
+    let message = typeof details === 'string' ? details : (details as { message?: unknown }).message ?? 'Request failed';
+    let code = typeof details === 'object' && details && 'code' in details ? details.code : status === 501 ? 'FEATURE_NOT_SUPPORTED' : 'REQUEST_FAILED';
+    // routePath只取框架已匹配模板，覆盖合法尾斜杠/大小写别名；不以客户端prefix扩大refresh排除。
+    const routePath=typeof request.route?.path==='string'?request.route.path:request.path;
+    // dashboard只补管理端公开信号；refresh保留现有会话生命周期错误，模型/只读Key协议不借此转换。
+    const dashboard=request.path.startsWith('/api/'),refresh=routePath==='/api/user/auth/refresh'||routePath==='/api/user/refresh';
+    if(dashboard&&!refresh&&status===401&&code==='REQUEST_FAILED'&&(message==='Authentication required'||message==='Invalid access token')){code='AUTH_UNAUTHORIZED';message='Unauthorized, invalid access token';}
+    // suppliedKey只读服务端异常显式字段；其余details/cause/请求正文不复制到响应。
+    const suppliedKey=typeof details==='object'&&details&&Object.hasOwn(details,'message_key')?(details as{message_key?:unknown}).message_key:undefined;
+    // verificationOperation 仅标记Go走writeSecurityOperationError的固定入口；消费proof的中间件无翻译字段。
+    const verificationOperation = routePath === '/api/verify' || routePath === '/api/verify/methods';
+    // translated 只增加已确认来源的公开翻译键，同名安全错误在消费入口保持原Go无key信封。
+    const translated = dashboard && status < 500 && typeof message === 'string'
+      && (suppliedKey === message || typeof code === 'string'
+        && (code === 'AUTH_UNAUTHORIZED' || code === 'AUTH_INSUFFICIENT_PRIVILEGE'
+          || verificationOperation && code.startsWith('SECURITY_'))) ? { message_key: message } : {};
     if (request.path.startsWith('/v1/') || request.path.startsWith('/pg/')) {
       response.status(status).json({ error: { message: Array.isArray(message) ? message.join('; ') : message, type: 'gateway_error', code } });
     } else if (exception instanceof AuthorizationPermissionDenied) {
       // 仅专用资源拒绝类型采用Go无code信封；不能用相同消息字符串误删其它Auth错误码。
       response.status(status).json(exception.getResponse());
-    } else response.status(status).json({ success: false, message, code });
+    } else response.status(status).json({ success: false, message, code, ...translated });
   }
 }

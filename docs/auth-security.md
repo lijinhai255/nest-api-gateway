@@ -80,3 +80,14 @@ AUTH_TEST_DIST=../../work/auth-dist node --env-file=.env --test test/integration
 上文为历史预览记录。当前已实现口令注册/邮件恢复、PAT、TOTP/恢复码与GitHub三种仪式；具体认证方法与scope采用实时因素策略，不能用password降级已有TOTP。GitHub登录与刷新、首设密码及TOTP轮换保留真实login_method；新OAuth账号不伪造密码。state只保存HMAC，匿名浏览器nonce Cookie为HttpOnly/Path=/api/oauth/SameSite=Lax/HTTPS Secure，十分钟到期且单次消费；bind/verify必须原浏览器会话。
 
 旧用户名绑定仅凭真实MFA或provider verified邮箱证据迁移；profile.email或同名不证明所有权。secret/token不公开、不存入flow。官方请求固定目的地、拒绝重定向、有界body/超时/取消；其他provider与PKCE尚未接入。详情、明确新增的资源限制及本地样本范围见[OAuth说明](../src/modules/oauth/README.md)。真实外部App验收仍待配置，不把合成transport当作真实授权。
+
+
+## U5 已实现宿主的管理员安全操作
+
+当前代码允许Admin10读取实际TOTP统计、重置严格低级用户TOTP及清除GitHub/email绑定；Root100按Go例外可管理自身/同级。入口先验证Admin角色与PAT静态路由scope，随后解析参数并检查Scoped目标/层级，最后消费精确`admin.user.2fa.disable/{user_id}`或`admin.user.binding.clear/{user_id,binding_type}` proof。事务等待后再次校验当前身份/目标；proof已消费时业务失败不恢复proof。
+
+TOTP重置删除factor/恢复码，推进版本并撤销全部浏览器，不删除PAT/模型Key或改金额；Root自身重置成功不签新会话。绑定清除只清已实现字段与GitHub实际claim，不推进版本、不撤销会话或发邮件；旧邮箱待确认流程依既有当前邮箱检查失效，空邮箱noop不会撤销所有仪式。所有写在原锁顺序和同池事务中执行，并核对完整用户、凭证、规则与财务终态。
+
+Go的管理员认证错误与verify/methods操作错误带`message_key`；消费proof的中间件错误不带该字段。全局出口依实际已匹配服务器路由区分，refresh保留原会话生命周期信封。统计使用Go float64原值ties-even，16用户/1启用为`6.2%`。内置类型按固定Go Unicode15简单小写及空白规范化；仅github/email实际可清，其他已知provider有效proof后501，未知类型按来源业务失败。有效custom provider proof请求仍在因素消费前501；Passkey等尚未实现。
+
+本片不新增SQL迁移或修改历史030。测试使用随机隔离PostgreSQL/本地HTTP及官方Go禁网去敏样本；不执行真实账号重置/解绑或外部服务请求。实际发布与整轮结果见迁移基线及发布记录，不将本地通过等同于全Go验收。

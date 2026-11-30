@@ -1,0 +1,15 @@
+{
+  "body": {
+    "data": {
+      "enabled_rate": "6.2%",
+      "enabled_users": 1,
+      "total_users": 16
+    },
+    "message": "",
+    "success": true
+  },
+  "boundary": "actual Admin2FAStats + model.GetTwoFAStats; independent synthetic SQLite :memory:; no listener/network",
+  "case": "stats-round-half-even-1-of-16",
+  "http_status": 200,
+  "source": "f7561205e2b0da1ce72b885cd917b8baf07ffac0"
+}

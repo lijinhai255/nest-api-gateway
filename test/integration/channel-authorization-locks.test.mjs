@@ -39,7 +39,7 @@ test('channel management rechecks current credentials and policy in the same poo
     try{
      await locker.query('SELECT pg_advisory_xact_lock_shared($1)',[GO_OPTIONS_LOCK]);pending=request('/api/channel',{method:'PUT',token,body:{id,models:'must-not-change'}});await waitGo();
      if(kind==='role')await locker.query('UPDATE users SET role=1 WHERE id=$1',[adminId]);else await locker.query("UPDATE auth_sessions SET access_expires_at=clock_timestamp()-interval '1 second' WHERE user_id=$1",[adminId]);
-     await locker.commitTransaction();const denied=await pending;assert.equal(denied.status,kind==='role'?403:401);if(kind==='role')assert.deepEqual(denied.body,{success:false,message:'Unauthorized, insufficient privileges',code:'AUTH_INSUFFICIENT_PRIVILEGE'});assert.deepEqual(await stored(),before);
+     await locker.commitTransaction();const denied=await pending;assert.equal(denied.status,kind==='role'?403:401);if(kind==='role')assert.deepEqual(denied.body,{success:false,message:'Unauthorized, insufficient privileges',code:'AUTH_INSUFFICIENT_PRIVILEGE',message_key:'Unauthorized, insufficient privileges'});assert.deepEqual(await stored(),before);
     }finally{if(locker.isTransactionActive)await locker.rollbackTransaction();await locker.release();await pending;await db.query('UPDATE users SET role=10 WHERE id=$1',[adminId]);}
    }
   });

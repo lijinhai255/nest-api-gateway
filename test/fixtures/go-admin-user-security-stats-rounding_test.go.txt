@@ -1,0 +1,40 @@
+package controller
+
+import (
+ "encoding/json"
+ "fmt"
+ "net/http/httptest"
+ "os"
+ "testing"
+
+ "github.com/QuantumNous/new-api/common"
+ "github.com/QuantumNous/new-api/i18n"
+ "github.com/QuantumNous/new-api/model"
+ "github.com/gin-gonic/gin"
+ "github.com/glebarez/sqlite"
+ "github.com/stretchr/testify/require"
+ "gorm.io/gorm"
+ "gorm.io/gorm/logger"
+)
+
+// TestU5StatsRoundingGolden使用独立SQLite内存库，严格16名用户/1个启用factor验证固定Go百分比半点舍入。
+func TestU5StatsRoundingGolden(t *testing.T) {
+ require.Nil(t,model.DB);require.Nil(t,model.LOG_DB)
+ common.RedisEnabled=false;common.MemoryCacheEnabled=false;common.SetDatabaseTypes(common.DatabaseTypeSQLite,common.DatabaseTypeSQLite);gin.SetMode(gin.TestMode);require.NoError(t,i18n.Init())
+ // db只来自本叶创建的SQLite内存连接，没有原U5其它用户或factor干扰。
+ db,err:=gorm.Open(sqlite.Open(":memory:"),&gorm.Config{Logger:logger.Default.LogMode(logger.Silent)});require.NoError(t,err)
+ sqlDB,err:=db.DB();require.NoError(t,err);sqlDB.SetMaxOpenConns(1);defer sqlDB.Close()
+ model.DB=db;model.LOG_DB=db;defer func(){model.DB=nil;model.LOG_DB=nil}()
+ require.NoError(t,db.AutoMigrate(&model.User{},&model.TwoFA{}))
+ // firstID仅给一个启用factor绑定有效owner；所有16名用户均未软删、status=1。
+ firstID:=0
+ for i:=range 16 {u:=&model.User{Username:fmt.Sprintf("u5-round-%d",i),Role:1,Status:1,AuthVersion:1,AffCode:fmt.Sprintf("u5-round-code-%d",i)};require.NoError(t,db.Create(u).Error);if i==0{firstID=u.Id}}
+ require.NoError(t,db.Create(&model.TwoFA{UserId:firstID,Secret:"synthetic-rounding-only",IsEnabled:true}).Error)
+ // recorder调用真实生产Admin2FAStats，不用本测试重新计算响应字段。
+ recorder:=httptest.NewRecorder();ctx,_:=gin.CreateTestContext(recorder);ctx.Request=httptest.NewRequest("GET","/api/user/2fa/stats",nil);Admin2FAStats(ctx)
+ var body map[string]any;require.NoError(t,json.Unmarshal(recorder.Body.Bytes(),&body));require.Equal(t,200,recorder.Code);require.Equal(t,true,body["success"])
+ require.Equal(t,map[string]any{"total_users":float64(16),"enabled_users":float64(1),"enabled_rate":"6.2%"},body["data"])
+ // 输出仅存去敏固定响应和确切输入计数，不含因素秘密或任何认证凭证。
+ result:=map[string]any{"source":"f7561205e2b0da1ce72b885cd917b8baf07ffac0","boundary":"actual Admin2FAStats + model.GetTwoFAStats; independent synthetic SQLite :memory:; no listener/network","case":"stats-round-half-even-1-of-16","http_status":recorder.Code,"body":body}
+ raw,err:=json.MarshalIndent(result,"","  ");require.NoError(t,err);require.NoError(t,os.WriteFile("/audit/output/stats-rounding-golden.json",append(raw,'\n'),0600))
+}

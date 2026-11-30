@@ -1,0 +1,371 @@
+{
+  "boundary": "actual fixed controller/model and stats AdminAuth middleware; synthetic SQLite in-memory only; no listener/main/network; proof issuer used directly, not password/TOTP input validation",
+  "cases": [
+    {
+      "body": {
+        "data": {
+          "enabled_rate": "100.0%",
+          "enabled_users": 2,
+          "total_users": 2
+        },
+        "message": "",
+        "success": true
+      },
+      "case": "stats-scoped-users-enabled-factor-independent",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "code": "AUTH_INSUFFICIENT_PRIVILEGE",
+        "message": "Unauthorized, insufficient privileges",
+        "message_key": "Unauthorized, insufficient privileges",
+        "success": false
+      },
+      "case": "stats-router-role-1",
+      "http_status": 403
+    },
+    {
+      "body": {
+        "data": {
+          "enabled_rate": "50.0%",
+          "enabled_users": 2,
+          "total_users": 4
+        },
+        "message": "",
+        "success": true
+      },
+      "case": "stats-router-role-10",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "data": {
+          "enabled_rate": "40.0%",
+          "enabled_users": 2,
+          "total_users": 5
+        },
+        "message": "",
+        "success": true
+      },
+      "case": "stats-router-role-100",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "code": "AUTH_UNAUTHORIZED",
+        "message": "Unauthorized, invalid access token",
+        "message_key": "Unauthorized, invalid access token",
+        "success": false
+      },
+      "case": "stats-router-anonymous",
+      "http_status": 401
+    },
+    {
+      "body": {
+        "message": "Invalid user ID",
+        "message_key": "Invalid user ID",
+        "success": false
+      },
+      "case": "twofa-invalid-id-0",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "message": "Invalid user ID",
+        "message_key": "Invalid user ID",
+        "success": false
+      },
+      "case": "twofa-invalid-id--1",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "message": "Invalid user ID",
+        "message_key": "Invalid user ID",
+        "success": false
+      },
+      "case": "twofa-invalid-id-bad",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "message": "User does not exist",
+        "message_key": "User does not exist",
+        "success": false
+      },
+      "case": "twofa-missing-before-proof",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "message": "User does not exist",
+        "message_key": "User does not exist",
+        "success": false
+      },
+      "case": "twofa-soft-target-before-proof",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "message": "No permission to change the 2FA settings of users at the same or higher level",
+        "message_key": "No permission to change the 2FA settings of users at the same or higher level",
+        "success": false
+      },
+      "case": "twofa-admin-target-role-10",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "message": "No permission to change the 2FA settings of users at the same or higher level",
+        "message_key": "No permission to change the 2FA settings of users at the same or higher level",
+        "success": false
+      },
+      "case": "twofa-admin-target-role-100",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "code": "SECURITY_PROOF_REQUIRED",
+        "message": "Additional verification required",
+        "success": false
+      },
+      "case": "twofa-no-proof",
+      "http_status": 403
+    },
+    {
+      "body": {
+        "code": "SECURITY_PROOF_CONTEXT_MISMATCH",
+        "message": "Verification does not match this action's details. Please verify again.",
+        "success": false
+      },
+      "case": "twofa-other-target-proof",
+      "http_status": 403
+    },
+    {
+      "body": {
+        "message": "Two-factor authentication is not enabled.",
+        "message_key": "Two-factor authentication is not enabled.",
+        "success": false
+      },
+      "case": "twofa-not-enabled-after-proof",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "code": "SECURITY_PROOF_CONSUMED",
+        "message": "This verification has already been used. Please verify again.",
+        "success": false
+      },
+      "case": "twofa-not-enabled-replay",
+      "http_status": 403
+    },
+    {
+      "active_sessions": 0,
+      "auth_version": 2,
+      "backup_rows": 0,
+      "body": {
+        "data": null,
+        "message": "Two-factor authentication reset",
+        "message_key": "Two-factor authentication reset",
+        "success": true
+      },
+      "case": "twofa-success-admin-lower-disabled",
+      "factor_rows": 0,
+      "http_status": 200,
+      "model_key_rows": 1,
+      "pat_rows": 1,
+      "quota": 321,
+      "used_quota": 17
+    },
+    {
+      "active_sessions": 0,
+      "auth_version": 2,
+      "backup_rows": 0,
+      "body": {
+        "data": null,
+        "message": "Two-factor authentication reset",
+        "message_key": "Two-factor authentication reset",
+        "success": true
+      },
+      "case": "twofa-success-root-peer",
+      "factor_rows": 0,
+      "http_status": 200,
+      "model_key_rows": 1,
+      "pat_rows": 1,
+      "quota": 321,
+      "used_quota": 17
+    },
+    {
+      "active_sessions": 0,
+      "auth_version": 2,
+      "backup_rows": 0,
+      "body": {
+        "data": null,
+        "message": "Two-factor authentication reset",
+        "message_key": "Two-factor authentication reset",
+        "success": true
+      },
+      "case": "twofa-success-root-self",
+      "factor_rows": 0,
+      "http_status": 200,
+      "model_key_rows": 1,
+      "pat_rows": 1,
+      "quota": 321,
+      "used_quota": 17
+    },
+    {
+      "body": {
+        "message": "Invalid parameters",
+        "message_key": "Invalid parameters",
+        "success": false
+      },
+      "case": "binding-invalid-id",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "message": "Invalid parameters",
+        "message_key": "Invalid parameters",
+        "success": false
+      },
+      "case": "binding-empty-type",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "message": "ID is empty!",
+        "message_key": "ID is empty!",
+        "success": false
+      },
+      "case": "binding-zero-id",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "message": "record not found",
+        "success": false
+      },
+      "case": "binding-missing-before-proof",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "message": "record not found",
+        "success": false
+      },
+      "case": "binding-soft-before-proof",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "message": "No permission to access users of same or higher level",
+        "message_key": "No permission to access users of same or higher level",
+        "success": false
+      },
+      "case": "binding-peer-before-proof",
+      "http_status": 200
+    },
+    {
+      "active_sessions": 1,
+      "auth_version": 1,
+      "body": {
+        "message": "success",
+        "success": true
+      },
+      "case": "binding-success-github-admin-lower",
+      "cleared": true,
+      "http_status": 200,
+      "quota": 321
+    },
+    {
+      "body": {
+        "message": "success",
+        "success": true
+      },
+      "case": "binding-already-empty-github-admin-lower",
+      "empty_clear_succeeds": true,
+      "http_status": 200
+    },
+    {
+      "active_sessions": 1,
+      "auth_version": 1,
+      "body": {
+        "message": "success",
+        "success": true
+      },
+      "case": "binding-success-github-root-self",
+      "cleared": true,
+      "http_status": 200,
+      "quota": 321
+    },
+    {
+      "body": {
+        "message": "success",
+        "success": true
+      },
+      "case": "binding-already-empty-github-root-self",
+      "empty_clear_succeeds": true,
+      "http_status": 200
+    },
+    {
+      "active_sessions": 1,
+      "auth_version": 1,
+      "body": {
+        "message": "success",
+        "success": true
+      },
+      "case": "binding-success-email-admin-lower",
+      "cleared": true,
+      "http_status": 200,
+      "quota": 321
+    },
+    {
+      "body": {
+        "message": "success",
+        "success": true
+      },
+      "case": "binding-already-empty-email-admin-lower",
+      "empty_clear_succeeds": true,
+      "http_status": 200
+    },
+    {
+      "active_sessions": 1,
+      "auth_version": 1,
+      "body": {
+        "message": "success",
+        "success": true
+      },
+      "case": "binding-success-email-root-self",
+      "cleared": true,
+      "http_status": 200,
+      "quota": 321
+    },
+    {
+      "body": {
+        "message": "success",
+        "success": true
+      },
+      "case": "binding-already-empty-email-root-self",
+      "empty_clear_succeeds": true,
+      "http_status": 200
+    },
+    {
+      "body": {
+        "message": "invalid binding type",
+        "success": false
+      },
+      "case": "binding-unknown-after-proof",
+      "http_status": 200
+    },
+    {
+      "body": {
+        "code": "SECURITY_PROOF_CONSUMED",
+        "message": "This verification has already been used. Please verify again.",
+        "success": false
+      },
+      "case": "binding-unknown-replay",
+      "http_status": 403
+    }
+  ],
+  "source": "f7561205e2b0da1ce72b885cd917b8baf07ffac0"
+}

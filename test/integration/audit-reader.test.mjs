@@ -42,7 +42,7 @@ if(imported.AuditReaderModule)test('audit reader enforces live authorization and
    assert.equal((await request('/api/audit?category=invalid')).status,401);
    const memberDenied=await request('/api/audit?category=invalid',tokens.member),permissionDenied=await request('/api/audit?category=invalid',tokens.admin);
    await allow();
-   assert.equal(memberDenied.status,403);assert.deepEqual(memberDenied.body,{success:false,message:'Unauthorized, insufficient privileges',code:'AUTH_INSUFFICIENT_PRIVILEGE'});
+   assert.equal(memberDenied.status,403);assert.deepEqual(memberDenied.body,{success:false,message:'Unauthorized, insufficient privileges',code:'AUTH_INSUFFICIENT_PRIVILEGE',message_key:'Unauthorized, insufficient privileges'});
    assert.equal(permissionDenied.status,403);assert.deepEqual(permissionDenied.body,{success:false,message:'Unauthorized, insufficient privileges'});
    const invalid=await request('/api/audit?category=invalid',tokens.admin);assert.equal(invalid.status,200);assert.deepEqual(invalid.body,{success:false,message:'Invalid audit filters'});
   });

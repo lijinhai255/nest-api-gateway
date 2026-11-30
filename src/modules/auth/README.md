@@ -52,3 +52,9 @@ U4本人注销复用无Auth循环依赖的AccountLifecycleService：原account.d
 U4关闭已有owner晚写：refresh先当前user行锁，再旧session锁和锁后DB实时时钟/当前版本复核，然后原同事务轮换；verify保留原密码/TOTP验证与消费，只把最终proof INSERT纳user→原credential重验的事务。Scopes仍数据库原grant，角色要求与旧proofIdentity同一纯函数复用，未增加动态PATscope。`SecurityActorIdentity`只收窄敏感事务参数类型（id/name/role/credential/version/scopes），AuthContext和客户端Bundle不增加生命周期字段或财务快照。其它已经在user锁内的主认证、MFA、OAuth、因素和PAT宿主保留原逻辑。
 
 指定会话撤销和revoke-others同样先锁当前user/原credential再写session，保持原404/计数及按匹配sid清Cookie；避免生命周期user→session与旧session→审计user-FK反序。永久真实PG屏障例在旧7eb两叶均捕获40P01，修复后Core先等待user、撤销完成后硬删除真实提交。logout/listSessions没有该审计FK写，不改。
+
+## U5 已实现管理员安全宿主
+
+TOTP reset和内置GitHub/email clear沿Admin>=10→PAT静态user:write→source参数/Scoped目标/层级→精确proof。目标层级只Root100例外或严格高于；proof仍由同一验证/消费实现管理，不新增动态PATscope。内置binding proof使用固定Go Unicode15 trim/simplelower及规范后32 UTF8bytes标准；非空unknown可签proof但无host能力。合法custom provider_id明确501且在因素/口令验证前返回，mixed/context错误是SECURITY_CONTEXT_INVALID400，不mint或消费因素。
+
+共享mutateAdminSecurity只接受服务器调用与可信provider SQL回调：GOshared→policy exclusive→原provider namespace→稳定users→原credential当前重验，真RC/当前层级后执行原DML，再完整actor/target/Key/认证/财务/rules末核。callback只收到冻结id/role/email/github_id和opaque plan，不收req或完整秘密行。Root自重置有意version++/撤原browser，以精确预期验证，不要求旧session继续有效、不签新Cookie。其它refresh/revoke/U4/登录算法不变。成功后兼容与GoAudit均best-effort；审计故障不制造可重试重置。

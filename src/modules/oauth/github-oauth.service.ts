@@ -1,4 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import {ConflictException,ForbiddenException,NotImplementedException, Injectable } from '@nestjs/common';
+import {normalizeAdminBindingType,parseAdminBindingInput,assertAdminSecurityTarget,classifyAdminBindingType,AdminUserSecurityBusinessError} from '../security/admin-user-security.protocol.js';
+import {recordAdminSecurityLegacy} from '../security/admin-user-security.integrity.js';
 import { randomUUID } from 'node:crypto';
 import { allocateAccountAffiliateCode } from '../../common/account-affiliate.js';
 import { ordinaryAccountPreferencesJSON } from '../../common/account-preferences.js';
@@ -282,32 +284,43 @@ export class GithubOAuthService {
         oauthError('OAUTH_USER_DELETED', 'User has been deleted'); if (user.status !== 1)
         oauthError('OAUTH_USER_DISABLED', 'User has been banned'); return user; }
     /**
-     * Root清除目标GitHub绑定，提交后才记录Go operation；不变更原凭证/角色策略。
-     * @param req Root浏览器/PAT与目标绑定proof，不能从body指定审计actor。
-     * @param id 经过路由校验的目标主键。
-     * @returns 提交并await一次best-effort审计后完成；保留源已有session，不新增自助解绑。
+     * 管理员清除已实现GitHub/email绑定；源Scoped目标/层级先于精确proof。
+     * @param req 当前Admin10浏览器/PAT，服务端冻结审计身份。
+     * @param rawId 原路由ID，认证必须先于source参数解析。
+     * @param rawType 原内置type；省略保留旧GitHub内部调用兼容。
+     * @returns 真正提交后记录一次best-effort成功事件，不发信/改版本/撤会话。
      */
-    async clearBinding(req: Request, id: number): Promise<void> {
-        // request/actor来自入场服务器事实；目标字段仅进入operation params。
-        const request = auditRequestFacts(req,"/api/user/:id/bindings/:binding_type");
-        const admission = await this.auth.requireRoot(req);
-        const auditFacts = {...captureSecurityAudit(req,admission,"/api/user/:id/bindings/:binding_type"),request};
-        const actor = await this.auth.consumeProof(req,'admin.user.binding.clear',{user_id:id,binding_type:'github'});
-        const target = (await this.database.query('SELECT github_id,username FROM users WHERE id=$1 AND deleted_at IS NULL',[id])).rows[0];
-        if (!target) oauthError('USER_NOT_FOUND','User not found',404);
-        await this.database.transaction(async(tx)=>{
-            await tx.query('SELECT pg_advisory_xact_lock_shared($1)',[GO_OPTIONS_LOCK]);
-            await lockGithubSubjects(tx,[String(target.github_id)]);
-            const rows = (await tx.query('SELECT * FROM users WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE',[[actor.user.id,id]])).rows;
-            const current = await this.auth.assertSecurityActor(tx,actor),user = rows.find(row=>Number(row.id)===id);
-            if(current.role!==100)oauthError('FORBIDDEN','Root permission required',403);
-            if(!user||user.deleted_at)oauthError('USER_NOT_FOUND','User not found',404);
-            if(user.github_id!==target.github_id)oauthError('OAUTH_ACCOUNT_CHANGED','Account bindings have changed. Start this operation again.');
-            await tx.query("DELETE FROM oauth_identity_claims WHERE provider='github' AND user_id=$1",[id]);
-            const updated = await tx.query("UPDATE users SET github_id='' WHERE id=$1 RETURNING github_id",[id]);
-            if(updated.rowCount!==1||updated.rows[0]?.github_id!=='')throw new Error('GitHub binding was not cleared');
-            await tx.query("INSERT INTO security_audit_events(user_id,event_key,params_json)VALUES($1,'user.binding_clear',$2)",[id,JSON.stringify({provider:'github',actor_id:actor.user.id})]);
+    async clearBinding(req:Request,rawId:unknown,rawType:unknown='github'):Promise<void>{
+        const request=auditRequestFacts(req,'/api/user/:id/bindings/:binding_type'),admission=await this.auth.requireUser(req,10),auditFacts={...captureSecurityAudit(req,admission,'/api/user/:id/bindings/:binding_type'),request};
+        const {targetId:id,bindingType}=parseAdminBindingInput(rawId,rawType),target=(await this.database.query('SELECT * FROM users WHERE id=$1 AND deleted_at IS NULL AND purged_at IS NULL',[id])).rows[0];
+        assertAdminSecurityTarget('binding_clear',admission.user.role,target?{id:Number(target.id),role:Number(target.role),deletedAt:null,purgedAt:null}:undefined);
+        // pre-proof目标名用于source管理审计，provider事实用于锁后稳定性复核。
+        const username=String(target!.username),originalEmail=String(target!.email),originalGithub=String(target!.github_id),subjects=(await this.database.query("SELECT subject FROM oauth_identity_claims WHERE provider='github' AND user_id=$1 ORDER BY subject",[id])).rows.map(row=>String(row.subject));
+        // Go RequireSecurityProof先判空header；复用Go空白规范器仅判空，绝不使用小写结果替换proof。
+        const proofHeader=req.headers['x-security-proof'];
+        if(proofHeader===undefined||typeof proofHeader==='string'&&normalizeAdminBindingType(proofHeader)==='')throw new ForbiddenException({code:'SECURITY_PROOF_REQUIRED',message:'Additional verification required'});
+        const actor=await this.auth.consumeProof(req,'admin.user.binding.clear',{user_id:id,binding_type:bindingType}),disposition=classifyAdminBindingType(bindingType);
+        if(disposition==='unsupported_builtin')throw new NotImplementedException('This binding provider is not implemented');
+        if(disposition==='unknown')throw new AdminUserSecurityBusinessError('invalid binding type',false);
+        // 支持集合是两个固定literal；没有从HTTP输入拼SQL列或假清其它provider。
+        const kind=bindingType==='github'?'github':'email';
+        await this.auth.mutateAdminSecurity(actor,id,kind,async tx=>{
+            if(kind==='github')await lockGithubSubjects(tx,[originalGithub,...subjects]);
+            else await lockNormalizedEmail(tx,originalEmail);
+        },async(tx,user)=>{
+            if(kind==='github'){
+                const currentSubjects=(await tx.query("SELECT subject FROM oauth_identity_claims WHERE provider='github' AND user_id=$1 ORDER BY subject",[id])).rows.map(row=>String(row.subject));
+                if(user.github_id!==originalGithub||JSON.stringify(currentSubjects)!==JSON.stringify(subjects))throw new ConflictException({code:'OAUTH_ACCOUNT_CHANGED',message:'Account bindings have changed. Start this operation again.'});
+                await tx.query("DELETE FROM oauth_identity_claims WHERE provider='github' AND user_id=$1 RETURNING subject",[id]);
+                const updated=await tx.query("UPDATE users SET github_id='' WHERE id=$1 RETURNING github_id",[id]);
+                if(updated.rowCount!==1||updated.rows.length!==1||updated.rows[0]?.github_id!=='')throw new Error('GitHub binding was not cleared');
+            }else{
+                if(user.email!==originalEmail)throw new ConflictException({code:'ACCOUNT_BINDING_CHANGED',message:'Account binding has changed. Please try again.'});
+                const updated=await tx.query("UPDATE users SET email='' WHERE id=$1 RETURNING email",[id]);
+                if(updated.rowCount!==1||updated.rows.length!==1||updated.rows[0]?.email!=='')throw new Error('Email binding was not cleared');
+            }
         });
-        await this.auth.recordSecurityAudit(auditFacts,'user.binding_clear',{bindingType:'github',username:String(target.username),verification_method:actor.proofMethod,...(id!==admission.user.id?{target_user_id:id}:{})},200,true);
+        await recordAdminSecurityLegacy(this.database,id,'user.binding_clear',{provider:bindingType,actor_id:actor.user.id});
+        await this.auth.recordSecurityAudit(auditFacts,'user.binding_clear',{bindingType,username,verification_method:actor.proofMethod,...(id!==admission.user.id?{target_user_id:id}:{})},200,true);
     }
 }

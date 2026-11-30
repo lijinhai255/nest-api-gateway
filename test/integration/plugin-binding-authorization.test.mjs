@@ -27,11 +27,11 @@ test('binding consumers enforce current policy and keep Root source/config bound
    const options=await request('/api/task_plugin_options',{token:adminToken});assert.equal(options.status,200);assert.ok(options.body.data.length>0);assert.equal(JSON.stringify(options.body).includes('server-only-binding-marker'),false);assert.equal(JSON.stringify(options.body).includes('source_hash'),false);
    const listed=await request('/api/request_plugin/instances',{token:adminToken});assert.equal(listed.status,200);assert.equal(listed.body.data.instances[0].config,null);assert.equal(JSON.stringify(listed.body).includes('server-only-binding-marker'),false);
    const full=await request('/api/request_plugin/instances',{token:rootToken});assert.equal(full.body.data.instances[0].config.marker,'server-only-binding-marker');
-   const denied=await request('/api/task_plugin_options',{token:memberToken});assert.equal(denied.status,403);assert.deepEqual(denied.body,{success:false,message:'Unauthorized, insufficient privileges',code:'AUTH_INSUFFICIENT_PRIVILEGE'});
+   const denied=await request('/api/task_plugin_options',{token:memberToken});assert.equal(denied.status,403);assert.deepEqual(denied.body,{success:false,message:'Unauthorized, insufficient privileges',code:'AUTH_INSUFFICIENT_PRIVILEGE',message_key:'Unauthorized, insufficient privileges'});
   });
   await suite.test('bind grant never substitutes Root source management or instance mutation',async()=>{
    for(const [path,method,body]of [['/api/plugin/task','GET'],['/api/plugin/task','POST',{source:'not-source'}],['/api/plugin/task/marketplace/sources','PUT',[]],['/api/request_plugin/instances','PUT',{instances:[]}],['/api/request_plugin/dry_run','POST',{}]]){
-    const denied=await request(path,{method,body,token:adminToken});assert.equal(denied.status,403);assert.deepEqual(denied.body,{success:false,message:'Unauthorized, insufficient privileges',code:'AUTH_INSUFFICIENT_PRIVILEGE'});
+    const denied=await request(path,{method,body,token:adminToken});assert.equal(denied.status,403);assert.deepEqual(denied.body,{success:false,message:'Unauthorized, insufficient privileges',code:'AUTH_INSUFFICIENT_PRIVILEGE',message_key:'Unauthorized, insufficient privileges'});
    }
   });
   await suite.test('request_plugins changes require sensitive_write but no additional task bind',async()=>{
@@ -44,7 +44,7 @@ test('binding consumers enforce current policy and keep Root source/config bound
   });
   await suite.test('real low-role PAT fails source role gate before its missing static scope on every new consumer',async()=>{
    const memberId=Number((await db.query("SELECT id FROM users WHERE username='member-fixture'")).rows[0].id),token=await pat(memberId,['channel:read']);
-   for(const [path,method,body]of [['/api/channel','PUT',{id,name:'never'}],['/api/task_plugin_options','GET'],['/api/request_plugin/instances','GET'],['/api/plugin/task','GET']]){const denied=await request(path,{method,body,token});assert.equal(denied.status,403);assert.deepEqual(denied.body,{success:false,message:'Unauthorized, insufficient privileges',code:'AUTH_INSUFFICIENT_PRIVILEGE'});}
+   for(const [path,method,body]of [['/api/channel','PUT',{id,name:'never'}],['/api/task_plugin_options','GET'],['/api/request_plugin/instances','GET'],['/api/plugin/task','GET']]){const denied=await request(path,{method,body,token});assert.equal(denied.status,403);assert.deepEqual(denied.body,{success:false,message:'Unauthorized, insufficient privileges',code:'AUTH_INSUFFICIENT_PRIVILEGE',message_key:'Unauthorized, insufficient privileges'});}
   });
   await suite.test('Root write-only PAT may conditionally change keys; missing static scope remains a separate source error',async()=>{
    const token=await pat(rootId,['channel:write']);const changed=await request('/api/channel',{method:'PUT',token,body:{id,key:'replacement-fixture-key'}});assert.equal(changed.status,200);assert.equal(changed.body.success,true);

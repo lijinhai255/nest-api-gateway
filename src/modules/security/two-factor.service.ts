@@ -1,3 +1,4 @@
+import {projectAdminTwoFAStats} from './admin-user-security.protocol.js';
 import { HttpException, Injectable } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { hash } from 'bcryptjs';
@@ -181,10 +182,10 @@ export class TwoFactorService {
     await client.query('UPDATE auth_flows SET consumed_at=now() WHERE id=$1', [row.flow_id]); return {user:row,facts};
   }
 
-  /** @returns 真实非软删用户与启用factor统计，百分比固定一位小数。 */
+  /** @returns 真实两个独立Scoped计数；分子不JOIN用户，按Go binary64 ties-even固定一位小数，不clamp。 */
   async stats() {
     const users = Number((await this.database.query('SELECT count(*) AS count FROM users WHERE deleted_at IS NULL')).rows[0]!.count);
     const enabled = Number((await this.database.query('SELECT count(*) AS count FROM two_fas WHERE is_enabled AND deleted_at IS NULL')).rows[0]!.count);
-    return { total_users: users, enabled_users: enabled, enabled_rate: `${(users ? enabled / users * 100 : 0).toFixed(1)}%` };
+    return projectAdminTwoFAStats(users,enabled);
   }
 }

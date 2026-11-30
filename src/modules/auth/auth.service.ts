@@ -3,11 +3,16 @@ import {
     ConflictException,
     ForbiddenException,
     Injectable,
+    HttpException,
+    NotImplementedException,
     Logger,
     NotFoundException,
     UnauthorizedException,
     type OnModuleInit,
 } from "@nestjs/common";
+import {assertAdminSecurityTarget,parseAdminSecurityTarget,parseAdminBindingProofContext,AdminUserSecurityBusinessError,AdminUserSecurityContextError} from "../security/admin-user-security.protocol.js";
+import {planAdminSecurityWrite,assertAdminSecurityWritten,recordAdminSecurityLegacy,type AdminSecurityWriteKind,type AdminSecurityWritePlan} from "../security/admin-user-security.integrity.js";
+import {GO_OPTIONS_LOCK} from "../../infrastructure/settings/go-options.js";
 import { createHash, randomBytes } from "node:crypto";
 import type { Request, Response } from "express";
 import type { SqlTransaction } from "../../infrastructure/database/database.types.js";
@@ -77,13 +82,21 @@ function digest(secret: string): string {
  */
 function canonicalContext(scope: string, input: unknown): string {
     if (!supportedScopes.has(scope)) throw new BadRequestException("Unsupported verification scope");
+    if(scope==='admin.user.binding.clear'){
+        try{
+            // 内置type规范化与custom识别复用固定Go协议；proof可签不等于业务host存在。
+            const parsed=parseAdminBindingProofContext(input);
+            if(parsed.kind==='custom_unsupported')throw new NotImplementedException('Custom OAuth binding verification is not implemented');
+            return JSON.stringify({binding_type:parsed.context.binding_type,user_id:parsed.context.user_id});
+        }catch(error){if(error instanceof AdminUserSecurityContextError)throw new BadRequestException({code:'SECURITY_CONTEXT_INVALID',message:'The action details are invalid.'});throw error;}
+    }
     input ??= {};
     if (typeof input !== "object" || Array.isArray(input)) throw new BadRequestException("Verification context is required");
     // context 仅允许下面逐一列出的 JSON 字段，避免模糊匹配和原型字段混淆。
     const context = input as Record<string, unknown>;
     // 长期令牌上下文只绑定已规范化的授权集合/期限/所有权目标。
     const fields =
-        scope === "account.binding.bind" ? context.provider === "github" ? ["provider"] : ["email", "provider"] : scope === "admin.user.binding.clear" ? ["binding_type", "user_id"] : scope === "access_token.generate"
+        scope === "account.binding.bind" ? context.provider === "github" ? ["provider"] : ["email", "provider"] : scope === "access_token.generate"
             ? ["expires_at", "scopes"]
             : scope === "access_token.update"
               ? ["scopes", "token_id"]
@@ -104,7 +117,6 @@ function canonicalContext(scope: string, input: unknown): string {
         throw new BadRequestException("Invalid verification context");
     for (const field of fields) {
         if (field === "provider") { if (!["email", "github"].includes(String(context[field]))) throw new BadRequestException("Unsupported binding provider"); }
-        else if (field === "binding_type") { if (context[field] !== "github") throw new BadRequestException("Unsupported binding provider"); }
         else if (field === "email") { context[field] = normalizeEmail(context[field]); if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/u.test(String(context[field]))) throw new BadRequestException("Invalid verification context"); }
         else if (field === "scopes") context[field] = normalizeScopeNames(context[field]);
         else if (field === "legacy") {
@@ -1073,31 +1085,57 @@ export class AuthService implements OnModuleInit {
         return true;
     } }
 
-    /** @param req root与绑定目标proof；@param target 用户ID；锁内重验root身份并重置目标factor；Go允许root管理自身。 */
-    async adminDisableFactor(req: Request, target: number) {
-        const requestFacts = auditRequestFacts(req,"/api/user/:id/2fa");
-        const admission = await this.requireRoot(req);
-        const auditFacts = {...captureSecurityAudit(req,admission,"/api/user/:id/2fa"),request:requestFacts};
-        const targetUser = (await this.database.query("SELECT id,role,username FROM users WHERE id=$1 AND deleted_at IS NULL", [target]))
-            .rows[0];
-        if (!targetUser) throw new NotFoundException("User not found");
-        const identity = await this.consumeProof(req, "admin.user.2fa.disable", { user_id: target });
-        await this.database.transaction(async (client) => {
-            const actor = await this.assertSecurityActor(client, identity);
-            if (Number(actor.role) !== 100) throw new ForbiddenException("Root permission required");
-            const locked = (
-                await client.query("SELECT id,role FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE", [target])
-            ).rows[0];
-            if (!locked) throw new NotFoundException("User not found");
-            await this.factors.disable(client, target);
-            await client.query("UPDATE users SET auth_version=auth_version+1 WHERE id=$1", [target]);
-            await client.query("UPDATE auth_sessions SET revoked=true WHERE user_id=$1", [target]);
-            await client.query(
-                "INSERT INTO security_audit_events(user_id,event_key,params_json) VALUES($1,'user.2fa_disable',$2)",
-                [identity.user.id, JSON.stringify({ target_user_id: target })],
-            );
+    /**
+     * 已实现Admin安全写的共享同池宿主，不导入OAuth/Recovery服务或另写proof。
+     * @param identity 已消费精确proof的真实身份；原grant在首次await前固定。
+     * @param targetId 已通过source预读的安全目标ID。
+     * @param kind 固定TOTP/GitHub/email分支。
+     * @param lockNamespaces 仅服务器提供的现有provider命名空间SQL，在user锁之前执行。
+     * @param action 原宿主实际DML；不能自行提交、发信或另开池。
+     * @returns 全部当前身份及完整终态验证并提交；故意Root自重置按expected核验。
+     */
+    async mutateAdminSecurity(identity:AuthContext,targetId:number,kind:AdminSecurityWriteKind,lockNamespaces:(client:SqlTransaction)=>Promise<void>,action:(client:SqlTransaction,target:Readonly<{id:number;role:number;email:string;github_id:string}>,plan:AdminSecurityWritePlan)=>Promise<void>):Promise<void>{
+        // frozen只保留Auth敏感事务需要的原credential，不把公开权限/财务当授权来源。
+        const frozen:SecurityActorIdentity=Object.freeze({user:Object.freeze({id:identity.user.id,username:identity.user.username,role:identity.user.role}),sessionId:identity.sessionId,credentialKind:identity.credentialKind,accessTokenId:identity.accessTokenId,authVersion:identity.authVersion,...(identity.scopes?{scopes:Object.freeze([...identity.scopes])}:{})});
+        try{await this.database.transaction(async client=>{
+            await client.query('SELECT pg_advisory_xact_lock_shared($1)',[GO_OPTIONS_LOCK]);
+            await this.authorization.lockPolicy(client,'exclusive');
+            await lockNamespaces(client);
+            // ids稳定升序，避免Root/目标互相操作时按请求先后形成用户行锁环。
+            const ids=[...new Set([frozen.user.id,targetId])].sort((a,b)=>a-b),rows=(await client.query('SELECT * FROM users WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE',[ids])).rows;
+            // rows仍锁完整actor/target；Scoped缺失传undefined，不把pg Date强断言给纯协议。
+            const actor=await this.assertSecurityActor(client,frozen),target=rows.find(row=>Number(row.id)===targetId&&row.deleted_at===null&&row.purged_at===null);
+            if(Number(actor.role)<10)throw new ForbiddenException({code:'AUTH_INSUFFICIENT_PRIVILEGE',message:'Unauthorized, insufficient privileges'});
+            await this.authorization.assertPermissions(client,{id:Number(actor.id),role:Number(actor.role)},[]);
+            assertAdminSecurityTarget(kind==='twofa'?'twofa_disable':'binding_clear',Number(actor.role),target?{id:Number(target.id),role:Number(target.role),deletedAt:target.deleted_at as string|null,purgedAt:target.purged_at as string|null}:undefined);
+            const plan=await planAdminSecurityWrite(client,this.authorization,frozen.user.id,targetId,kind);
+            await action(client,Object.freeze({id:Number(target!.id),role:Number(target!.role),email:String(target!.email),github_id:String(target!.github_id)}),plan);
+            if(kind!=='twofa'||targetId!==frozen.user.id)await this.assertSecurityActor(client,frozen);
+            await assertAdminSecurityWritten(client,this.authorization,plan);
+        });}catch(error){if(error instanceof HttpException||error instanceof AdminUserSecurityBusinessError)throw error;throw new Error('Admin security operation could not be completed');}
+    }
+
+    /**
+     * 按Go目标/层级先于proof重置真实TOTP，事务后才记录成功管理审计。
+     * @param req Admin10+原浏览器/PAT及目标bound proof。
+     * @param rawTarget 原始路由ID，认证先于解析，不由Pipe抢先400。
+     * @returns 真实提交，不签新浏览器凭证/Cookie；source业务错误由Controller投影200。
+     */
+    async adminDisableFactor(req:Request,rawTarget:unknown):Promise<void>{
+        const requestFacts=auditRequestFacts(req,'/api/user/:id/2fa'),admission=await this.requireUser(req,10),auditFacts={...captureSecurityAudit(req,admission,'/api/user/:id/2fa'),request:requestFacts};
+        const target=parseAdminSecurityTarget(rawTarget,'twofa_disable'),targetUser=(await this.database.query('SELECT * FROM users WHERE id=$1 AND deleted_at IS NULL AND purged_at IS NULL',[target])).rows[0];
+        assertAdminSecurityTarget('twofa_disable',admission.user.role,targetUser?{id:Number(targetUser.id),role:Number(targetUser.role),deletedAt:null,purgedAt:null}:undefined);
+        const identity=await this.consumeProof(req,'admin.user.2fa.disable',{user_id:target});
+        await this.mutateAdminSecurity(identity,target,'twofa',async()=>{},async(client,_user,plan)=>{
+            const factor=(await client.query('SELECT id FROM two_fas WHERE user_id=$1 AND is_enabled AND deleted_at IS NULL FOR UPDATE',[target])).rows[0];
+            if(!factor)throw new AdminUserSecurityBusinessError('Two-factor authentication is not enabled.');
+            await this.factors.disable(client,target);
+            const updated=await client.query('UPDATE users SET auth_version=$2 WHERE id=$1 RETURNING auth_version',[target,plan.nextVersion]);
+            if(updated.rowCount!==1||updated.rows.length!==1||Number(updated.rows[0]?.auth_version)!==plan.nextVersion)throw new Error('Admin TOTP version was not persisted');
+            await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1',[target]);
         });
-        await this.recordSecurityAudit(auditFacts,"user.2fa_disable",{username:String(targetUser.username),verification_method:identity.proofMethod,...(target!==admission.user.id?{target_user_id:target}:{})},200,true);
+        await recordAdminSecurityLegacy(this.database,identity.user.id,'user.2fa_disable',{target_user_id:target});
+        await this.recordSecurityAudit(auditFacts,'user.2fa_disable',{username:String(targetUser!.username),verification_method:identity.proofMethod,...(target!==admission.user.id?{target_user_id:target}:{})},200,true);
     }
 
     /**
