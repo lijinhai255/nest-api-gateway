@@ -1,0 +1,59 @@
+src/modules/security/README.md
+  s_e6eaad37b04dd0::t_25949c6163fc9e 25,43-48
+test/unit/auth-permissions-u2.test.mjs
+  s_862e82700784cc::t_5b4c9489c7c4fb 1-36,44
+  s_e6eaad37b04dd0::t_c242b81b13ec6b 37-43
+src/modules/auth/auth.types.ts
+  s_e6eaad37b04dd0::t_9cc4d8155b7474 36,49
+src/modules/auth/README.md
+  s_e6eaad37b04dd0::t_25949c6163fc9e 17,27-32
+src/modules/security/access-token-auth.ts
+  s_e6eaad37b04dd0::t_9cc4d8155b7474 15,30
+  s_e6eaad37b04dd0::t_25949c6163fc9e 12
+test/integration/access-token-authorization-u2.test.mjs
+  s_e6eaad37b04dd0::t_0e1ff788803993 1-57,104-126
+  s_862e82700784cc::t_8fd2abda2d1a4b 83-95
+  s_862e82700784cc::t_e5f092f8e66c5f 58-82,96-103
+src/modules/auth/auth.service.ts
+  s_e6eaad37b04dd0::t_25949c6163fc9e 757,760
+  s_e6eaad37b04dd0::t_9cc4d8155b7474 28,111,132,142,204,209-222,331-332,365,557,568,780,1093
+docs/superpowers/plans/2026-12-01-auth-u2-core.md
+  s_e6eaad37b04dd0::t_97fd7dfaa7866c 1-13
+  s_e6eaad37b04dd0::t_d57ee1111f5462 16-24
+  s_862e82700784cc::t_295bb2911df170 14-15
+src/modules/auth/auth.module.ts
+  s_e6eaad37b04dd0::t_9cc4d8155b7474 2,17
+src/modules/security/access-tokens.service.ts
+  s_e6eaad37b04dd0::t_ce0ea0406dccad 105-107
+  s_862e82700784cc::t_2225b4d0db3e8f 8-9,15-16,39,56,64-65,68-70,73-78,80,99,102-103,108-114,116,120-149
+  s_e6eaad37b04dd0::t_1665741abca1bd 150
+src/modules/security/access-token-policy.ts
+  s_e6eaad37b04dd0::t_ce0ea0406dccad 3-4,200-215,218-221,223-232,235-240,249-250
+test/integration/auth-permissions-u2.test.mjs
+  s_862e82700784cc::t_153e0c1bce967a 1-2,4-10,12-60,88-90
+  s_e6eaad37b04dd0::t_041b3c42c2fcfc 3,11,61-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0c0d1dc92698fa79f38999dd98aaebab3f12ce50",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
