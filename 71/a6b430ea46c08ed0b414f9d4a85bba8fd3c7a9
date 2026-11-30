@@ -1,0 +1,66 @@
+src/modules/notifications/README.md
+  s_e6eaad37b04dd0::t_7076b657ced754 11
+docs/superpowers/plans/2026-11-30-auth-recovery-mail.md
+  s_e6eaad37b04dd0::t_24a4748f8a3bcc 1-2,4-23,28-34,39-45,51-53,55-57
+  s_e6eaad37b04dd0::t_8795b24bc40ce3 3,24-27,35-38,46-50,54,58-71
+src/modules/recovery/recovery.module.ts
+  s_e6eaad37b04dd0::t_bdf93f64b84d36 9-10,13
+test/unit/auth-recovery-policy.test.mjs
+  s_e6eaad37b04dd0::t_cc64decb7b3ef5 36-43
+src/modules/users/users.service.ts
+  s_e6eaad37b04dd0::t_3626c1dde845ef 181-182
+  s_e6eaad37b04dd0::t_087d1238c13ae7 11-12,160-161,172,177-180,183-186,212-213,216-217,231-232
+test/integration/email-binding.test.mjs
+  s_e6eaad37b04dd0::t_8056db832ee284 8,65-83
+  s_e6eaad37b04dd0::t_e233a62553215c 86
+  s_e6eaad37b04dd0::t_5f1d47e0fdf097 1-7,9-33,35-64,84,93-99
+  s_e6eaad37b04dd0::t_b663590a4cafb2 34
+  s_e6eaad37b04dd0::t_90b459aa9a931b 85,87-92
+src/modules/auth/auth.controller.ts
+  h_490cfe78535d7b 1-4,8,10-13,17-18,20-22,26-27,39-41,44,53,55-56,60,63-68,71,73,83,85,88-89,91,95,97-98,101-102,105-109,114,116,125,127,129-131,133,142,144,148,156-159,162,171-174,176-177,186,188-190,193-194,196-198,200,202-208,210-217,219-221,225
+  s_e6eaad37b04dd0::t_e3a0a9ad43e754 209
+  s_e6eaad37b04dd0::t_aadd6a92a72729 7,9,14,16,19,23,29-33,35-38,42-43,45,47-52,54,57-59,61-62,69-70,72,74,76-82,84,86-87,90,92,94,96,99-100,103-104,110-113,115,117,119-124,126,128,132,134,136-141,143,145-147,149,151-155,160-161,163,165-170,175,178,180-185,187,191-192,195,199,201,218,222-224,226
+src/modules/recovery/README.md
+  s_e6eaad37b04dd0::t_0dc59b65108aca 3,9,11-13
+src/modules/recovery/email-binding.service.ts
+  s_e6eaad37b04dd0::t_c671ce8e022944 1,31,69-80,83-84,90-91,94-95,97-98,101-102,110-111
+  s_e6eaad37b04dd0::t_bdf93f64b84d36 2-30,32-68,81-82,85-89,92-93,96,99-100,103-109,112-113
+test/integration/account-recovery.test.mjs
+  s_e6eaad37b04dd0::t_09e7e12ce4717c 40
+src/modules/auth/auth.service.ts
+  s_e6eaad37b04dd0::t_e24dff75a30ebb 391
+  h_490cfe78535d7b 7-20,29-35,37-43,52,63,65,71-74,76-78,80-88,93-99,101-102,109-390,392-521,523-526,528-556,558-949,951-955,957-1007,1009-1041
+  s_e6eaad37b04dd0::t_087d1238c13ae7 21,36,70,90-92
+  s_e6eaad37b04dd0::t_d6e82de4a9389a 1-6,28,44,51,53,64,66-69,75,79,89,100,103,950,956,1008
+test/unit/recovery-policy.test.mjs
+  s_e6eaad37b04dd0::t_cc64decb7b3ef5 22
+src/modules/recovery/recovery.service.ts
+  s_e6eaad37b04dd0::t_85625b11ca3012 1,48
+src/modules/recovery/recovery-policy.ts
+  s_e6eaad37b04dd0::t_e24dff75a30ebb 35-36
+src/modules/recovery/email-binding.controller.ts
+  s_e6eaad37b04dd0::t_bdf93f64b84d36 1-19
+src/modules/auth/README.md
+  s_e6eaad37b04dd0::t_0dc59b65108aca 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71a6b430ea46c08ed0b414f9d4a85bba8fd3c7a9",
+  "prompts": {},
+  "humans": {
+    "h_490cfe78535d7b": {
+      "author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  },
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
