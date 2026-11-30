@@ -1,0 +1,162 @@
+src/modules/users/users.controller.ts
+  s_e6eaad37b04dd0::t_2591ed5c21d6fe 9,50,144-146,151,190-193,196-200
+src/modules/account-lifecycle/README.md
+  s_e6eaad37b04dd0::t_d055a62402a19f 1-2,4-13
+  s_862e82700784cc::t_eb4f9aa61de272 3
+src/modules/task-runtime/README.md
+  s_e6eaad37b04dd0::t_747a9124b56bb1 11-12
+src/modules/auth/auth.service.ts
+  s_e6eaad37b04dd0::t_565d102a1a55aa 494-507,660-665,678-679,794-799,804,807
+  s_e6eaad37b04dd0::t_91cce107cf28ba 32,1200
+  s_e6eaad37b04dd0::t_6e8ff0be6aebba 6,21,31,37-38,903,1178,1188-1198
+  s_e6eaad37b04dd0::t_256d8217d212e8 141,153
+  s_e6eaad37b04dd0::t_5a050979902399 849-850,871-872
+test/fixtures/user-delete-go-golden_test.go.txt
+  s_e6eaad37b04dd0::t_8a3d42d2a7eb24 1-73
+src/modules/account-lifecycle/account-lifecycle.policy.ts
+  s_e6eaad37b04dd0::t_99140e4ad2ad27 1-39
+test/integration/user-lifecycle-views.test.mjs
+  s_e6eaad37b04dd0::t_2e9258e65664a3 1-18,20-35
+  s_862e82700784cc::t_562ac3730077bc 19
+src/infrastructure/database/entities/identity.entities.ts
+  s_862e82700784cc::t_283333aecd5c9b 20,44,52,58-59
+test/integration/user-lifecycle-entities.test.mjs
+  s_862e82700784cc::t_b2078ad42eac47 1-31
+src/modules/task-runtime/task-jobs.service.ts
+  s_e6eaad37b04dd0::t_2054286c913fe6 119-122
+  s_e6eaad37b04dd0::t_d2e4af4c3c7c40 7,96-118,123-124,184-186
+test/integration/user-delete-identity-u4.test.mjs
+  s_862e82700784cc::t_f7a9e769aca9c7 1-31,34-46,48-53
+  s_862e82700784cc::t_ea89f7dbd9bde3 32-33,47
+src/modules/users/README.md
+  s_e6eaad37b04dd0::t_87ad43cb980fa6 22,58-62,64-65
+  s_862e82700784cc::t_470c1ff9e656ee 63
+src/modules/account-lifecycle/account-lifecycle.service.ts
+  s_e6eaad37b04dd0::t_d055a62402a19f 19
+  s_e6eaad37b04dd0::t_b4b31d2163c312 54-55,89-94
+  s_862e82700784cc::t_63c7b1961d7c66 1-18,20-51,56-88,95-110
+  s_e6eaad37b04dd0::t_43ef3c4563ba9b 52-53
+src/modules/recovery/README.md
+  s_e6eaad37b04dd0::t_87ad43cb980fa6 18-21
+src/modules/security/README.md
+  s_e6eaad37b04dd0::t_87ad43cb980fa6 9,53-54
+test/unit/provider.test.mjs
+  s_e6eaad37b04dd0::t_6dbc78688b66f2 129-132,134-141
+src/modules/users/user-admin.audit.ts
+  s_e6eaad37b04dd0::t_256d8217d212e8 16-18,46,51-52,57,71
+src/modules/key-usage/key-usage.service.ts
+  s_e6eaad37b04dd0::t_35fcca0664deb6 26,32
+src/modules/oauth/github-identity.store.ts
+  s_862e82700784cc::t_b72fdc03c5adcd 7,12,15
+src/modules/auth/README.md
+  s_e6eaad37b04dd0::t_87ad43cb980fa6 49-52
+  s_862e82700784cc::t_470c1ff9e656ee 53-54
+docs/superpowers/plans/2026-12-01-user-account-lifecycle-core.md
+  s_e6eaad37b04dd0::t_8a3d42d2a7eb24 1-30,34-56,63-69,76-89,92
+  s_862e82700784cc::t_348888dd661006 90
+  s_862e82700784cc::t_3fea4737d2c0db 31-33,57-62,70-75,91,93
+src/modules/auth/auth.module.ts
+  s_e6eaad37b04dd0::t_6e8ff0be6aebba 1,19
+src/modules/security/session.controller.ts
+  s_e6eaad37b04dd0::t_91cce107cf28ba 4,39
+  s_e6eaad37b04dd0::t_6e8ff0be6aebba 38
+src/modules/oauth/README.md
+  s_e6eaad37b04dd0::t_87ad43cb980fa6 58-59
+test/integration/user-delete-owner-writers.test.mjs
+  s_862e82700784cc::t_63c7b1961d7c66 1-36
+src/infrastructure/database/entities/key.entities.ts
+  s_862e82700784cc::t_283333aecd5c9b 9-10,21,33,37
+database/migrations/030-user-lifecycle.sql
+  s_e6eaad37b04dd0::t_a79bb749b1ca78 1-23
+src/modules/users/users.service.ts
+  s_e6eaad37b04dd0::t_256d8217d212e8 22-23,42,44,103,179,245,348,352,399-404,406-417,421-423,427-428
+  s_e6eaad37b04dd0::t_5b4c37cd700672 418-420,424
+  s_e6eaad37b04dd0::t_ae578f5be8d277 429
+test/integration/user-delete-u4.test.mjs
+  s_e6eaad37b04dd0::t_7a0e2b80bcb657 16-88,92
+  s_e6eaad37b04dd0::t_cc4c1a2467067b 1-15,89-91,93-94
+src/common/account-affiliate.ts
+  s_862e82700784cc::t_b72fdc03c5adcd 30-31
+test/integration/user-delete-session-order.test.mjs
+  s_e6eaad37b04dd0::t_5a050979902399 1-33
+test/integration/user-lifecycle-dispatch.test.mjs
+  s_e6eaad37b04dd0::t_24740f2ab33428 14,26-39
+  s_862e82700784cc::t_402a8b92a633ea 25,42
+  s_e6eaad37b04dd0::t_92a6ca0705db93 1-13,16-24,40-41,43-44
+  s_e6eaad37b04dd0::t_88678d58965fca 15
+test/unit/account-lifecycle-policy.test.mjs
+  s_862e82700784cc::t_eced115a45803b 8,16-18
+  s_e6eaad37b04dd0::t_84c0fc159b6ef2 1-7,9-15,19-32
+src/modules/users/users.module.ts
+  s_e6eaad37b04dd0::t_6e8ff0be6aebba 1,12
+test/integration/account-lifecycle-core.test.mjs
+  s_862e82700784cc::t_bf11279eb5f6e5 99-138
+  s_862e82700784cc::t_d98abb5e974172 9,26,43,86-91
+  s_e6eaad37b04dd0::t_e572216c18efb5 93-98
+  s_e6eaad37b04dd0::t_84c0fc159b6ef2 1-8,10-25,27-42,44-85,92,139-140
+src/modules/account-lifecycle/account-lifecycle.types.ts
+  s_e6eaad37b04dd0::t_99140e4ad2ad27 1-43
+src/modules/account-lifecycle/account-lifecycle.integrity.ts
+  s_e6eaad37b04dd0::t_a79bb749b1ca78 1-31,37-44,47,50-83,86,89-90
+  s_e6eaad37b04dd0::t_beff1fe447ed99 32-36,84-85,87-88
+  s_e6eaad37b04dd0::t_d055a62402a19f 45-46,48-49
+test/fixtures/go-user-delete-golden.json
+  s_e6eaad37b04dd0::t_8a3d42d2a7eb24 1-50
+src/modules/oauth/github-oauth.service.ts
+  s_862e82700784cc::t_b72fdc03c5adcd 268,281
+src/modules/usage/usage.service.ts
+  s_e6eaad37b04dd0::t_35fcca0664deb6 21-22,207
+test/integration/users.test.mjs
+  s_e6eaad37b04dd0::t_87ad43cb980fa6 153
+docs/superpowers/plans/2026-12-01-user-delete-u4-host.md
+  s_e6eaad37b04dd0::t_b2348701a9a996 1-13
+  s_e6eaad37b04dd0::t_7080fe7c72227a 14-19
+src/modules/recovery/recovery.service.ts
+  s_862e82700784cc::t_b72fdc03c5adcd 70
+  s_e6eaad37b04dd0::t_a9996d795cf55c 100-110,115-116
+src/modules/account-lifecycle/account-lifecycle.namespaces.ts
+  s_e6eaad37b04dd0::t_99140e4ad2ad27 1-24
+src/modules/task-runtime/task-history.service.ts
+  s_e6eaad37b04dd0::t_35fcca0664deb6 29-30
+test/integration/security-sessions.test.mjs
+  s_e6eaad37b04dd0::t_87ad43cb980fa6 92-93
+src/modules/recovery/email-ownership.ts
+  s_862e82700784cc::t_b72fdc03c5adcd 14
+README.md
+  s_e6eaad37b04dd0::t_71fc15a92600bb 38
+  s_e6eaad37b04dd0::t_408a7bb32db7db 14,24,30,36-37
+src/modules/auth/auth.types.ts
+  s_e6eaad37b04dd0::t_6e8ff0be6aebba 54-63
+docs/superpowers/plans/2026-11-30-go-nest-full-parity.md
+  s_862e82700784cc::t_18079973de7288 291-294
+docs/superpowers/plans/2026-11-30-user-administration-authorization.md
+  s_862e82700784cc::t_c2cf7df506b63d 213-216
+src/modules/account-lifecycle/account-lifecycle.module.ts
+  s_e6eaad37b04dd0::t_07466ae1e4c4d9 1-7
+test/integration/github-oauth-upgrade.test.mjs
+  s_862e82700784cc::t_c60eded43266c0 8-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aa31aaa1e92069693c3d385a8abbcd1cc7b37315",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
