@@ -22,6 +22,9 @@ import { verifyAccountPassword, hashGoAccountPassword } from "./account-password
 import { normalizeEmail } from "../recovery/recovery-policy.js";
 import { BillingService } from "../billing/billing.service.js";
 import { lockSetup, markSetup, persistSetupModes, readSetupStatus, repairSetupMarker, type SetupStatus } from "./setup-state.js";
+import type { PrimaryLoginFacts } from "../oauth/oauth.types.js";
+import { lockGithubSubjects, migrateGithubIdentity } from "../oauth/github-identity.store.js";
+import { AccountMailService } from "../notifications/account-mail.service.js";
 
 /** accessLifetime 是访问凭证有效期，单位秒。 */
 const accessLifetime = 600;
@@ -35,6 +38,7 @@ const supportedScopes = new Set([
     "admin.user.delete",
     "admin.user.manage",
     "account.password.change",
+    "account.password.set",
     "account.delete",
     "account.binding.bind",
     "access_token.generate",
@@ -44,6 +48,7 @@ const supportedScopes = new Set([
     "2fa.disable",
     "2fa.backup_codes.regenerate",
     "admin.user.2fa.disable",
+    "admin.user.binding.clear",
 ]);
 
 /**
@@ -70,7 +75,7 @@ function canonicalContext(scope: string, input: unknown): string {
     const context = input as Record<string, unknown>;
     // 长期令牌上下文只绑定已规范化的授权集合/期限/所有权目标。
     const fields =
-        scope === "account.binding.bind" ? ["email", "provider"] : scope === "access_token.generate"
+        scope === "account.binding.bind" ? context.provider === "github" ? ["provider"] : ["email", "provider"] : scope === "admin.user.binding.clear" ? ["binding_type", "user_id"] : scope === "access_token.generate"
             ? ["expires_at", "scopes"]
             : scope === "access_token.update"
               ? ["scopes", "token_id"]
@@ -90,7 +95,8 @@ function canonicalContext(scope: string, input: unknown): string {
     if (Object.keys(context).sort().join(",") !== [...fields].sort().join(","))
         throw new BadRequestException("Invalid verification context");
     for (const field of fields) {
-        if (field === "provider") { if (context[field] !== "email") throw new BadRequestException("Unsupported binding provider"); }
+        if (field === "provider") { if (!["email", "github"].includes(String(context[field]))) throw new BadRequestException("Unsupported binding provider"); }
+        else if (field === "binding_type") { if (context[field] !== "github") throw new BadRequestException("Unsupported binding provider"); }
         else if (field === "email") { context[field] = normalizeEmail(context[field]); if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/u.test(String(context[field]))) throw new BadRequestException("Invalid verification context"); }
         else if (field === "scopes") context[field] = normalizeScopeNames(context[field]);
         else if (field === "legacy") {
@@ -121,6 +127,7 @@ export class AuthService implements OnModuleInit {
      * @param critical Go配置的IP/用户关键请求固定窗。
      * @param secrets 解密当前Go认证配置，不把选项明文发送给浏览器。
      * @param billing 首次Root固定资金的唯一写入口，不使用注册奖励宿主。
+     * @param mail 共享唯一账号邮件服务，绑定/迁移提交后才发送通知。
      * @throws PUBLIC_ORIGIN 缺失或不是标准 HTTP(S) origin 时阻止启动。
      */
     constructor(
@@ -129,6 +136,7 @@ export class AuthService implements OnModuleInit {
         private readonly critical: CriticalRateLimitService,
         private readonly secrets: SecretsService,
         private readonly billing: BillingService,
+        private readonly mail: AccountMailService,
     ) {
         // configuredOrigin 来自环境，仅允许一个精确浏览器来源。
         const configuredOrigin = process.env.PUBLIC_ORIGIN;
@@ -184,8 +192,9 @@ export class AuthService implements OnModuleInit {
             aff_quota: integer("aff_quota"),
             aff_history_quota: integer("aff_history_quota"),
             email: String(row.email ?? ""),
+            github_id: String(row.github_id ?? ""),
             remark: String(row.remark ?? ""),
-            has_password: true,
+            has_password: Boolean(row.password_hash),
             setting: JSON.stringify(setting),
             sidebar_modules: typeof setting.sidebar_modules === "string" ? setting.sidebar_modules : "",
             permissions: {
@@ -300,6 +309,7 @@ export class AuthService implements OnModuleInit {
      * @param req 用于记录直接来源 IP 和用户代理的请求。
      * @param row 已认证 users 行。
      * @param expiresAt 可选原会话绝对过期时间；刷新不得无限延期。
+     * @param loginMethod 真实主认证方式，省略时保留原会话方法或默认password。
      * @returns 严格前端 bundle 与仅用于 Cookie 的 refresh 明文。
      */
     private async issueSession(
@@ -307,6 +317,7 @@ export class AuthService implements OnModuleInit {
         req: Request,
         row: Record<string, unknown>,
         expiresAt?: Date,
+        loginMethod = String(row.session_login_method ?? row.login_method ?? "password"),
     ): Promise<{ bundle: AuthBundle; refresh: string }> {
         // access/refresh/sid 独立随机生成，数据库仅保存凭证摘要。
         const access = randomBytes(32).toString("base64url");
@@ -320,7 +331,7 @@ export class AuthService implements OnModuleInit {
         const ip = req.ip ?? req.socket?.remoteAddress ?? "";
         const userAgent = String(req.headers["user-agent"] ?? "").slice(0, 512);
         await client.query(
-            "INSERT INTO auth_sessions(id,user_id,access_hash,refresh_hash,access_expires_at,expires_at,ip,user_agent,user_auth_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+            "INSERT INTO auth_sessions(id,user_id,access_hash,refresh_hash,access_expires_at,expires_at,ip,user_agent,user_auth_version,login_method) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
             [
                 sid,
                 row.id,
@@ -331,6 +342,7 @@ export class AuthService implements OnModuleInit {
                 ip,
                 userAgent,
                 row.auth_version,
+                loginMethod,
             ],
         );
         return {
@@ -343,7 +355,7 @@ export class AuthService implements OnModuleInit {
                 session: {
                     sid,
                     current: true,
-                    login_method: "password",
+                    login_method: loginMethod,
                     ip,
                     user_agent: userAgent,
                     created_at: now,
@@ -421,10 +433,7 @@ export class AuthService implements OnModuleInit {
                 )
             ).rows[0];
             if (!current) throw new UnauthorizedException("Invalid username or password");
-            const challenge = await this.factors.startLogin(client, current);
-            if (challenge) return { challenge };
-            await client.query("UPDATE users SET last_login_at=$2 WHERE id=$1", [row.id, Math.floor(Date.now() / 1000)]);
-            return this.issueSession(client, req, current);
+            return this.completePrimaryLogin(client, req, current, { method: "password" });
         });
         if ("challenge" in issued) {
             response.setHeader("Cache-Control", "no-store");
@@ -467,7 +476,7 @@ export class AuthService implements OnModuleInit {
         const issued = await this.database.transaction(async (client) => {
             // result 使用行锁保证同一 refresh 仅能成功轮换一次。
             const result = await client.query(
-                "SELECT u.*,s.id AS session_id,s.expires_at FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.refresh_hash=$1 AND NOT s.revoked AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version FOR UPDATE OF s",
+                "SELECT u.*,s.id AS session_id,s.expires_at,s.login_method AS session_login_method FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.refresh_hash=$1 AND NOT s.revoked AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version FOR UPDATE OF s",
                 [digest(refresh)],
             );
             const row = result.rows[0];
@@ -584,8 +593,8 @@ export class AuthService implements OnModuleInit {
         const identity = await this.proofIdentity(req, scope);
         return {
             scope,
-            methods: await this.factors.methods(identity.user.id, scope),
-            oauth_providers: [],
+            methods: (await this.factors.methods(identity.user.id, scope)).map(method=>method.method==='oauth'&&identity.credentialKind==='access_token'?{...method,available:false,reason:'OAuth verification requires a browser sign-in.'}:method),
+            oauth_providers: identity.credentialKind === "access_token" ? [] : await this.factors.oauthProviders(identity.user.id),
             password_encryption_enabled: false,
         };
     }
@@ -648,7 +657,7 @@ export class AuthService implements OnModuleInit {
      * @param req 业务请求，包含管理端 Bearer 和单次 proof header。
      * @param scope 业务服务代码指定的范围，不信任客户端 scope。
      * @param context 业务服务按实际操作目标构建的上下文。
-     * @returns 已验证 root 身份；无效或重放 proof 不产生成功结果。
+     * @returns 当前操作允许的真实actor；无效或重放proof不产生成功结果。
      * @throws 未登录 401，权限或 proof 不匹配/过期/重放 403，上下文错误 400。
      */
     async consumeProof(req: Request, scope: string, context?: Record<string, unknown>): Promise<AuthContext> {
@@ -863,7 +872,7 @@ export class AuthService implements OnModuleInit {
                   ).rows[0]
                 : (
                       await client.query(
-                          "SELECT u.*,s.expires_at AS session_expires_at FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=$1 AND s.id=$2 AND NOT s.revoked AND s.access_expires_at>now() AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version AND u.auth_version=$3 FOR UPDATE OF u,s",
+                          "SELECT u.*,s.expires_at AS session_expires_at,s.login_method AS session_login_method FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=$1 AND s.id=$2 AND NOT s.revoked AND s.access_expires_at>now() AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version AND u.auth_version=$3 FOR UPDATE OF u,s",
                           [identity.user.id, identity.sessionId, identity.authVersion],
                       )
                   ).rows[0];
@@ -897,7 +906,7 @@ export class AuthService implements OnModuleInit {
             ).rows[0]!;
             await client.query("UPDATE auth_sessions SET revoked=true WHERE user_id=$1", [identity.user.id]);
             if (identity.credentialKind === "access_token") return { output };
-            return { output, issued: await this.issueSession(client, req, updated, user.session_expires_at as Date) };
+            return { output, issued: await this.issueSession(client, req, updated, user.session_expires_at as Date,String(user.session_login_method??'password')) };
         });
         if (!changed.issued) return changed.output;
         this.writeCookies(response, changed.issued.refresh, changed.issued.bundle.session.expires_at);
@@ -918,15 +927,66 @@ export class AuthService implements OnModuleInit {
             throw new BadRequestException("Invalid verification request");
         await this.critical.check(req);
         const user = await this.factors.loginIdentity(input.flow_token);
+        const facts = await this.factors.loginFacts(String(input.flow_token));
         await this.factors.verifyCode(Number(user.id), input.code);
         const issued = await this.database.transaction(async (client) => {
-            const current = await this.factors.consumeLogin(client, String(input.flow_token), user.auth_version);
+            if(facts.pendingGithubMigration)await lockGithubSubjects(client,[facts.pendingGithubMigration.legacyId,facts.pendingGithubMigration.subject]);
+            const consumed = await this.factors.consumeLogin(client, String(input.flow_token), user.auth_version);
+            if(JSON.stringify(consumed.facts)!==JSON.stringify(facts))factorError('AUTH_FLOW_INVALID','Verification flow expired');
+            const current=consumed.user;
+            const githubMigrated=facts.pendingGithubMigration?await migrateGithubIdentity(client,Number(current.id),facts.pendingGithubMigration.legacyId,facts.pendingGithubMigration.subject):false;
+            if(githubMigrated){current.github_id=facts.pendingGithubMigration!.subject;await client.query("INSERT INTO security_audit_events(user_id,event_key,params_json)VALUES($1,'user.binding_bind',$2)",[current.id,JSON.stringify({provider:'github',success:true,legacy_migration:true})]);}
             await client.query("UPDATE users SET last_login_at=$2 WHERE id=$1", [current.id, Math.floor(Date.now() / 1000)]);
-            return this.issueSession(client, req, current);
+            return {...await this.issueSession(client, req, current,undefined,facts.method),githubMigrated,user:current};
         });
+        if(issued.githubMigrated)await this.notifyGithubBinding(issued.user);
         this.writeCookies(response, issued.refresh, issued.bundle.session.expires_at);
         return issued.bundle;
     }
+
+    /** @param client 同一主认证事务。 @param req 真实登录请求。 @param user 已经验证并锁定的活跃用户。 @param facts 服务器固定主认证方法和可选延迟迁移。 @returns 待提交会话或MFA挑战，事务失败不得写Cookie。 */
+    async completePrimaryLogin(client: SqlTransaction, req: Request, user: Record<string, unknown>, facts: PrimaryLoginFacts) {
+        if (!client.manager.queryRunner?.isTransactionActive || client.manager.dataSource !== this.database.dataSource || user.status !== 1 || user.deleted_at)
+            throw new UnauthorizedException('Authentication required');
+        const challenge = await this.factors.startLogin(client, user, facts);
+        if (challenge)
+            return { challenge };
+        if (facts.pendingGithubMigration)
+            factorError('SECURITY_METHOD_UNAVAILABLE', 'This verification method is currently unavailable.');
+        await client.query('UPDATE users SET last_login_at=$2 WHERE id=$1', [user.id, Math.floor(Date.now() / 1000)]);
+        return this.issueSession(client, req, user, undefined, facts.method);
+    }
+
+    /** @param response 已提交事务后的响应。 @param result 服务器主认证结果，不能从HTTP body传入。 @returns 真实bundle或challenge；只在bundle分支设置原安全Cookie。 */
+    writePrimaryLoginResponse(response: Response, result: Awaited<ReturnType<AuthService['completePrimaryLogin']>>) { response.setHeader('Cache-Control', 'no-store'); if ('challenge' in result)
+        return result.challenge; this.writeCookies(response, result.refresh, result.bundle.session.expires_at); return result.bundle; }
+
+    /** @param req 原browser bearer。 @param scope 实际操作范围。 @param context 原操作上下文。 @returns 已规范操作与身份，不能使用PAT完成OAuth。 */
+    async prepareOAuthVerification(req: Request, scope: string, context: unknown) { const identity = await this.requireBrowserUser(req); await this.proofIdentity(req, scope); const operation = JSON.parse(canonicalContext(scope, context)) as Record<string, unknown>; const method = (await this.factors.methods(identity.user.id, scope)).find(entry => entry.method === 'oauth'); if (!method?.available)
+        factorError('SECURITY_METHOD_UNAVAILABLE', 'This verification method is currently unavailable.'); return { identity, scope, context: operation }; }
+
+    /** @param req Github bind发起请求。 @returns 已单次消费的原授权及其真实验证方法，方法仅从数据库取得。 */
+    async consumeGithubBindingProof(req: Request) { await this.requireBrowserUser(req); const identity = await this.consumeProof(req, 'account.binding.bind', { provider: 'github' }); const record = (await this.database.query('SELECT method FROM auth_proofs WHERE proof_hash=$1', [digest(String(req.headers['x-security-proof']))])).rows[0]; if (!record)
+        throw new ForbiddenException('Security verification is no longer valid'); return { identity, method: String(record.method) }; }
+
+    /** @param identity 原state中服务器身份。 @param method 原已消费proof方法。 @returns 方法仍被当前actor策略允许，新增TOTP后不能降级旧password/OAuth授权。 */
+    async assertGithubBindingMethod(identity: AuthContext, method: string): Promise<void> { const option = (await this.factors.methods(identity.user.id, 'account.binding.bind')).find(entry => entry.method === method); if (!option?.available)
+        throw new ForbiddenException('Security verification is no longer valid'); }
+
+    /** @param client 已取设置/身份/actor锁的同一事务。 @param req 当前browser会话。 @param identity 发起state原身份。 @param scope 冻结操作。 @param context 规范上下文。 @param subject GitHub响应subject，不能来自HTTP参数。 @returns 一分钟单次OAuth proof，不登录、不发奖。 */
+    async issueOAuthProof(client: SqlTransaction, req: Request, identity: AuthContext, scope: string, context: Record<string, unknown>, subject: string) { const current = await this.prepareOAuthVerification(req, scope, context); if (current.identity.sessionId !== identity.sessionId || current.identity.authVersion !== identity.authVersion)
+        throw new ForbiddenException('State parameter is empty or mismatched'); const user = await this.assertSecurityActor(client, identity); if (user.github_id !== subject)
+        throw new ForbiddenException('The OAuth account does not match the account linked to your profile.'); const proof = randomBytes(32).toString('base64url'), expiresAt = Math.floor(Date.now() / 1000) + 60; await client.query('INSERT INTO auth_proofs(proof_hash,user_id,session_id,scope,context_json,expires_at,user_auth_version,method)VALUES($1,$2,$3,$4,$5,$6,$7,$8)', [digest(proof), identity.user.id, identity.sessionId, scope, canonicalContext(scope, context), new Date(expiresAt * 1000), identity.authVersion, 'oauth']); return { proof_token: proof, expires_at: expiresAt, method: 'oauth', scope }; }
+
+    /** @param user 已提交绑定/迁移的用户白名单。 @returns 仅真实投递失败为warning；通知失败不撤销安全更改，无邮箱无需通知。 */
+    async notifyGithubBinding(user: Record<string, unknown>): Promise<boolean> { if (!user.email)
+        return false; try {
+        await this.mail.send({ to: String(user.email), subject: 'GitHub account linked', html: '<p>A GitHub sign-in method was linked to your account.</p><p>If you did not authorize this change, contact the administrator.</p>' });
+        return false;
+    }
+    catch {
+        return true;
+    } }
 
     /** @param req root与绑定目标proof；@param target 用户ID；锁内重验root身份并重置目标factor；Go允许root管理自身。 */
     async adminDisableFactor(req: Request, target: number) {
@@ -963,12 +1023,14 @@ export class AuthService implements OnModuleInit {
         const allowed = ["password", "original_password", "display_name", "username"];
         if (Object.keys(input).some((key) => !allowed.includes(key)))
             throw new BadRequestException("Unsupported password change field");
+        // 首次设置由当前真实密码状态决定，客户端不能选set分支来绕过旧密码。
+        const currentIdentity=await this.requireUser(req),firstPassword=!currentIdentity.user.has_password;
         if (
             typeof input.password !== "string" ||
             [...input.password].length < 8 ||
             [...input.password].length > 128 ||
-            typeof input.original_password !== "string" ||
-            [...input.original_password].length > 128
+            (!firstPassword&&typeof input.original_password!=="string") ||
+            (input.original_password!==undefined&&(typeof input.original_password!=="string"||[...input.original_password].length>128))
         )
             throw new BadRequestException({
                 code: "PASSWORD_POLICY_REJECTED",
@@ -981,11 +1043,12 @@ export class AuthService implements OnModuleInit {
             throw new BadRequestException("Invalid username");
         if (input.display_name !== undefined && (typeof input.display_name !== "string" || input.display_name.length > 128))
             throw new BadRequestException("Invalid display name");
-        const identity = await this.consumeProof(req, "account.password.change", {});
+        const identity = await this.consumeProof(req, firstPassword?"account.password.set":"account.password.change", {});
         const hash = await hashGoAccountPassword(input.password);
         const issued = await this.database.transaction(async (client) => {
             const row = await this.assertSecurityActor(client, identity);
-            if (!(await this.passwordMatches(String(input.original_password), String(row.password_hash))))
+            if(Boolean(row.password_hash)===firstPassword)factorError('ACCOUNT_PASSWORD_STATE','Password settings have changed. Reload the page and try again.');
+            if (!firstPassword&&!(await this.passwordMatches(String(input.original_password), String(row.password_hash))))
                 throw new BadRequestException({ code: "CURRENT_PASSWORD_INVALID", message: "Current password is incorrect." });
             if (await this.passwordMatches(String(input.password), String(row.password_hash)))
                 throw new BadRequestException({
@@ -1004,7 +1067,7 @@ export class AuthService implements OnModuleInit {
             ]);
             return identity.credentialKind === "access_token"
                 ? { user: this.serializeUser(updated) }
-                : this.issueSession(client, req, updated, row.session_expires_at as Date);
+                : this.issueSession(client, req, updated, row.session_expires_at as Date,String(row.session_login_method??'password'));
         });
         if ("user" in issued) return { has_password: true, notification_warning: Boolean(issued.user.email) };
         this.writeCookies(response, issued.refresh, issued.bundle.session.expires_at);

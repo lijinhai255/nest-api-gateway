@@ -9,3 +9,5 @@
 读取选项包括 `EmailProvider/SMTPServer/SMTPPort/SMTPSSLEnabled/SMTPStartTLSEnabled/SMTPInsecureSkipVerify/SMTPForceAuthLogin/SMTPAccount/SMTPFrom/SMTPToken/ResendApiKey/ResendFrom/SystemName`。没有另一套环境变量配置源。
 
 `test/unit/account-mail.test.mjs` 仅使用回环TCP/TLS服务器和内存Resend协议样本；测试环境需要 openssl CLI 生成临时自签名证书，运行后删除，没有发送真实邮件。SMTP运行时不需要 openssl CLI。测试覆盖MIME正文、拒收、未配置、显式TLS拒绝、PLAIN/LOGIN、证书校验及Resend受理ID。生产SMTP/Resend凭证与真实投递尚未验证。
+
+`NotificationsModule`是账号邮件的唯一静态provider模块，仅依赖Database/Common，不依赖Auth/Recovery。Auth、Recovery和GitHub绑定/MFA后通知导入并重导出同一模块，避免不同仪式或测试替身命中不同发送实例。

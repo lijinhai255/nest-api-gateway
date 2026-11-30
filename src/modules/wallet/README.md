@@ -29,6 +29,12 @@
 
 与 Go 的明确差异：批量发行采用整批事务，数据库失败不返回部分发行成功；完整编辑也校验 1–20 Unicode 名称；status 限定 1/2/3；禁止提交服务器分配的密钥/owner/兑换审计字段。项目整数上限与交易约束持续生效。
 
-本批未实现的源分支：`/api/user/pay`、`/amount`、Stripe/Creem/Waffo/Waffo-Pancake pay/amount、全部支付 webhook/notify、`POST /api/user/topup/complete` 手工补单、订阅支付/权益入账、Waffo-Pancake 商户配对/产品目录、注册/邀请奖励发放。即使导入商户设置，所有在线支付能力仍明确 false、支付方法/产品列表为空；不会创建支付订单或伪造付款成功。Root 的独立 payment_compliance 写接口负责原版确认，不由钱包通用请求篡改 gate。
+本批未实现的源分支：`/api/user/pay`、`/amount`、Stripe/Creem/Waffo/Waffo-Pancake pay/amount、全部支付 webhook/notify、`POST /api/user/topup/complete` 手工补单、订阅支付/权益入账、Waffo-Pancake 商户配对/产品目录。即使导入商户设置，所有在线支付能力仍明确 false、支付方法/产品列表为空；不会创建支付订单或伪造付款成功。Root 的独立 payment_compliance 写接口负责原版确认，不由钱包通用请求篡改 gate。
 
 验证使用隔离随机 schema 与真实 HTTP/PG：管理员/用户鉴权、条款 gate、CRUD/搜索/批删、密文、并发唯一兑换、重启轮次、额度溢出及审计故障回滚、推广并发守恒、订单 owner 与 30 天窗口；同时回归任务账务，未发送真实支付或厂商请求。
+
+## 邀请码分配
+
+注册与邀请奖励由022 Billing及注册入口独立实现，钱包GET aff本身不发奖励。
+
+026为所有非空邀请码增加唯一索引，包括软删用户；历史重复使升级失败，不擅自重写归属。OAuth、密码注册和GET aff共同使用`common/account-affiliate.ts`：先分配namespace锁，再用户/邀请人行锁；懒分配在namespace内重验已有代码，避免与注册互相等待。旧钱包base64url替换`-`/`_`的字符偏差改为四位base62的CSPRNG拒绝采样，最多64轮；碰撞耗尽或UPDATE被抑制/改写整事务回滚，不返回未落盘代码，不改变额度。旧码原值保留，空码可并存。

@@ -12,7 +12,7 @@ const successEnvelope = {
         data: { type: "object" as const, additionalProperties: true },
     },
 };
-/** loginSchema 明确目前只接受未加密用户名/口令，不声明未实现的 OAuth/MFA。 */
+/** loginSchema只描述口令入口；GitHub仪式使用独立state/callback端点。 */
 const loginSchema = {
     type: "object" as const,
     required: ["username", "password"],
@@ -211,6 +211,8 @@ export class AuthController {
                         "admin.user.delete",
                         "admin.user.manage",
                         "account.password.change",
+                        "account.password.set",
+                        "admin.user.binding.clear",
                         "account.delete",
                         "account.binding.bind",
                         "access_token.generate",

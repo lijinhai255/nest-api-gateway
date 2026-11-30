@@ -5,6 +5,7 @@ import { DatabaseService } from '../../infrastructure/database/database.service.
 import { readGoOptions } from '../../infrastructure/settings/go-options.js';
 import { SecretsService } from '../../common/secrets.service.js';
 import { object } from '../../common/input.js';
+import { allocateAccountAffiliateCode } from '../../common/account-affiliate.js';
 import { AuthService } from '../auth/auth.service.js';
 import { AccountMailService } from '../notifications/account-mail.service.js';
 import { CriticalRateLimitService } from '../security/critical-rate-limit.service.js';
@@ -66,10 +67,12 @@ export class RecoveryService {
    await lockNormalizedEmail(client, email);
    if (email) { const verification = (await client.query("SELECT * FROM account_verifications WHERE purpose='email_verification' AND email=$1 AND code_hash=$2 AND expires_at>now() AND consumed_at IS NULL FOR UPDATE", [email, this.codeHash('email_verification', email, code)])).rows[0]; if (!verification) recoveryError('EMAIL_VERIFICATION_INVALID', 'Verification code is incorrect or has expired'); await ensureEmailAvailable(client, email); }
    if ((await client.query('SELECT id FROM users WHERE username=$1 LIMIT 1', [username])).rows[0]) recoveryError('USERNAME_TAKEN', 'Username already exists or has been deleted');
+   // affiliateCode由共享分配器在用户锁前预留；碰撞耗尽时验证码和奖励仍随事务回滚。
+   const affiliateCode = await allocateAccountAffiliateCode(client);
    // inviter仅取未删除账户并锁至提交；停用仍按Go允许。删除若先提交视作无邀请码，锁后删除等待本次资金完成。
    const inviter = typeof body.aff_code === 'string' && body.aff_code ? (await client.query('SELECT id FROM users WHERE aff_code=$1 AND deleted_at IS NULL ORDER BY id LIMIT 1 FOR UPDATE', [body.aff_code])).rows[0] : undefined;
    // created只包含刚插入主键，quota始终0；所有正额度及aff_count变化由Billing在本事务完成。
-   const created = (await client.query('INSERT INTO users(username,password_hash,display_name,email,role,status,quota,aff_code,inviter_id,setting) VALUES($1,$2,$1,$3,1,1,0,$4,$5,$6) RETURNING id', [username, passwordHash, email, randomBytes(3).toString('hex').slice(0, 4), inviter?.id ?? 0, '{}'])).rows[0]!;
+   const created = (await client.query('INSERT INTO users(username,password_hash,display_name,email,role,status,quota,aff_code,inviter_id,setting) VALUES($1,$2,$7,$3,1,1,0,$4,$5,$6) RETURNING id', [username, passwordHash, email, affiliateCode, inviter?.id ?? 0, '{}', username])).rows[0]!;
    // creationId同时关联资金收据与可选默认Key；不把Key余额作为钱包奖励。
    const creationId = randomUUID(), userId = Number(created.id);
    await this.billing.applyAccountCreationCredits({ creationId, userId, entrypoint: 'password_signup', inviterId: inviter ? Number(inviter.id) : undefined }, client, this.secrets);

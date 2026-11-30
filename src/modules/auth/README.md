@@ -8,9 +8,9 @@
 
 登录实时读取同一加密Go设置的 PasswordLoginEnabled（默认true）；false时返回Go业务失败，不查询密码或创建会话。登录与self用户白名单提供真实 aff_count/aff_quota/aff_history_quota 安全整数，钱包写入仍只由Billing负责。
 
-006-identity-parity.sql增量扩表，不修改已执行001迁移。导入映射：Go users.password→password_hash、group→group_name、Unix秒created_at→timestamptz、aff_history→aff_history_quota；setting原始JSON文本、deleted_at、last_login_at、auth_version、外部绑定ID与邀请统计保留。外部ID只是来源元数据，不代表OAuth绑定登录已实现。setting进入浏览器前移除Webhook/Gotify/Bark等通知连接凭证；数据库原始设置保留以备后续迁移。不要复制verification_code、旧面板access_token、Go会话或MFA秘密到浏览器。
+006-identity-parity.sql增量扩表，不修改已执行001迁移。导入映射：Go users.password→password_hash、group→group_name、Unix秒created_at→timestamptz、aff_history→aff_history_quota；setting原始JSON文本、deleted_at、last_login_at、auth_version、外部绑定ID与邀请统计保留。外部ID保留来源元数据；只有Root装配OAuthModule且配置真实GitHub时可使用对应github_id，其他provider仍不可用。setting进入浏览器前移除Webhook/Gotify/Bark等通知连接凭证；数据库原始设置保留以备后续迁移。不要复制verification_code、旧面板access_token、Go会话或MFA秘密到浏览器。
 
-当前不是完整Go身份模块迁移。RecoveryModule现提供注册/邮件验证/找回密码及password/TOTP proof授权的邮箱绑定变更，需根应用显式装配；范围与限制见../recovery/README.md。尚未实现：OAuth/OIDC及第三方绑定、Passkey/WebAuthn及其绑定授权、Go会话和历史长期access_tokens迁移、完整多角色资源授权、通知全部模板与全部用户偏好执行。启用MFA的来源账户不得因此降级为仅密码登录，导入应先确认源MFA状态或保持账号不可登录，等待对应MFA来源映射及验证器。
+当前不是完整Go身份模块迁移。RecoveryModule现提供注册/邮件验证/找回密码及password/TOTP proof授权的邮箱绑定变更，需根应用显式装配；范围与限制见../recovery/README.md。尚未实现：GitHub之外的OAuth/OIDC及第三方绑定、Passkey/WebAuthn及其绑定授权、Go会话和历史长期access_tokens迁移、完整多角色资源授权、通知全部模板与全部用户偏好执行。启用MFA的来源账户不得因此降级为仅密码登录，导入应先确认源MFA状态或保持账号不可登录，等待对应MFA来源映射及验证器。
 
 验证：test/unit/account-password.test.mjs覆盖Go PHC和参数边界；test/integration/identity-parity.test.mjs在随机独立PostgreSQL schema验证无重置登录、旧scrypt、偏好保留、48字符Key、来源分组和软删除。测试中的口令/Key均为合成fixture，不使用源数据库凭证。
 
@@ -18,3 +18,5 @@ Security切片A/B/C现提供真实会话列表/撤销、本人密码轮换与普
 
 
 首次Root初始化已按固定Go源码对齐：新Root固定100M且显示Root User，额度/加密SelfUse与Demo模式/持久marker同事务；旧或导入Root只补状态不补钱。完整细节与明确保留的空库/用户名安全差异见[SETUP.md](SETUP.md)。生产实体由唯一DataSource注册，初始化不调用注册邀请或默认Key。
+
+GitHub 主认证使用独立 OAuthModule，复用本服务的 MFA/opaque 会话/proof；详情见 `../oauth/README.md`。GitHub-only 用户的 `has_password:false` 与 `account.password.set` 绑定原前端首次密码语义，不要求不存在的旧密码；OAuth公开开关由Root装配后配置。

@@ -26,6 +26,7 @@ export interface GatewayUser {
   group: string;
   /** 联系邮箱，不参与当前登录。 */
   email: string;
+  /** 仅公开兼容绑定标识，不含GitHub token或凭证。 */ github_id: string;
   /** 管理员备注，用于管理端列表。 */
   remark: string;
   /** 已过滤通知凭证的 Go 兼容偏好 JSON。 */
@@ -56,7 +57,7 @@ export interface LoginSession {
   sid: string;
   /** 表示当前签发的会话。 */
   current: boolean;
-  /** 当前仅支持 password。 */
+  /** 真实主认证方式password/github，刷新和MFA后不改写。 */
   login_method: string;
   /** 直接 socket 来源，不信任任意转发头。 */
   ip: string;

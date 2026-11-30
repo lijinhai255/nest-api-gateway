@@ -8,6 +8,7 @@ import { keyHash, SecretsService } from '../../common/secrets.service.js';
 import { verifyAccountPassword } from '../auth/account-password.js';
 import type { AuthContext } from '../auth/auth.types.js';
 import { newBackupCodes, newTotpSecret, normalizeBackupCode, verifyTotp } from './totp.js';
+import type { PrimaryLoginFacts } from '../oauth/oauth.types.js';
 
 /** @param code Go固定公开错误码；@param message 固定英语翻译键；@param status Go错误HTTP状态，默认200的业务失败。 */
 export function factorError(code: string, message: string, status = 200): never { throw new HttpException({ success: false, code, message }, status); }
@@ -34,12 +35,26 @@ export class TwoFactorService {
    */
   async methods(owner: number, scope: string): Promise<Array<{ method: string; available: boolean; reason?: string }>> {
     const state = await this.status(owner);
+    // set/change是不同proof范围，即使已有TOTP也不能用错误的密码状态请求授权。
+    const user=(await this.database.query('SELECT password_hash FROM users WHERE id=$1',[owner])).rows[0];
+    if(scope==='account.password.set'&&user?.password_hash||scope==='account.password.change'&&!user?.password_hash)factorError('SECURITY_ACTION_FORBIDDEN','You do not have permission to perform this action.',403);
     if (scope === '2fa.setup' && state.enabled) factorError('TWOFA_ALREADY_ENABLED', 'Two-factor authentication is already enabled.');
     if (['2fa.disable', '2fa.backup_codes.regenerate'].includes(scope) && !state.enabled) factorError('TWOFA_NOT_ENABLED', 'Two-factor authentication is not enabled.');
     if (state.enabled) return [{ method: '2fa', available: !state.locked, ...(state.locked ? { reason: 'Two-factor authentication is temporarily locked.' } : {}) }];
     if (['channel.key.read', 'auth.login', 'passkey.delete'].includes(scope)) return [];
-    return [{ method: 'password', available: true }];
+    // 只有真正配置密码才能提供password；GitHub-only用户通过原popup安全验证，不返回虚假可用密码。
+    const options=await readGoOptions(this.database,this.secrets);
+    const passwordEnabled=(options.PasswordLoginEnabled??'true')==='true';
+    if(user?.password_hash)return [{method:'password',available:passwordEnabled,...(!passwordEnabled?{reason:'Password authentication is disabled.'}:{})}];
+    const available=(await this.oauthProviders(owner)).length>0;
+    return [{method:'oauth',available,...(!available?{reason:'No linked OAuth provider is available.'}:{})}];
   }
+
+    /** @param owner 已验证用户。 @returns 真实已绑定且配置完备的GitHub选项，不暴露subject/secret。 */
+    async oauthProviders(owner: number): Promise<Array<{
+        slug: string;
+        name: string;
+    }>> { const user = (await this.database.query('SELECT github_id FROM users WHERE id=$1 AND status=1 AND deleted_at IS NULL', [owner])).rows[0]; const options = await readGoOptions(this.database, this.secrets); return user?.github_id && options.GitHubOAuthEnabled === 'true' && options.GitHubClientId && options.GitHubClientSecret ? [{ slug: 'github', name: 'GitHub' }] : []; }
 
   /** @param client 已持有用户锁事务；@param owner 用户；@param codes 新恢复码；替换旧hash，明文只存在内存。 */
   private async replaceCodes(client: SqlTransaction, owner: number, codes: string[]) {
@@ -124,13 +139,13 @@ export class TwoFactorService {
     const codes = newBackupCodes(); await this.replaceCodes(client, owner, codes); return { backup_codes: codes };
   }
 
-  /** @param client 已锁用户事务；@param user 经密码认证且版本未变的用户；返回真实挑战或无factor的undefined。 */
-  async startLogin(client: SqlTransaction, user: Record<string, unknown>) {
+  /** @param client 已锁用户事务；@param user 已完成password/GitHub主认证且版本未变的锁定用户。 @param facts 服务器主认证方法和可选旧绑定迁移。 @returns 真实挑战或无factor的undefined。 */
+  async startLogin(client: SqlTransaction, user: Record<string, unknown>, facts:PrimaryLoginFacts={method:'password'}) {
     const factor = (await client.query('SELECT * FROM two_fas WHERE user_id=$1 AND is_enabled AND deleted_at IS NULL FOR UPDATE', [user.id])).rows[0];
     if (!factor) return undefined;
     if (factor.locked_until && new Date(String(factor.locked_until)).getTime() > Date.now()) factorError('SECURITY_METHOD_UNAVAILABLE', 'This verification method is currently unavailable.');
     const token = randomBytes(32).toString('base64url'); const expiresAt = Math.floor(Date.now() / 1000) + 300;
-    await client.query("INSERT INTO auth_flows(token_hash,purpose,user_id,user_auth_version,payload_ciphertext,expires_at) VALUES($1,'login_verification',$2,$3,$4,$5)", [keyHash(token), user.id, user.auth_version, this.secrets.encrypt(JSON.stringify({ login_method: 'password' })), new Date(expiresAt * 1000)]);
+    await client.query("INSERT INTO auth_flows(token_hash,purpose,user_id,user_auth_version,payload_ciphertext,expires_at) VALUES($1,'login_verification',$2,$3,$4,$5)", [keyHash(token), user.id, user.auth_version, this.secrets.encrypt(JSON.stringify(facts)), new Date(expiresAt * 1000)]);
     return { require_verification: true, flow_token: token, expires_at: expiresAt, methods: [{ method: '2fa', available: true }] };
   }
 
@@ -142,13 +157,28 @@ export class TwoFactorService {
     return row;
   }
 
+    /** @param token 未消费真实登录flow。 @param client 省略时只读当前数据库；消费时传同事务。 @returns 加密服务器主认证事实，旧password payload仍兼容。 */
+    async loginFacts(token: string, client: Pick<SqlTransaction, 'query'> = this.database): Promise<PrimaryLoginFacts> { const row = (await client.query("SELECT payload_ciphertext FROM auth_flows WHERE token_hash=$1 AND purpose='login_verification' AND consumed_at IS NULL AND expires_at>now()", [keyHash(token)])).rows[0]; if (!row)
+        factorError('AUTH_FLOW_INVALID', 'Verification flow expired'); let facts: PrimaryLoginFacts; try {
+        const payload = JSON.parse(this.secrets.decrypt(String(row.payload_ciphertext))) as PrimaryLoginFacts & {
+            login_method?: string;
+        };
+        facts = payload.method ? payload : { method: payload.login_method as 'password' };
+        if (!['password', 'github'].includes(facts.method) || facts.pendingGithubMigration && (facts.method !== 'github' || typeof facts.pendingGithubMigration.legacyId !== 'string' || !facts.pendingGithubMigration.legacyId || !/^\d{1,19}$/u.test(facts.pendingGithubMigration.subject)))
+            throw new Error();
+    }
+    catch {
+        factorError('AUTH_FLOW_INVALID', 'Verification flow expired');
+    } return facts; }
+
   /** @param client 登录提交事务；@param token 已经过真实factor验证的flow；@param version 校验时版本；返回锁定用户并原子消费flow。 */
   async consumeLogin(client: SqlTransaction, token: string, version: unknown) {
     const row = (await client.query("SELECT u.*,f.id AS flow_id FROM users u JOIN auth_flows f ON f.user_id=u.id WHERE f.token_hash=$1 AND f.purpose='login_verification' AND f.consumed_at IS NULL AND f.expires_at>now() AND u.auth_version=f.user_auth_version AND u.auth_version=$2 AND u.status=1 AND u.deleted_at IS NULL FOR UPDATE OF u,f", [keyHash(token), version])).rows[0];
     if (!row) factorError('AUTH_FLOW_INVALID', 'Verification flow expired');
     const enabled = (await client.query('SELECT id FROM two_fas WHERE user_id=$1 AND is_enabled AND deleted_at IS NULL FOR UPDATE', [row.id])).rows[0];
     if (!enabled) factorError('AUTH_FLOW_INVALID', 'Verification flow expired');
-    await client.query('UPDATE auth_flows SET consumed_at=now() WHERE id=$1', [row.flow_id]); return row;
+    const facts=await this.loginFacts(token,client);
+    await client.query('UPDATE auth_flows SET consumed_at=now() WHERE id=$1', [row.flow_id]); return {user:row,facts};
   }
 
   /** @returns 真实非软删用户与启用factor统计，百分比固定一位小数。 */
