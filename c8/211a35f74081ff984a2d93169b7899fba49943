@@ -1,0 +1,26 @@
+test/unit/gemini-usage.test.mjs
+  s_862e82700784cc::t_f4c5e1d849a117 1-24
+src/modules/providers/adapters/gemini/gemini.adapter.ts
+  s_862e82700784cc::t_3e73fc68d89ad9 157-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c8211a35f74081ff984a2d93169b7899fba49943",
+  "prompts": {},
+  "humans": {
+    "h_490cfe78535d7b": {
+      "author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  },
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
