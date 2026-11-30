@@ -1,0 +1,45 @@
+database/migrations/020-account-recovery.sql
+  s_e6eaad37b04dd0::t_b55a1643d2715a 1-14
+src/modules/recovery/recovery.service.ts
+  s_e6eaad37b04dd0::t_b55a1643d2715a 1-11,13-46,48-64,66-110
+  s_e6eaad37b04dd0::t_10baeed545ae41 12,47,65
+src/modules/recovery/README.md
+  s_e6eaad37b04dd0::t_256ed5fc253ef1 1-11
+src/modules/auth/README.md
+  s_e6eaad37b04dd0::t_256ed5fc253ef1 13
+src/modules/recovery/recovery.module.ts
+  s_e6eaad37b04dd0::t_b55a1643d2715a 1-12
+src/modules/recovery/email-ownership.ts
+  s_e6eaad37b04dd0::t_10baeed545ae41 1-16
+test/integration/account-recovery.test.mjs
+  s_e6eaad37b04dd0::t_1793046a68e6b7 80-99
+  s_e6eaad37b04dd0::t_266fea2dfb4ba7 1-63,65-79,100-105
+  s_e6eaad37b04dd0::t_49b0d586f01d6b 64
+src/modules/auth/auth.service.ts
+  s_e6eaad37b04dd0::t_884a79247cd3f8 146
+src/modules/recovery/recovery.entities.ts
+  s_e6eaad37b04dd0::t_b55a1643d2715a 1-12
+src/modules/recovery/recovery.controller.ts
+  s_e6eaad37b04dd0::t_b55a1643d2715a 1-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "018f2a58a1573228e9efaa7b32be18dbe2460569",
+  "prompts": {},
+  "humans": {
+    "h_490cfe78535d7b": {
+      "author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  },
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
