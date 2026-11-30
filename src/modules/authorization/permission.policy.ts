@@ -33,7 +33,8 @@ export function canPermission(userId:number,role:number,permission:Permission,ro
 }
 /** @param userId 当前用户。 @param role 当前角色。 @param rows 固定规则快照。 @returns 目录完整布尔矩阵；未知subject/resource不扩大矩阵。 */
 export function effectivePermissions(userId:number,role:number,rows:readonly PolicyRow[]):PermissionMatrix{
-  if(role<100)validatePolicyRows(rows);
+  // 只有实际Admin分支读取规则；Go Can的Root/member短路不能被损坏p行改变。
+  if(Number.isSafeInteger(role)&&role>=10&&role<100)validatePolicyRows(rows);
   return Object.fromEntries(permissionCatalog().map(resource=>[resource.resource,Object.fromEntries(resource.actions.map(action=>[action.action,canPermission(userId,role,{resource:resource.resource,action:action.action},rows)]))]));
 }
 /** @param resource 提交resource。 @param actions 其布尔map，null等同Go nil map。 @param rows 当前role baseline快照。 @returns 相对当前Admin baseline的已知差异，按action字节排序；未知键忽略。 */

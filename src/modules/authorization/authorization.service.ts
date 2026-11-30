@@ -1,4 +1,4 @@
-import {Injectable} from '@nestjs/common';
+import {ForbiddenException,Injectable} from '@nestjs/common';
 import {DatabaseService} from '../../infrastructure/database/database.service.js';
 import type {SqlTransaction} from '../../infrastructure/database/database.types.js';
 import type {OverridePolicy,Permission,PermissionMatrix,PermissionUpdate,PolicyRow} from './authorization.types.js';
@@ -9,6 +9,12 @@ import {canPermission,effectivePermissions,userOverridePolicies,validatePolicyRo
 export const AUTHORIZATION_POLICY_LOCK=739201027;
 /** 仅选择固定规则列，BIGSERIAL id不成为授权输入。 */
 const fields='ptype,subject,resource,action,effect,legacy_scope AS "legacyScope",legacy_extra AS "legacyExtra",source_ordinal AS "sourceOrdinal"';
+
+/** Go RequirePermission的明确403类型；HTTP宿主可按类型保留无code信封，不解析错误消息。 */
+export class AuthorizationPermissionDenied extends ForbiddenException {
+  /** 构造固定安全消息，不包含被拒动作、原始规则或凭证。 */
+  constructor(){super({success:false,message:'Unauthorized, insufficient privileges'});}
+}
 
 /** 内部规则存储，不解析凭证、不授予HTTP权限、不持有进程权限缓存。 */
 @Injectable()
@@ -43,6 +49,20 @@ export class AuthorizationService {
     const locked=(await client.query("SELECT 1 FROM pg_locks WHERE pid=pg_backend_pid() AND locktype='advisory' AND classid=0 AND objid=$1::oid AND objsubid=1 AND granted AND mode='ExclusiveLock'",[AUTHORIZATION_POLICY_LOCK])).rows[0];
     if(!locked)throw new Error('Exclusive authorization policy lock must precede user locks');
   }
+  /**
+   * 验证当前连接持有策略锁，不在用户/凭证锁之后补取任何锁。
+   * @param client 唯一池活动事务，宿主须先调用lockPolicy取得shared或exclusive事务锁。
+   * @returns pg_locks只确认backend/命名空间/mode/granted，不能区分session/xact来源或反推取得顺序。
+   * @throws 非项目默认READ COMMITTED、缺少先行策略锁或事务无效时抛内部合同错误，不伪装为权限403。
+   */
+  private async assertPolicyLock(client:SqlTransaction):Promise<void>{
+    this.assertTransaction(client);
+    // snapshot同次核对项目默认隔离级别与当前backend单BIGINT真锁，不能由JS标记代替。
+    const snapshot=(await client.query("SELECT current_setting('transaction_isolation') AS isolation,EXISTS(SELECT 1 FROM pg_locks WHERE pid=pg_backend_pid() AND locktype='advisory' AND classid=0 AND objid=$1::oid AND objsubid=1 AND granted AND mode IN('ShareLock','ExclusiveLock')) AS locked",[AUTHORIZATION_POLICY_LOCK])).rows[0];
+    // RR/Serializable可在取锁前建立旧grant快照；本线性化强化不冒充Go原有隔离约束。
+    if(snapshot?.isolation!=='read committed')throw new Error('Authorization requires read committed transaction isolation');
+    if(snapshot.locked!==true)throw new Error('Shared or exclusive authorization policy lock must precede user locks');
+  }
   /** @param client 可选同池事务；省略使用唯一池一次只读查询。 @returns 稳定id顺序原始规则快照，旧scope保留且p行损坏拒绝。 */
   async readRules(client?:SqlTransaction):Promise<PolicyRow[]>{
     if(client)this.assertTransaction(client);
@@ -51,13 +71,41 @@ export class AuthorizationService {
     validatePolicyRows(rows);return rows;
   }
   /** @param userId 已由Auth确定的用户。 @param role 当前数据库角色。 @param client 可选已锁事务。 @returns 全目录有效布尔矩阵，不认证/序列化用户。 */
-  async capabilities(userId:number,role:number,client?:SqlTransaction):Promise<PermissionMatrix>{this.assertUserId(userId);return effectivePermissions(userId,role,await this.readRules(client));}
+  async capabilities(userId:number,role:number,client?:SqlTransaction):Promise<PermissionMatrix>{
+    this.assertUserId(userId);if(client)this.assertTransaction(client);
+    // rules仅Admin实际决策需要；Root>=100/member<10不读取或验证损坏规则/故障存储。
+    const rows=Number.isSafeInteger(role)&&role>=10&&role<100?await this.readRules(client):[];
+    return effectivePermissions(userId,role,rows);
+  }
   /** @param userId 当前用户。 @param role 当前角色。 @param permission 服务器动作。 @param client 可选同池事务。 @returns 当前规则是否允许；不取代host凭证/目标重验。 */
   async can(userId:number,role:number,permission:Permission,client?:SqlTransaction):Promise<boolean>{
     this.assertUserId(userId);
+    if(client)this.assertTransaction(client);
     // requested在读取数据库之前固定动作，调用方随后修改共享描述符不能更换正在检查的权限。
     const requested={resource:permission.resource,action:permission.action};
-    return canPermission(userId,role,requested,await this.readRules(client));
+    // 角色短路与Go resolver一致；先行client合同仍验证，未知动作由纯策略处理。
+    const rows=Number.isSafeInteger(role)&&role>=10&&role<100?await this.readRules(client):[];
+    return canPermission(userId,role,requested,rows);
+  }
+
+  /**
+   * 在宿主已持策略锁且已由Auth重验当前凭证后，检查固定动作并返回实时完整矩阵。
+   * @param client 同池活动事务，宿主须用lockPolicy先取事务策略锁、后用户/凭证/实体；本方法不认证或加锁。
+   * @param actor Auth.assertSecurityActor返回的当前服务器id/role，禁止使用请求body或旧UI能力。
+   * @param required 服务器固定动作集合；首次await前复制，空数组仍要求真实策略锁。
+   * @returns 当前目录完整有效矩阵；Root可允许未知动作，但不会把未知键加到矩阵。
+   * @throws AuthorizationPermissionDenied 任一动作被拒时返回Go固定403；规则/事务损坏抛内部错误使宿主回滚。
+   */
+  async assertPermissions(client:SqlTransaction,actor:{id:number;role:number},required:readonly Permission[]):Promise<PermissionMatrix>{
+    this.assertTransaction(client);
+    // userId/role/requested固定首次await之前的服务端事实，异步等待不能偷换目标或待检动作。
+    const userId=actor.id,role=actor.role,requested=required.map(permission=>({resource:permission.resource,action:permission.action}));
+    this.assertUserId(userId);
+    await this.assertPolicyLock(client);
+    // rows只读取一次当前事务快照，避免逐动作查询形成彼此不同的有效矩阵。
+    const rows=Number.isSafeInteger(role)&&role>=10&&role<100?await this.readRules(client):[];
+    if(requested.some(permission=>!canPermission(userId,role,permission,rows)))throw new AuthorizationPermissionDenied();
+    return effectivePermissions(userId,role,rows);
   }
 
   /**
