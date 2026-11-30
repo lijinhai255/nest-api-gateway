@@ -1,0 +1,25 @@
+docs/compatibility/baseline.md
+  s_862e82700784cc::t_2f7928fbc9b067 19,23
+docs/releases/2026-12-01-preview-86ccbef.md
+  s_862e82700784cc::t_6f34eee0f72a25 1-13
+docs/superpowers/plans/2026-11-30-go-nest-full-parity.md
+  s_862e82700784cc::t_4e79c9cb92a9cb 248,252-256
+docs/verification.md
+  s_862e82700784cc::t_c404bc14674eb0 147-149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "20975f2dd0ccbfc7f07e63deb9dd35597c3f8987",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
