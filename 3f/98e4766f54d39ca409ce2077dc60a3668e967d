@@ -1,0 +1,113 @@
+src/main.ts
+  s_e6eaad37b04dd0::t_d41dfb7e37bd07 16-17
+src/modules/relay/request-policy.ts
+  s_e6eaad37b04dd0::t_6aad8451a68c73 6,18,33
+src/modules/providers/provider.service.ts
+  s_e6eaad37b04dd0::t_6aad8451a68c73 5,84,97,127
+test/unit/openai-chat-schema.test.mjs
+  s_e6eaad37b04dd0::t_e18f9800e1b574 1-8
+src/modules/relay/chat.input.ts
+  s_e6eaad37b04dd0::t_2c725ffefdd3e7 32-35,42
+  s_e6eaad37b04dd0::t_d33584c6778434 36-41
+  s_e6eaad37b04dd0::t_6aad8451a68c73 3,14,20-24,31
+  s_e6eaad37b04dd0::t_4b25663c4a2e66 6,25
+test/integration/openai-tool-pricing.test.mjs
+  s_e6eaad37b04dd0::t_5b3fe68e8d5c9c 1-20,22-27,29-32
+  s_e6eaad37b04dd0::t_bdbe6bbe08f41a 21,28
+src/modules/providers/adapters/openai/schema-key-order.ts
+  s_e6eaad37b04dd0::t_d1cde47305ece6 1-75
+src/modules/relay/completion-protocol.ts
+  s_e6eaad37b04dd0::t_a7eebd36c59de9 14
+  s_e6eaad37b04dd0::t_2377fea6bab741 1-13,15-164
+src/modules/providers/adapters/openai/README.md
+  s_e6eaad37b04dd0::t_bdbe6bbe08f41a 18-21
+  s_e6eaad37b04dd0::t_bcc760455b64d0 16
+  s_e6eaad37b04dd0::t_3dbad5a815bc57 15
+  s_e6eaad37b04dd0::t_4b25663c4a2e66 3-6,8-14
+  s_862e82700784cc::t_5ecd08a6af9e85 7,17,22-23
+src/modules/relay/relay.controller.ts
+  s_862e82700784cc::t_5203ac58801b65 11,49
+  s_e6eaad37b04dd0::t_d41dfb7e37bd07 8-9,54,67
+src/modules/relay/relay.module.ts
+  s_e6eaad37b04dd0::t_a7eebd36c59de9 13,16
+test/unit/relay-test-fixture.mjs
+  s_e6eaad37b04dd0::t_c6821db819a976 14,18
+  s_e6eaad37b04dd0::t_bdbe6bbe08f41a 10-13
+src/modules/relay/relay.service.ts
+  s_e6eaad37b04dd0::t_a7eebd36c59de9 20,58,60,124-125
+  s_e6eaad37b04dd0::t_2377fea6bab741 19,166-167,179,195,219
+test/unit/openai-schema-numbers.test.mjs
+  s_e6eaad37b04dd0::t_4e3b610732d35a 1-18,22,26-27
+  s_e6eaad37b04dd0::t_3dbad5a815bc57 24
+  s_e6eaad37b04dd0::t_a89ddded5f9ea6 19-21,25
+  s_e6eaad37b04dd0::t_d41dfb7e37bd07 23
+docs/superpowers/plans/2026-12-01-openai-tools-structured-output.md
+  s_862e82700784cc::t_331b7362445e9e 57,91-97
+  s_e6eaad37b04dd0::t_3dbad5a815bc57 13,64-73
+  s_e6eaad37b04dd0::t_bdbe6bbe08f41a 82-90
+  s_e6eaad37b04dd0::t_92d0f326aaae8d 1-12,14-53
+  s_e6eaad37b04dd0::t_68a868623d4483 56,74-81
+  s_862e82700784cc::t_38b1e0813180b6 103-108
+  s_e6eaad37b04dd0::t_0886b9e4066c89 54-55,58-63,98-102
+test/unit/openai-tool-pricing.test.mjs
+  s_e6eaad37b04dd0::t_eb1c57069280bd 1-16
+test/unit/openai-chat-input.test.mjs
+  s_e6eaad37b04dd0::t_d5d902d5b869c1 31-36
+  s_e6eaad37b04dd0::t_61a001293ef850 37-39
+  s_e6eaad37b04dd0::t_3eb353ff3e1510 1-27,46-48,50-51
+  s_e6eaad37b04dd0::t_7300bf0422d49d 43-45
+  s_e6eaad37b04dd0::t_eb1c57069280bd 49
+  s_e6eaad37b04dd0::t_4603dc4b94fb89 40-42
+  s_e6eaad37b04dd0::t_d5385a6bcb9392 28-30
+test/unit/openai-tools-relay.test.mjs
+  s_e6eaad37b04dd0::t_d5385a6bcb9392 49-53
+  s_e6eaad37b04dd0::t_f2be0356b483d1 1-48
+  s_e6eaad37b04dd0::t_4603dc4b94fb89 54-58
+src/modules/relay/README.md
+  s_e6eaad37b04dd0::t_4b25663c4a2e66 5-11
+src/modules/providers/adapters/openai/chat-protocol.ts
+  s_e6eaad37b04dd0::t_cc3ff64b05c432 75,79,101
+  s_e6eaad37b04dd0::t_a7eebd36c59de9 174
+  s_e6eaad37b04dd0::t_6aad8451a68c73 1-29,36-74,78,80-100,102-134,137-144,147-151,154-173,175-176
+  s_e6eaad37b04dd0::t_a26e387f7e243d 76-77,135-136,145-146,152-153
+  s_e6eaad37b04dd0::t_bcc760455b64d0 30-35
+src/modules/relay/tool-pricing-policy.service.ts
+  s_e6eaad37b04dd0::t_a7eebd36c59de9 1-54
+test/unit/relay-lifecycle.test.mjs
+  s_e6eaad37b04dd0::t_bdbe6bbe08f41a 19
+  s_e6eaad37b04dd0::t_c6821db819a976 22
+test/unit/openai-completion-protocol.test.mjs
+  s_e6eaad37b04dd0::t_df7fca981ca7d7 35-37
+  s_e6eaad37b04dd0::t_d5385a6bcb9392 30
+  s_e6eaad37b04dd0::t_41cb286cdce0bb 1-29,31-34
+src/modules/relay/chat.schema.ts
+  s_e6eaad37b04dd0::t_88f9c15f62cc54 1-7,9-49
+  s_862e82700784cc::t_23c6129bdde13e 8,50
+src/modules/providers/adapters/openai/schema-numbers.ts
+  s_e6eaad37b04dd0::t_d41dfb7e37bd07 1,3-40,43-45,47-54,56-73
+  s_e6eaad37b04dd0::t_d1cde47305ece6 2,41-42,46,55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f98e4766f54d39ca409ce2077dc60a3668e967d",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
