@@ -7,6 +7,8 @@ import { chargePrice, quotePrice, snapshotFromOptions } from './pricing.engine.j
 import { PRICING_KEYS, type PricingValues, type PriceSnapshot, type PricingUsage, type QuoteInput } from './pricing.types.js';
 import { PRICING_PLUGIN_SOURCE, compatiblePluginExpression, pluginSchema, type PricingPlugin, type PricingPluginSource } from './pricing.plugins.js';
 import { decimal, multiply, type Decimal } from './pricing.decimal.js';
+import { quoteTaskFromOptions } from './task-pricing.engine.js';
+import type { TaskPriceQuote, TaskQuoteInput } from './task-pricing.types.js';
 
 /** @param value 金额乘积，分母只能是10幂。 @returns 无浮点误差的表达式数字字面量。 */
 function decimalLiteral(value:Decimal):string {
@@ -34,6 +36,13 @@ export class PricingService {
   quote(snapshot:PriceSnapshot,input:QuoteInput){return quotePrice(snapshot,input);}
   /** @param snapshot 冻结快照。 @param usage 完整用量。 @returns 不修改余额的精确结算结果。 */
   charge(snapshot:PriceSnapshot,usage:PricingUsage){return chargePrice(snapshot,usage);}
+  /** @param input 任务宿主验证后的模型、组、源码pin及计费事实/边界。 @returns 真实已注册插件的持久化任务预算；无元数据适配器时拒绝提交。 */
+  async quoteTask(input:TaskQuoteInput):Promise<TaskPriceQuote>{
+    const plugins=await this.pluginList();
+    const plugin=plugins.find(item=>item.enabled&&item.key===input.pluginKey&&item.version===input.pluginVersion&&item.sourceHash===input.sourceHash&&(item.models.includes(input.mappedModel??'')||item.models.includes(input.model)));
+    if(!plugin)throw new BadRequestException('Task plugin is not registered with this source pin');
+    return quoteTaskFromOptions(await readGoOptions(this.database,this.secrets),input,plugin);
+  }
   /** @param model 对外模型名。 @returns 目录与编辑器共用的有效价格描述，不要求该模型已配置可出站价。 */
   async describe(model:string){const options=await readGoOptions(this.database,this.secrets);return describePricing(pricingMaps(options),model,options.SelfUseModeEnabled==='true');}
   /** @param names 前端重复model查询，空表示全部配置模型及启用内置模型。 @returns 原版编辑器契约的快照，插件兼容性来自真实Schema。 */

@@ -76,7 +76,7 @@ export function snapshotFromOptions(options:Record<string,string>,model:string,g
 function weighted(amount:number,rate:string):Decimal{return multiply(decimal(amount),decimal(rate));}
 /** @param snapshot 持久化价格快照。 @param usage 完整上游用量。 @returns expression规范token变量；仅引用的分类从总量扣除。 */
 function expressionTokens(snapshot:PriceSnapshot,usage:PricingUsage):Partial<Record<TokenVariable,number>> {
-  const compiled=compileBillingExpression(snapshot.expression??'');if(compiled.status!=='ready')throw new Error('Invalid billing expression');
+  const compiled=compileBillingExpression(snapshot.expression??'',snapshot.expressionBound===true);if(compiled.status!=='ready')throw new Error('Invalid billing expression');
   const used=compiled.variables,details=usage.prompt_tokens_details??{},output=usage.completion_tokens_details??{},anthropic=usage.usage_semantic==='anthropic';
   const cr=usage.cache_read_input_tokens??details.cached_tokens??0,totalCreation=usage.cache_creation_input_tokens??Math.max(details.cache_creation_tokens??0,details.cached_creation_tokens??0,details.cache_write_tokens??0,details.cache_creation_input_tokens??0),cc1h=usage.cache_creation?.ephemeral_1h_input_tokens??usage.claude_cache_creation_1_h_tokens??0,cc12h=Math.min(details.cache_creation_tokens_12h??details.cache_write_tokens_details?.ttl_12h_tokens??0,totalCreation) ;
   const tokens:Partial<Record<TokenVariable,number>>={p:usage.prompt_tokens,c:usage.completion_tokens,len:usage.prompt_tokens+(anthropic?cr+totalCreation:0),cr,cc:Math.max(0,totalCreation-(anthropic?cc1h:cc12h)),cc1h,cc12h,img:details.image_tokens??0,img_cr:details.cached_tokens_details?.image_tokens??0,img_o:output.image_tokens??0,ai:details.audio_tokens??0,ao:output.audio_tokens??0};
@@ -111,13 +111,15 @@ function expressionTokens(snapshot:PriceSnapshot,usage:PricingUsage):Partial<Rec
  * @returns Go半入/单请求饱和后的整数费用和元数据。
  */
 export function chargePrice(snapshot:PriceSnapshot,input:PricingUsage):{quota:number;details:Record<string,unknown>} {
+  if(snapshot.kind==='task')throw new Error('Task pricing requires task settlement');
   if(snapshot.schema!==1)throw new Error('Invalid pricing snapshot');
   const usage=validatedUsage(input),details=usage.prompt_tokens_details??{},output=usage.completion_tokens_details??{};
   let cost:Decimal,minimum=false,metadata:Record<string,unknown>={};
   if(snapshot.mode==='fixed')cost=multiply(multiply(decimal(snapshot.modelPrice??''),decimal(500000)),decimal(snapshot.groupRatio));
   else if(snapshot.mode==='legacy')cost=add(weighted(usage.prompt_tokens,String(snapshot.legacyInputRate)),weighted(usage.completion_tokens,String(snapshot.legacyOutputRate)));
   else if(snapshot.mode==='expression'){
-    const result=evaluateBillingExpression(snapshot.expression??'',{tokens:expressionTokens(snapshot,usage)});
+    const compiled=compileBillingExpression(snapshot.expression??'',snapshot.expressionBound===true);if(compiled.status!=='ready')throw new Error('Invalid billing expression');
+    const result=evaluateBillingExpression(compiled,{tokens:expressionTokens(snapshot,usage)});
     if(result.status!=='success')throw new Error('Billing expression cannot settle this usage');
     // runtime的fixed也按百万尺度返回，统一除百万一次，不能按billingUnit重复缩放。
     // Go表达式使用float64，严格保持/百万→*额度单位→*组倍率的顺序再math.Round。
@@ -147,6 +149,7 @@ export function chargePrice(snapshot:PriceSnapshot,input:PricingUsage):{quota:nu
  * @returns 预算额度及绑定必要请求事实后的快照；调用方必须将返回snapshot入账。
  */
 export function quotePrice(snapshot:PriceSnapshot,input:QuoteInput):{amount:number;snapshot:PriceSnapshot} {
+  if(snapshot.kind==='task')throw new Error('Task pricing requires a task quote');
   count(input.promptTokens);count(input.maxOutputTokens);
   if(snapshot.mode==='expression')return expressionBudget(snapshot,input);
   if(snapshot.mode==='fixed')return{amount:quota(multiply(multiply(decimal(snapshot.modelPrice??''),decimal(500000)),decimal(snapshot.groupRatio)),true),snapshot};

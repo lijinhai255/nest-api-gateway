@@ -25,6 +25,8 @@ export interface PricingUsage {
 export interface PriceSnapshot {
   /** 快照协议版本与对外模型名，用于账本反序列化。 */
   schema: 1; model: string;
+  /** 文本省略等同text；异步任务必须显式task，避免混用不同用量尺度。 */
+  kind?:'text'|'task';
   /** 实际路由组与用户所属组；组倍率在预留时冻结。 */
   group: string; userGroup: string;
   /** ratio为Go倍率，fixed为按次，expression为安全表达式，legacy为旧预览整数价。 */
@@ -33,6 +35,8 @@ export interface PriceSnapshot {
   configuredVersion: string; modelRatio: string; completionRatio: string; cacheRatio: string; createCacheRatio: string; imageRatio: string; audioRatio: string; audioCompletionRatio: string; groupRatio: string;
   /** 按次美元价，仅fixed有效；表达式由quote绑定请求/时间上下文后入账。 */
   modelPrice?: string; expression?: string;
+  /** 仅quote生成的服务端快照为true，允许绑定后的安全常量请求倍率；配置草稿不能设置。 */
+  expressionBound?:boolean;
   /** 旧预览单价仅legacy有效，不用于导入的Go价格回退。 */
   legacyInputRate?: number; legacyOutputRate?: number;
 }

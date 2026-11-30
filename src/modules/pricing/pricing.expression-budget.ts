@@ -4,6 +4,7 @@ import { readRequestPath, timeInBillingZone } from './expression/runtime.js';
 import { TIME_FUNCTIONS, type ExpressionNode, type TimeFunction } from './expression/types.js';
 import { decimal, multiply, quota } from './pricing.decimal.js';
 import type { PriceSnapshot, QuoteInput } from './pricing.types.js';
+import type { TaskUsageBounds } from './task-pricing.types.js';
 
 /** 数值区间覆盖输入范围内所有结果；undefined表示未知布尔条件。 */
 type Range={lo:number;hi:number};
@@ -33,7 +34,7 @@ function render(node:ExpressionNode):string {
  * @returns 上界额度和仅含必要标量定价事实的快照，不保存完整请求。
  * @throws 无法安全界定的除法、未知usage、敏感头引用或非标量上下文返回400。
  */
-export function expressionBudget(snapshot:PriceSnapshot,input:QuoteInput):{amount:number;snapshot:PriceSnapshot} {
+export function expressionBudget(snapshot:PriceSnapshot,input:QuoteInput,task?:{bounds:TaskUsageBounds}):{amount:number;snapshot:PriceSnapshot} {
   const compiled=compileBillingExpression(snapshot.expression??'');if(compiled.status!=='ready')throw new BadRequestException('Invalid billing expression');
   // now 在预留时冻结，结算跨越峰时边界也保持原价格。
   const now=input.now??new Date();
@@ -42,7 +43,11 @@ export function expressionBudget(snapshot:PriceSnapshot,input:QuoteInput):{amoun
     if(node.kind==='literal'||node.kind==='variable')return node;
     let bound:ExpressionNode;
     if(node.kind==='call'){
-      if(node.name==='u')throw new BadRequestException('Usage-dependent task pricing requires a task budget contract');
+      if(node.name==='u'){
+        if(!task)throw new BadRequestException('Usage-dependent task pricing requires a task budget contract');
+        const key=node.args[0];if(key.kind!=='literal'||typeof key.value!=='string'||!Object.hasOwn(task.bounds,key.value))throw new BadRequestException('Task usage pricing requires a declared bound');
+        return node;
+      }
       if(node.name==='tier'&&node.args[0]?.kind!=='literal')throw new BadRequestException('Billing tier labels must be static');
       const args=node.args.map(bind);bound={...node,args};
       if(['param','header',...TIME_FUNCTIONS].includes(node.name)){
@@ -61,7 +66,7 @@ export function expressionBudget(snapshot:PriceSnapshot,input:QuoteInput):{amoun
     else if(node.kind==='binary')bound={...node,left:bind(node.left),right:bind(node.right)};
     else bound={...node,condition:bind(node.condition),yes:bind(node.yes),no:bind(node.no)};
     // 不含token的条件折叠为bool/number，避免把请求字符串存进账本。
-    if(!render(bound).match(/\b(?:p|c|len|cr|cc|cc1h|cc12h|img|img_cr|img_o|ai|ao|image_count)\b/u)){
+    if(!render(bound).match(/\b(?:p|c|len|cr|cc|cc1h|cc12h|img|img_cr|img_o|ai|ao|image_count)\b|\b(?:tier|fixed)\s*\(/u)){
       try{const evaluated=scalar(evaluate(bound));if(evaluated!==undefined)return{kind:'literal',value:evaluated,start:node.start,end:node.end};}catch{/* 由预算求值给出统一错误，不能把异常当零价。 */}
     }
     return bound;
@@ -84,6 +89,11 @@ export function expressionBudget(snapshot:PriceSnapshot,input:QuoteInput):{amoun
       const value=numeric(operand);return node.operator==='-'?range(-value.hi,-value.lo):value;
     }
     if(node.kind==='call'){
+      if(node.name==='u'&&task){
+        const key=node.args[0];if(key.kind!=='literal'||typeof key.value!=='string')throw new BadRequestException('Task usage field must be static');
+        const bound=task.bounds[key.value];if(!bound)throw new BadRequestException('Task usage bound is missing');
+        return'min'in bound?range(bound.min,bound.max):bound.values.length===1?bound.values[0]:undefined;
+      }
       if(node.name==='tier')return evaluate(node.args[1]);
       if(node.name==='fixed'){const value=numeric(evaluate(node.args[0]));return range(value.lo*1000000,value.hi*1000000);}
       if(node.name==='has'){const a=scalar(evaluate(node.args[0])),b=scalar(evaluate(node.args[1]));return a===undefined||b===undefined?undefined:String(a).includes(String(b));}
@@ -121,6 +131,6 @@ export function expressionBudget(snapshot:PriceSnapshot,input:QuoteInput):{amoun
   if(cost.hi<0)throw new BadRequestException('Billing expression budget is negative');
   // 浮点表达式的上界增加机器精度余量；最终仍使用精确十进制向上取整。
   const high=Math.max(0,cost.hi),upper=high===0?0:high+Math.max(Number.EPSILON*high*64,Number.MIN_VALUE);
-  const amount=quota(multiply(multiply(decimal(upper),decimal(.5)),decimal(snapshot.groupRatio)),true);
-  return{amount,snapshot:Object.freeze({...snapshot,expression:render(ast)})};
+  const amount=quota(multiply(multiply(decimal(upper),decimal(task?500000:.5)),decimal(snapshot.groupRatio)),true);
+  return{amount,snapshot:Object.freeze({...snapshot,expression:render(ast),expressionBound:true})};
 }

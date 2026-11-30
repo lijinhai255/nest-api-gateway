@@ -63,6 +63,7 @@ test('expression rounding, native OpenAI cache-write aliases and frozen request 
   const quote=engine.quotePrice(price,{promptTokens:10,maxOutputTokens:1,request:{headers:{' X-Priority ':' high '}}});
   assert.equal(engine.chargePrice(quote.snapshot,{prompt_tokens:0,completion_tokens:0}).quota,10000);
   assert.ok(!quote.snapshot.expression.includes('header('));
+  assert.throws(()=>expr('tier("request", fixed(0.01)) * 2'),'server bound-factor compiler must not poison strict draft validation');
   assert.throws(()=>engine.quotePrice(expr('header("Authorization") == "foo" ? p: c'),{promptTokens:1,maxOutputTokens:1,request:{headers:{Authorization:'foo'}}}));
 });
 test('cached image overlap is split once and malformed cached subcategories reject settlement',()=>{

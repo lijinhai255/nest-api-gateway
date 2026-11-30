@@ -431,11 +431,12 @@ function containsPricingMarker(node: ExpressionNode): boolean {
 
 function validateFixedPricingTree(
   node: ExpressionNode,
-  rules: CompiledBillingExpression['requestRules']
+  rules: CompiledBillingExpression['requestRules'],
+  allowBoundFactors = false
 ): void {
   if (node.kind === 'conditional' && !containsPricingMarker(node.condition)) {
-    validateFixedPricingTree(node.yes, rules)
-    validateFixedPricingTree(node.no, rules)
+    validateFixedPricingTree(node.yes, rules, allowBoundFactors)
+    validateFixedPricingTree(node.no, rules, allowBoundFactors)
     return
   }
   if (node.kind === 'binary' && node.operator === '*') {
@@ -443,8 +444,13 @@ function validateFixedPricingTree(
       [node.right, node.left],
       [node.left, node.right],
     ]) {
+      // 仅服务端quote生成的已绑定快照允许常量倍率，HTTP草稿仍使用原版严格语法。
+      if (allowBoundFactors && factor.kind === 'literal' && typeof factor.value === 'number' && Number.isFinite(factor.value) && factor.value >= 0) {
+        validateFixedPricingTree(pricing, rules, allowBoundFactors)
+        return
+      }
       if (factor.kind === 'variable' && factor.name === 'image_count') {
-        validateFixedPricingTree(pricing, rules)
+        validateFixedPricingTree(pricing, rules, allowBoundFactors)
         return
       }
       const rule = rules.find((candidate) => candidate.node === factor)
@@ -453,7 +459,7 @@ function validateFixedPricingTree(
         rule.multiplier >= 0 &&
         !containsPricingMarker(rule.condition)
       ) {
-        validateFixedPricingTree(pricing, rules)
+        validateFixedPricingTree(pricing, rules, allowBoundFactors)
         return
       }
     }
@@ -484,8 +490,10 @@ function validateFixedPricingTree(
   })
 }
 
-export function compileBillingExpression(source: string): CompilationResult {
-  const cached = compiledCache.get(source)
+export function compileBillingExpression(source: string, allowBoundFactors = false): CompilationResult {
+  // cacheKey隔离不可信草稿与服务器绑定快照，不能让宽松编译污染草稿验证。
+  const cacheKey = `${allowBoundFactors ? 'bound:' : 'source:'}${source}`
+  const cached = compiledCache.get(cacheKey)
   if (cached) return cached
   let result: CompilationResult
   try {
@@ -519,7 +527,7 @@ export function compileBillingExpression(source: string): CompilationResult {
       })
     })
     if (dependencies.functions.has('fixed')) {
-      validateFixedPricingTree(ast, requestRules)
+      validateFixedPricingTree(ast, requestRules, allowBoundFactors)
     }
     result = {
       status: 'ready',
@@ -536,6 +544,6 @@ export function compileBillingExpression(source: string): CompilationResult {
   if (compiledCache.size >= 128 && oldest !== undefined) {
     compiledCache.delete(oldest)
   }
-  compiledCache.set(source, result)
+  compiledCache.set(cacheKey, result)
   return result
 }
