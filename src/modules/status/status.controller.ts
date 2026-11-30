@@ -1,54 +1,30 @@
-import { All, Controller, Get, Module } from '@nestjs/common';
+import { All, Controller, Get, Module, Req, Res } from '@nestjs/common';
 import { ApiExcludeController, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
 import { unsupported } from '../../common/input.js';
-
-/** 公开功能发现接口，控制前端登录方式与导航可见性。 */
+import { SettingsService } from '../settings/settings.service.js';
+import { matchesTag, publicContentTag } from '../settings/public-content.js';
+/** 公开能力发现及Go内容缓存协议，统一读取持久化白名单配置。 */
 @Controller('api')
 @ApiTags('status')
 export class StatusController {
-  /**
-   * 返回当前实现能力；未接入的模块明确关闭，不让前端误认为可用。
-   * @returns New API 管理端状态信封，不返回服务器秘密。
-   */
-  @Get('status')
-  @ApiOperation({ summary: '读取站点能力与前端导航配置' })
-  status() {
-    return { success: true, message: '', data: {
-      system_name: 'Nest API Gateway', version: '0.2.0-compat-preview', start_time: Math.floor(Date.now() / 1000 - process.uptime()),
-      // footer_html只接受部署者明确配置的公开HTML，复用前端现有署名/源码下载入口。
-      footer_html: process.env.PUBLIC_FOOTER_HTML ?? '',
-      password_login_enabled: true, password_login_encryption_enabled: false,
-      register_enabled: false, password_register_enabled: false, oauth_register_enabled: false,
-      github_oauth: false, discord_oauth: false, oidc_enabled: false, linuxdo_oauth: false, telegram_oauth: false,
-      wechat_login: false, passkey_login: false, turnstile_check: false, custom_oauth_providers: [],
-      demo_site_enabled: false, self_use_mode_enabled: false,
-      api_info_enabled: false, announcements_enabled: false, faq_enabled: false, uptime_kuma_enabled: false,
-      quota_per_unit: 500000, display_in_currency: true, quota_display_type: 'USD', usd_exchange_rate: 1,
-      HeaderNavModules: JSON.stringify({ home: true, console: true, pricing: { enabled: true, requireAuth: true }, rankings: false, docs: false, about: false }),
-      SidebarModulesAdmin: JSON.stringify({
-        chat: { enabled: true, playground: true, chat: false },
-        console: { enabled: true, detail: true, token: true, log: true, audit: false, midjourney: false, task: false },
-        personal: { enabled: false, topup: false, personal: false, security: false },
-        admin: { enabled: true, channel: true, user: true, models: false, redemption: false, setting: false, subscription: false },
-      }),
-    } };
-  }
-
-  /**
-   * 公开站点公告；只有明确设置 PUBLIC_NOTICE 时显示内容。
-   * @returns 配置的公开公告或空字符串，不读取服务器其他环境信息。
-   */
-  @Get('notice')
-  @ApiOperation({ summary: '读取公开公告' })
-  notice() { return { success: true, data: process.env.PUBLIC_NOTICE ?? '' }; }
-
-  /**
-   * 提供默认首页模式所需的空自定义内容，前端据此使用内建首页。
-   * @returns 当前没有定制首页时的空字符串。
-   */
-  @Get('home_page_content')
-  @ApiOperation({ summary: '读取自定义首页内容；当前使用内建首页' })
-  home() { return { success: true, data: '' }; }
+ /** @param settings 当前独立库配置。 */
+ constructor(private readonly settings:SettingsService){}
+ /** @returns 当前实现能力与公开站点信息，不返回凭证。 */
+ @Get('status') @ApiOperation({summary:'读取站点能力与前端导航配置'})
+ async status(){return{success:true,message:'',data:await this.settings.status()};}
+ /** @param key 固定公开键。 @param req HTTP缓存条件。 @param res ETag/304出口。 @returns 原Go成功信封或空304。 */
+ private async content(key:string,req:Request,res:Response){const value=await this.settings.content(key),tag=publicContentTag(value);res.setHeader('ETag',tag);res.setHeader('Cache-Control','no-cache');res.vary('Accept-Encoding');if(matchesTag(req.get('If-None-Match'),tag)){res.status(304);return;}return{success:true,message:'',data:value};}
+ /** @param req 缓存请求。 @param res 响应。 @returns 站点公告。 */
+ @Get('notice') async notice(@Req()req:Request,@Res({passthrough:true})res:Response){return this.content('Notice',req,res);}
+ /** @param req 缓存请求。 @param res 响应。 @returns 自定义首页。 */
+ @Get('home_page_content') async home(@Req()req:Request,@Res({passthrough:true})res:Response){return this.content('HomePageContent',req,res);}
+ /** @param req 缓存请求。 @param res 响应。 @returns 关于内容。 */
+ @Get('about') async about(@Req()req:Request,@Res({passthrough:true})res:Response){return this.content('About',req,res);}
+ /** @param req 缓存请求。 @param res 响应。 @returns 用户协议。 */
+ @Get('user_agreement') async agreement(@Req()req:Request,@Res({passthrough:true})res:Response){return this.content('legal.user_agreement',req,res);}
+ /** @param req 缓存请求。 @param res 响应。 @returns 隐私政策。 */
+ @Get('privacy_policy') async privacy(@Req()req:Request,@Res({passthrough:true})res:Response){return this.content('legal.privacy_policy',req,res);}
 }
 
 /** 兼容路由范围的最终降级；不把未实现能力伪装为成功或列入 Swagger。 */
@@ -60,6 +36,6 @@ export class UnsupportedController {
   fallback(): never { return unsupported('This endpoint is not implemented in the NestJS compatibility preview'); }
 }
 
-/** 状态接口独立于数据库和厂商，不参与认证。 */
-@Module({ controllers: [StatusController, UnsupportedController] })
+/** 最后注册未实现路由降级，公开状态由SettingsModule装配。 */
+@Module({ controllers: [UnsupportedController] })
 export class StatusModule {}

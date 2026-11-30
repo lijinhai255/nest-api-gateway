@@ -1,13 +1,15 @@
+import { createHash } from 'node:crypto';
+import { LogExportPolicyFailure,type LogExportOptions } from './usage-export.types.js';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
 import { SecretsService } from '../../common/secrets.service.js';
 import { readGoOptions } from '../../infrastructure/settings/go-options.js';
 import { id, pagination } from '../../common/input.js';
 
-/** logFields仅公开Go Log协议字段，禁止通过展开数据库行泄露内部计费快照。 */
+/** logFields仅公开Go Log协议字段；历史/新live名字快照优先，旧未存快照行才关联当前名，不泄露内部计费快照。 */
 const logFields = `l.id,l.user_id,l.created_at,l.type,l.content,l.model_name,l.quota,l.prompt_tokens,l.completion_tokens,l.use_time,l.is_stream,l.channel,l.token_id,l.group_name AS "group",l.ip,l.upstream_request_id,l.other,
-CASE WHEN l.is_historical THEN l.source_username ELSE COALESCE(u.username,'') END AS username,
-CASE WHEN l.is_historical THEN l.source_token_name ELSE COALESCE(k.name,'') END AS token_name,
+CASE WHEN l.is_historical OR l.source_username<>'' THEN l.source_username ELSE COALESCE(u.username,'') END AS username,
+CASE WHEN l.is_historical OR l.source_username<>'' THEN l.source_token_name ELSE COALESCE(k.name,'') END AS token_name,
 CASE WHEN l.is_historical THEN l.source_request_id ELSE COALESCE(l.request_id::text,'') END AS request_id,COALESCE(c.name,'') AS channel_name`;
 /** logJoin保留已删除用户、令牌的历史，关联仅补实时名称。 */
 const logJoin = 'FROM usage_logs l LEFT JOIN users u ON u.id=l.user_id LEFT JOIN api_keys k ON k.id=l.token_id LEFT JOIN channels c ON c.id=l.channel';
@@ -43,6 +45,23 @@ function visibleOther(value: string, role: number): string {
  } catch { return role >= 100 ? value : '{}'; }
 }
 
+/**
+ * 列表与导出共享Go字段投影，禁止不同出口泄露admin/root元信息。
+ * @param row 显式SELECT的日志行，不包含账务快照。
+ * @param ownerId 服务器固定本人范围，undefined代表管理员路径。
+ * @param role 实际管理员级别，本人仍强制普通用户投影。
+ * @param position 本人展示的从1开始位置，不作为真实数据库ID。
+ * @returns 数字归一且按身份去敏的Go日志。
+ */
+function projectLog(row:Record<string,unknown>,ownerId:number|undefined,role:number,position:number):Record<string,unknown>{
+ // projected只拷贝logFields选中的公开字段，field逐个归一安全账务数字。
+ const projected:Record<string,unknown>={...row};
+ for(const field of ['id','user_id','created_at','type','quota','prompt_tokens','completion_tokens','use_time','channel','token_id'])projected[field]=Number(row[field]??0);
+ if(ownerId!==undefined){projected.id=position;projected.channel_name='';}
+ if(!projected.request_id)delete projected.request_id;if(!projected.upstream_request_id)delete projected.upstream_request_id;
+ projected.other=visibleOther(String(row.other??''),ownerId!==undefined?1:role);return projected;
+}
+
 /** 用户日志和仪表盘使用Go历史快照加Nest新流水，历史聚合不重复从日志生成。 */
 @Injectable()
 export class UsageService {
@@ -70,8 +89,8 @@ export class UsageService {
   };
   if(ownerId!==undefined) add('l.user_id',ownerId);
   text('l.model_name',query.model_name);
-  if(ownerId===undefined) { text("CASE WHEN l.is_historical THEN l.source_username ELSE COALESCE(u.username,'') END",query.username); if(query.channel&&query.channel!=='0')add('l.channel',id(query.channel)); }
-  if(query.token_name)add("CASE WHEN l.is_historical THEN l.source_token_name ELSE COALESCE(k.name,'') END",query.token_name);
+  if(ownerId===undefined) { text("CASE WHEN l.is_historical OR l.source_username<>'' THEN l.source_username ELSE COALESCE(u.username,'') END",query.username); if(query.channel&&query.channel!=='0')add('l.channel',id(query.channel)); }
+  if(query.token_name)add("CASE WHEN l.is_historical OR l.source_username<>'' THEN l.source_token_name ELSE COALESCE(k.name,'') END",query.token_name);
   if(query.group)add('l.group_name',query.group);
   if(time) {
    if(query.request_id)add("CASE WHEN l.is_historical THEN l.source_request_id ELSE COALESCE(l.request_id::text,'') END",query.request_id);
@@ -104,15 +123,42 @@ export class UsageService {
   const filter=this.filter(query,ownerId); const page=pagination(query);
   const count=await this.database.query(`SELECT count(*) AS total ${logJoin} WHERE ${filter.where}`,filter.values);
   const records=await this.database.query(`SELECT ${logFields} ${logJoin} WHERE ${filter.where} ORDER BY ${ownerId===undefined?'l.created_at DESC,':''}l.id DESC LIMIT $${filter.values.length+1} OFFSET $${filter.values.length+2}`,[...filter.values,page.page_size,page.offset]);
-  return {...page,offset:undefined,total:Number(count.rows[0]!.total),items:records.rows.map((row,index)=>{
-   // projected仅来自显式字段SELECT，数字归一后再按身份移除root元信息。
-   const projected:Record<string,unknown>={...row};
-   for(const field of ['id','user_id','created_at','type','quota','prompt_tokens','completion_tokens','use_time','channel','token_id'])projected[field]=Number(row[field]??0);
-   if(ownerId!==undefined) {projected.id=page.offset+index+1;projected.channel_name='';}
-   if(!projected.request_id)delete projected.request_id;if(!projected.upstream_request_id)delete projected.upstream_request_id;
-   projected.other=visibleOther(String(row.other??''),ownerId!==undefined?1:role);
-   return projected;
-  })};
+  return {...page,offset:undefined,total:Number(count.rows[0]!.total),items:records.rows.map((row,index)=>projectLog(row,ownerId,role,page.offset+index+1))};
+ }
+
+ /**
+  * 以只读快照逐行读取Go兼容日志，不能因分页参数截断或把全结果放内存。
+  * @param input 已认证控制器固定的actor/可见范围、筛选、取消和背压出口。
+  * @returns 完整写出的行数；取消或SQL失败抛出，调用方不得发送假成功末行。
+  * @throws 原Go开关/日期/互斥业务失败为LogExportPolicyFailure，非法筛选400；DB错误交安全出口去敏。
+  */
+ async exportLogs(input:LogExportOptions):Promise<number>{
+  // options取当前Go开关，days是服务器配置最长天数；输入query只接受字符串。
+  if(Object.values(input.query).some(value=>typeof value!=='string'))throw new BadRequestException('Invalid log filter');
+  const options=await readGoOptions(this.database,this.secrets),configured=Number(options['log_setting.max_range_days']??365),days=Number.isSafeInteger(configured)&&configured>=1?configured:365;
+  if(input.ownerId!==undefined&&input.role<10&&options['log_setting.user_export_enabled']==='false')throw new LogExportPolicyFailure('Log export is disabled');
+  // end按Go只在计算最大窗口时钳到现在，真实筛选仍保留原end；缺省start补整个窗口。
+  const end=Math.min(Math.floor(Date.now()/1000),Number(input.query.end_timestamp)||Infinity),start=Number(input.query.start_timestamp)||0;
+  if(start&&end-start>days*86400)throw new LogExportPolicyFailure('The time range cannot exceed {{days}} days',{days});
+  const query={...input.query,start_timestamp:String(start||Math.max(1,end-days*86400))},filter=this.filter(query,input.ownerId);
+  // lockId使用域隔离的64位带符号摘要，不把64位用户ID截为pg int32；相同用户跨进程一致。
+  const lockId=createHash('sha256').update(`newapi:log-export:${input.actorId}`).digest().readBigInt64BE(0).toString();
+  return this.database.transaction(async client=>{
+   await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+   const acquired=(await client.query('SELECT pg_try_advisory_xact_lock($1::bigint) AS acquired',[lockId])).rows[0]?.acquired;
+   if(acquired!==true)throw new LogExportPolicyFailure('Another log export is running. Try again after it finishes.');
+   // 10000毫秒只限制每条数据库语句；客户端取消后最多等待当前有界SQL，不重试或读下一行。
+   await client.query('SET LOCAL statement_timeout = 10000');input.signal.throwIfAborted();
+   await client.query(`DECLARE usage_export NO SCROLL CURSOR FOR SELECT ${logFields} ${logJoin} WHERE ${filter.where} ORDER BY ${input.ownerId===undefined?'l.created_at DESC,':''}l.id DESC`,filter.values);
+   input.signal.throwIfAborted();input.onStart();let count=0;
+   while(true){
+    input.signal.throwIfAborted();
+    // row每次只取一条，避免历史other/content较大时批量加载耗尽内存。
+    const row=(await client.query('FETCH FORWARD 1 FROM usage_export')).rows[0];if(!row)break;
+    input.signal.throwIfAborted();await input.write(projectLog(row,input.ownerId,input.role,count+1));count++;
+   }
+   input.signal.throwIfAborted();await client.query('CLOSE usage_export');return count;
+  });
  }
 
  /** @param query 费用筛选，type与请求ID不改变Go消耗统计定义。 @param ownerId 本人固定身份。 @returns 消耗总额与独立最近60秒RPM/TPM。 */
@@ -147,7 +193,7 @@ export class UsageService {
   const rows=await this.database.query(`WITH q AS (
    SELECT user_id,username,model_name,created_at,use_group,token_id,channel_id,node_name,token_used,count,quota,cache_read_tokens,cache_creation_tokens FROM go_quota_data
    UNION ALL
-   SELECT l.user_id,COALESCE(u.username,''),l.model_name,l.created_at-l.created_at%3600,l.group_name,COALESCE(l.token_id,0),l.channel,$${values.length+1}::text,l.prompt_tokens+l.completion_tokens,1,l.quota,
+   SELECT l.user_id,CASE WHEN l.source_username<>'' THEN l.source_username ELSE COALESCE(u.username,'') END,l.model_name,l.created_at-l.created_at%3600,l.group_name,COALESCE(l.token_id,0),l.channel,$${values.length+1}::text,l.prompt_tokens+l.completion_tokens,1,l.quota,
    COALESCE((b.usage->>'cache_read_input_tokens')::bigint,(b.usage->'prompt_tokens_details'->>'cached_tokens')::bigint,0),COALESCE((b.usage->>'cache_creation_input_tokens')::bigint,(b.usage->'prompt_tokens_details'->>'cache_creation_tokens')::bigint,(b.usage->'prompt_tokens_details'->>'cache_write_tokens')::bigint,0)
    FROM usage_logs l LEFT JOIN users u ON u.id=l.user_id LEFT JOIN billing_ledger b USING(request_id) WHERE NOT l.is_historical AND l.type=2
   ) SELECT ${dimensions},sum(q.token_used) AS token_used,sum(q.count) AS count,sum(q.quota) AS quota${flow?'':',sum(q.cache_read_tokens) AS cache_read_tokens,sum(q.cache_creation_tokens) AS cache_creation_tokens'} FROM q WHERE ${filters.join(' AND ')||'true'} GROUP BY ${dimensions} ORDER BY ${flow?'sum(q.quota) DESC': 'q.created_at ASC'}`,[...values,process.env.NODE_NAME??'']);

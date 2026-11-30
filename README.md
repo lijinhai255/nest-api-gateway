@@ -11,22 +11,55 @@ NestJS 12 / TypeORM 1.1.3 / TypeScript ESM / Node.js 24 实现的 AI 网关兼�
 | 模块 | 已实现 |
 | --- | --- |
 | 认证 | Argon2id/scrypt/兼容旧bcrypt，登录与轮换、会话撤销、作用域PAT、TOTP/恢复码、单次敏感操作proof与并发actor重验 |
-| 用户 | root用户管理、偏好/语言/侧栏、密码变更与注销；Go软删除和认证版本兼容 |
+| 用户 | root用户管理、偏好/语言/侧栏、密码变更与注销；注册、邮箱验证码/变更与一次性找回密码，SMTP/Resend实际传输；Go软删除与认证版本兼容 |
 | 渠道 | OpenAI、原生Gemini、智谱、火山文本适配，分组、优先级CAS预览/提交/撤销、批量/标签、模型映射与已支持参数覆盖 |
+| 设置 | 加密持久化通用选项、秘密不读回、CAS、原Go公开内容与弱缓存、导航访问策略、真实渠道自动禁用开关；专用root会话支付声明 |
+| 钱包 | 兑换码管理与原子兑换、推广额度转入、原充值历史；并发/溢出/审计故障回滚，不冒充在线支付 |
 | 目录 | 模型/厂商/预填组CRUD、搜索、引用关系、元数据同步预览/选择应用；按可用组过滤 |
 | API Key | 48字符Go凭证与Nest凭证、所有者隔离、期限/模型/分组与额度；IP/自动分组等策略尚待补齐 |
 | 调用 | `/v1/models`、OpenAI纯文本普通/SSE聊天、前端Playground；真实取消、有效usage终态和测量 |
 | 持久化 | TypeORM唯一DataSource、显式EntitySchema与QueryRunner事务；SQL内容校验迁移、禁止synchronize |
 | 账务 | Go倍率/按次/表达式与缓存细分、不可变价格快照、零价请求；预留/结算/退款/未知保留，可信任务终态对账 |
 | 插件 | 21份原版内置工厂真实编译，隔离QuickJS进程、版本/摘要/启停/市场校验；请求实例与真实dry-run。目录明确标识尚未注册的宿主能力 |
+| 任务 | Seed3D真实JSON提交/轮询、固定源码和价格pin、PG租约/fencing、最多一次POST、待对账与受控产物；独立Worker显式启用 |
 | 历史与观测 | Go历史日志/任务、原仪表盘聚合与性能桶，加新Nest真实样本；按角色/组投影、待对账预留与实际节点信息 |
+| 导出 | 与Go列表共享筛选/身份投影，逐行NDJSON、完成标记、每用户PG锁、只读cursor、背压/中断与故障清理 |
 | 文档 | 实际控制器生成的Swagger与OpenAPI；路由审计区分路径存在和业务验收 |
 
-**全量迁移仍在进行，本分支尚不能替换Go全部业务。** 完整委派权限、注册/邮件恢复/OAuth/Passkey、钱包支付/订阅、其他厂商、多模态/Responses/Realtime、完整插件任务宿主及导出/清理等仍按[总计划](docs/superpowers/plans/2026-11-30-go-nest-full-parity.md)推进。不支持的分支明确失败，不将下载/编译过的插件冒充可执行厂商。当前独立Worker入口仍只初始化，不自动重发任何历史任务。
+**全量迁移仍在进行，本分支尚不能替换Go全部业务。** 完整委派权限、OAuth/Passkey、在线支付/订阅/自动奖励、其他厂商、多模态/Responses/Realtime、其余插件宿主及审计/清理等仍按[总计划](docs/superpowers/plans/2026-11-30-go-nest-full-parity.md)推进。不支持的分支明确失败，不将下载/编译过的插件冒充可执行厂商。独立Worker默认只初始化；显式 `TASK_WORKER_ENABLED=true` 才消费新任务，历史导入不会生成job或重新执行。通用Compose用 `--profile worker` 启用。
 
 实际Go快照在独立对照库中保留2用户、5渠道、13令牌、356日志、13历史任务、39用量聚合和31性能桶；所有38张源表另加密存档。原Go库、旧Nest库均保留，导入不重扣款、不激活原会话。线上部署进度和验证范围见[迁移基线](docs/compatibility/baseline.md)。
 
 数据库字段与接口契约见 [兼容范围](docs/compatibility.md)，安全边界见 [认证说明](docs/auth-security.md)，协作规范见 [AGENTS.md](AGENTS.md)。
+
+## 目录
+
+```text
+src/
+  main.ts / openapi.ts          HTTP入口与实际控制器文档
+  worker.ts / worker.module.ts  显式独立后台消费者
+  common/                      加密、校验、错误出口与可信代理
+  config/                      运行环境配置
+  infrastructure/database/     TypeORM实体、迁移、Go快照导入与核对
+  infrastructure/settings/     加密Go选项与分组策略
+  modules/
+    auth/ security/            登录、会话、PAT、TOTP与单次proof
+    recovery/ notifications/   注册、邮箱验证/变更、恢复与邮件传输
+    users/ api-keys/            用户与模型API Key
+    channels/ providers/       渠道路由与厂商协议适配
+    models/ catalog/ pricing/  模型目录、元数据与计价
+    billing/ wallet/ redemptions/ 统一资金入口、钱包与兑换
+    plugins/ request-processing/  隔离插件与实际请求/回复流水线
+    task-runtime/              持久任务、Worker、轮询与产物
+    usage/ observability/      日志导出、仪表盘与真实性能
+    tasks/                     原任务边界占位；实际宿主见task-runtime
+    status/ health/            公开发现与运行健康
+  app.module.ts                HTTP模块装配
+database/migrations/           有内容校验的显式SQL迁移
+test/unit/ integration/        离线协议与隔离真实PG/HTTP回归
+docs/compatibility/            固定Go/前端清单与静态路由证据
+deploy/                        镜像、Compose与代理部署说明
+```
 
 ## 启动与接口文档
 
@@ -147,3 +180,13 @@ nest-api-gateway/
 ## 来源与许可证
 
 本项目移植部分 Go New API 业务规则、表达式逻辑及内置插件，保留[LICENSE](LICENSE)、[NOTICE](NOTICE)与来源基线。公开部署必须同时提供对应发布版本的可获取源码；源码包不得包含环境文件、真实快照、凭证或本地工作目录。
+
+## 验证
+
+```bash
+npm run typecheck
+npm test
+npm run smoke
+```
+
+数据库集成与smoke始终使用独立随机schema，不向Go生产库测试写入。邮件TLS单测需要测试机的openssl CLI；生产运行不依赖该命令。完整候选02bda2ba已通过205单测、8静态路由契约、279PG/HTTP集成及5启动烟测，真实厂商/SMTP/支付验收范围见[验证记录](docs/verification.md)。

@@ -87,7 +87,7 @@ export class PricingService {
   /** @param model 待预览模型。 @param draft 完整前端草稿。 @returns 不落库的有效价格。 */
   async preview(model:string,draft:unknown){
     const options=await readGoOptions(this.database,this.secrets),maps=pricingMaps(options),previous=configuredPricing(maps,model);
-    await this.validate(model,draft,previous);replacePricing(maps,model,draft as PricingValues);
+    await this.validateDraft(model,draft,previous);replacePricing(maps,model,draft as PricingValues);
     const description=describePricing(maps,model,options.SelfUseModeEnabled==='true');return{effective:description.effective,cache_write_mode:description.cache_write_mode,billing_details:description.billing_details};
   }
   /** @param model 转换模型。 @param draft 完整旧价格草稿。 @returns 可审阅表达式或精确的不支持原因，不写库不请求上游。 */
@@ -107,11 +107,12 @@ export class PricingService {
     return{...description,expression:`tier("standard", ${terms.join(' + ')})`};
   }
   /** @param model 模型名。 @param draft 新草稿。 @param previous 锁内旧草稿。 @returns 完成Schema与语法校验。 */
-  private async validate(model:string,draft:unknown,previous:PricingValues):Promise<void>{
+  async validateDraft(model:string,draft:unknown,previous:PricingValues):Promise<void>{
     const plugins=await this.pluginList(),values=draft as PricingValues;
     // 只把已验证的真实Schema覆盖交给纯校验器；消失插件的完全未改旧覆盖可保留。
     const accepted=structuredClone(previous),overrides=values?.['billing_setting.plugin_billing_expr'];
     if(overrides&&typeof overrides==='object')for(const[key,expression]of Object.entries(overrides)){
+      if(typeof expression!=='string')throw new BadRequestException('Invalid plugin billing expression');
       if((previous['billing_setting.plugin_billing_expr']as Record<string,string>|undefined)?.[key]===expression)continue;
       const plugin=plugins.find(item=>item.enabled&&item.key===key&&item.models.includes(model));
       if(!plugin||!compatiblePluginExpression(expression,pluginSchema(plugin,model)))throw new BadRequestException('Plugin pricing does not match an installed usage schema');
@@ -132,7 +133,7 @@ export class PricingService {
         const previous=configuredPricing(maps,change.model_name);
         if(pricingVersion(previous)!==change.expected_version)throw new ConflictException('Model pricing changed; reload before saving');
         const draft=change.reset?configuredPricing(defaults,change.model_name):change.pricing;
-        await this.validate(change.model_name,draft,previous);replacePricing(maps,change.model_name,draft as PricingValues);
+        await this.validateDraft(change.model_name,draft,previous);replacePricing(maps,change.model_name,draft as PricingValues);
       }
       await writeGoOptions(client,this.secrets,Object.fromEntries(PRICING_KEYS.map(key=>[key,JSON.stringify(maps[key])])));
     });

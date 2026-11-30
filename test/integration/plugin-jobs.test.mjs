@@ -4,25 +4,23 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import { Pool } from 'pg';
-import { Global, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 // compiledRoot隔离输出；所有PG写入随机schema，所有HTTP只访问本地非收费协议样本。
 const root = process.env.PLUGINS_TEST_DIST ?? '../../dist';
 const load = (path) => import(`${root}/${path}.js`);
 const { TaskRuntimeModule } = await load('modules/task-runtime/task-runtime.module');
-const { PluginsModule } = await load('modules/plugins/plugins.module');
 const { PluginRegistryService } = await load('modules/plugins/plugin-registry.service');
 const { TaskJobsService } = await load('modules/task-runtime/task-jobs.service');
 const { DatabaseService } = await load('infrastructure/database/database.service');
 const { SecretsService } = await load('common/secrets.service');
 const { AuthService } = await load('modules/auth/auth.service');
 const { ApiKeysService } = await load('modules/api-keys/api-keys.service');
-const { PRICING_PLUGIN_SOURCE } = await load('modules/pricing/pricing.plugins');
 const { GO_OPTIONS_LOCK, writeGoOptions } = await load('infrastructure/settings/go-options');
 const model = 'doubao-seed3d-2-0-260328';
-/** 与根adapter相同，只发布确实注册的原始源码和模型Schema，不用虚构报价元数据。 */
-class PricingBridge {} Global()(PricingBridge); Module({ imports: [PluginsModule], providers: [{ provide: PRICING_PLUGIN_SOURCE, inject: [PluginRegistryService], useFactory: (registry) => ({ list: async () => { const plugin = await registry.effective('seed3d'); return plugin ? [{ key: plugin.key, name: String(plugin.meta.name), models: plugin.meta.models, enabled: registry.executable(plugin), version: plugin.version, sourceHash: plugin.source_hash, usageSchema: plugin.meta.usageSchema }] : []; } }) }], exports: [PRICING_PLUGIN_SOURCE] })(PricingBridge);
-class FixtureModule {} Module({ imports: [PricingBridge, TaskRuntimeModule] })(FixtureModule);
+const {RuntimePluginSourceModule}=await load('modules/pricing/runtime-plugin-source.module');
+/** 测试实际根适配器，不用独立虚构provider绕过全局开关或源码pin。 */
+class FixtureModule {} Module({imports:[RuntimePluginSourceModule,TaskRuntimeModule]})(FixtureModule);
 /** durable账务、原始插件、真实HTTP、行锁/fencing及对账在一个隔离数据库内验证。 */
 test('durable plugin tasks preserve ownership finance idempotency leases and source pins', async (suite) => {
  const source = process.env.DATABASE_URL; assert.ok(source); const schema = `plugin_job_${randomUUID().replaceAll('-', '')}`; const admin = new Pool({ connectionString: source, max: 1, connectionTimeoutMillis: 5000 }); await admin.query(`CREATE SCHEMA "${schema}"`);
@@ -47,11 +45,23 @@ test('durable plugin tasks preserve ownership finance idempotency leases and sou
    const id = randomUUID(); const response = await request('/seed3d/v1/tasks', { method: 'POST', input: body, id }); assert.equal(response.status, 200); assert.match(response.json.id, /^task_/u); assert.equal(response.json.status, 'queued'); assert.ok(!response.json.id.startsWith('provider-')); await jobs.processOne(id); const result = await request(`/seed3d/v1/tasks/${response.json.id}`); assert.equal(result.status, 200); assert.equal(result.json.id, response.json.id); assert.equal(result.json.status, 'succeeded'); assert.equal((await request(`/seed3d/v1/tasks/${response.json.id}`, { token: otherKey.token })).status, 404);
   });
 
+  await suite.test('literal task flags block unsent jobs while accepted tasks still reconcile actual cost', async () => {
+   for(const flag of ['false','0','']){
+    await db.transaction(client=>writeGoOptions(client,secrets,{TaskPluginEnabled:flag}));const input=submission(),before=await balance(),beforePosts=posts;
+    await assert.rejects(jobs.enqueue(input,identity),error=>error.getStatus()===503);assert.equal(await balance(),before);assert.equal(posts,beforePosts);assert.equal((await db.query('SELECT 1 FROM billing_ledger WHERE request_id=$1',[input.requestId])).rowCount,0);
+   }
+   await db.transaction(client=>writeGoOptions(client,secrets,{TaskPluginEnabled:'true'}));const queued=submission(),before=await balance(),beforePosts=posts;await jobs.enqueue(queued,identity);await db.transaction(client=>writeGoOptions(client,secrets,{TaskPluginEnabled:'0'}));await jobs.processOne(queued.requestId);assert.equal((await row(queued.requestId)).state,'failed');assert.equal(await balance(),before);assert.equal(posts,beforePosts);
+   await db.transaction(client=>writeGoOptions(client,secrets,{TaskPluginEnabled:'true'}));const accepted=submission();await jobs.enqueue(accepted,identity);await jobs.processOne(accepted.requestId);await db.transaction(client=>writeGoOptions(client,secrets,{TaskPluginEnabled:'0'}));await jobs.processOne(accepted.requestId);assert.equal((await row(accepted.requestId)).state,'succeeded');assert.equal(await balance(),before-175000);await db.transaction(client=>writeGoOptions(client,secrets,{TaskPluginEnabled:'true'}));
+  });
   await suite.test('same UUID and concurrent claims reserve once and dispatch one POST', async () => {
    const id = randomUUID(); const beforePosts = posts; const before = await balance(); const input = submission(id); const tasks = await Promise.all([jobs.enqueue(input, identity), jobs.enqueue({ ...input }, identity)]); assert.equal(tasks[0].task_id, tasks[1].task_id); await Promise.all([jobs.processOne(id), jobs.processOne(id)]); assert.equal(posts, beforePosts + 1); assert.equal(await balance(), before - 175000); await assert.rejects(jobs.enqueue({ ...input, body: { ...body, seed: 123 } }, identity), (error) => error.getStatus() === 409); await jobs.enqueue(input, identity); assert.equal(posts, beforePosts + 1); await jobs.processOne(id); assert.equal((await row(id)).state, 'succeeded');
   });
   await suite.test('source pin survives registry replacement and terminal idempotency never creates another log', async () => {
    const input = submission(); await jobs.enqueue(input, identity); await jobs.processOne(input.requestId); const original = registry.factories.get('seed3d'); registry.factories.set('seed3d', { ...original, source: 'throw new Error("replacement must not execute")', version: '999.0.0' }); try { await jobs.processOne(input.requestId); } finally { registry.factories.set('seed3d', original); } assert.equal((await row(input.requestId)).state, 'succeeded'); await jobs.processOne(input.requestId); assert.equal((await db.query('SELECT 1 FROM usage_logs WHERE request_id=$1', [input.requestId])).rowCount, 1);
+  });
+  await suite.test('task confirmed HTTP errors obey shared disable ranges without fabricating refunds',async()=>{
+   await db.transaction(client=>writeGoOptions(client,secrets,{AutomaticDisableChannelEnabled:'true',AutomaticDisableStatusCodes:'503'}));await db.query("UPDATE channels SET payload=payload||'{\"auto_ban\":1}'::jsonb");mode='unconfirmed';const input=submission(),before=await balance();
+   try{await jobs.enqueue(input,identity);await jobs.processOne(input.requestId);assert.equal((await db.query('SELECT status FROM channels')).rows[0].status,3);assert.equal((await row(input.requestId)).state,'pending');assert.equal(await balance(),before-175000);}finally{mode='success';await db.query('UPDATE channels SET status=1');await db.transaction(client=>writeGoOptions(client,secrets,{AutomaticDisableChannelEnabled:'false'}));}
   });
   await suite.test('unconfirmed submission retains budget and never replays POST', async () => {
    mode = 'unconfirmed'; const input = submission(); const before = await balance(); const beforePosts = posts; await jobs.enqueue(input, identity); await jobs.processOne(input.requestId); assert.equal((await row(input.requestId)).state, 'pending'); assert.equal((await row(input.requestId)).status, 'UNKNOWN'); assert.equal(await balance(), before - 175000); await jobs.processOne(input.requestId); assert.equal(posts, beforePosts + 1); await assert.rejects(jobs.reconcile(input.requestId), (error) => error.getStatus() === 409); mode = 'success';

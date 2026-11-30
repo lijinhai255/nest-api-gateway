@@ -6,7 +6,7 @@
 - 使用 ESM：package.json 声明 type=module，TypeScript 使用 NodeNext，源码中的相对导入包含 .js 扩展名。
 - src/main.ts 是 HTTP 入口，src/worker.ts 是独立后台任务入口；两者复用 src/modules 中的业务模块。
 - 按业务模块组织功能。HTTP 控制器、业务服务、厂商适配和数据访问各自承担明确职责。
-- 当前交付为 New API 前端兼容预览：密码会话、root 用户/渠道、用户 API Key、OpenAI 文本聊天/SSE 与整数账务。增加业务时同步更新 README 的当前能力说明。
+- 当前交付为 Go New API 兼容迁移预览：认证/邮件恢复、管理与定价、四厂商文本、真实请求/回复插件、钱包兑换、持久任务与日志导出。全量迁移及外部服务验收仍在进行。增加业务时同步更新 README 的当前能力说明。
 - 厂商协议放在 providers；Relay 与 Tasks 负责编排；Billing 是额度修改的唯一业务入口。
 - 凭证通过服务端配置加载；真实密钥、.env、人物图片、请求令牌和生成结果不提交到 Git。
 - 调整依赖或启动配置后，执行 npm run typecheck、npm run build 和 npm run smoke。

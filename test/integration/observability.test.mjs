@@ -26,6 +26,9 @@ test('performance and local system information match Go response and authorizati
     await app.listen(0, '127.0.0.1');
     const database = app.get(DatabaseService);
     const auth = app.get(AuthService);
+    const {SecretsService}=await import(`${compiledRoot}/common/secrets.service.js`);
+    const {writeGoOptions}=await import(`${compiledRoot}/infrastructure/settings/go-options.js`);
+    await database.transaction(client=>writeGoOptions(client,app.get(SecretsService),{HeaderNavModules:'{"pricing":{"enabled":true,"requireAuth":true}}'}));
     const metrics = app.get(PerformanceService);
     const origin = await app.getUrl();
     const password = 'observability integration secret!';

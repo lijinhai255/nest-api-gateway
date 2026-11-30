@@ -1,6 +1,6 @@
 {
   "name": "nest-api-gateway",
-  "version": "0.1.0",
+  "version": "0.3.0-compat-preview",
   "private": true,
   "description": "NestJS AI 网关：New API 前端兼容基础闭环与 Swagger 文档",
   "engines": {
@@ -14,9 +14,10 @@
     "start": "node dist/main.js",
     "start:worker": "node dist/worker.js",
     "smoke": "node scripts/smoke-isolated.mjs",
-    "test:unit": "node --test test/unit/*.test.mjs",
+    "test:unit": "node --test --test-concurrency=1 test/unit/*.test.mjs",
     "test:integration": "node --env-file=.env --test --test-concurrency=1 test/integration/*.test.mjs",
-    "test": "npm run build && npm run test:unit && npm run test:integration"
+    "test": "npm run build && npm run test:unit && npm run test:contracts && npm run test:integration",
+    "test:contracts": "node --test docs/compatibility/*.test.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
@@ -27,6 +28,7 @@
     "bcryptjs": "3.0.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "nodemailer": "10.6.2",
     "pg": "^8.23.1",
     "quickjs-emscripten": "0.32.0",
     "reflect-metadata": "^0.2.2",

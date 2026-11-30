@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, Put, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service.js';
+import { SettingsService } from '../settings/settings.service.js';
 import { ModelsService } from './models.service.js';
 import { object } from '../../common/input.js';
 
@@ -14,8 +15,9 @@ export class ModelsController {
    * 注入目录与管理会话服务。
    * @param models 模型与收费规则服务。
    * @param auth 管理端身份认证服务。
+   * @param settings 当前库导航访问策略。
    */
-  constructor(private readonly models: ModelsService, private readonly auth: AuthService) {}
+  constructor(private readonly models: ModelsService, private readonly auth: AuthService, private readonly settings: SettingsService) {}
 
   /**
    * 为 Playground 返回当前用户组可选模型。
@@ -52,8 +54,8 @@ export class ModelsController {
   @Get('pricing')
   @ApiOperation({ summary: '读取Go兼容价格目录', description: '500000额度单位=1USD；使用与结算相同的倍率/按次/表达式配置及组可见性。' })
   async pricing(@Req() req: Request) {
-    const context = await this.auth.requireUser(req);
-    return this.models.publicPricing(context.user.group);
+    const context = await this.settings.headerContext(req, 'square');
+    return this.models.publicPricing(context?.user.group ?? '');
   }
 
   /**

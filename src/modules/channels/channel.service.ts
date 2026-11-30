@@ -1,5 +1,6 @@
 import { BadGatewayException, BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { GO_OPTIONS_LOCK, readGoOptions } from '../../infrastructure/settings/go-options.js';
+import { parseStatusRanges } from '../settings/settings.validation.js';
 import { performance } from 'node:perf_hooks';
 import { channelConfigured, editableChannel, parseChannelInput, settingsSupported } from './channel.input.js';
 import { validateParameterOverrides } from '../providers/provider.options.js';
@@ -151,14 +152,15 @@ export class ChannelService {
   }
 
   /**
-   * 记录已确认的上游鉴权失败；仅开启auto_ban的启用渠道设为Go自动禁用状态3。
-   * @param channelId 本次实际调用的渠道主键。
-   * @param upstreamStatus 明确收到的上游 HTTP 状态；仅 401/403 触发自动禁用。
-   * @returns 状态更新完成；网络未知、429、5xx、已禁用或已删除渠道均不改变状态。
+   * 记录已确认上游HTTP失败；Go全局开关默认关闭，状态范围默认401。
+   * @param channelId 本次真实出站渠道。
+   * @param upstreamStatus 明确收到的HTTP响应码，网络/本地失败不得调用。
+   * @returns 仅全局开启、状态命中且渠道auto_ban=1时标记3，不修改手动禁用状态。
    */
   async recordFailure(channelId: number, upstreamStatus: number): Promise<void> {
-    if (upstreamStatus !== 401 && upstreamStatus !== 403) return;
-    await this.database.query("UPDATE channels SET status=3,payload=payload||jsonb_build_object('other_info',jsonb_build_object('status_reason','Upstream authentication failure','status_time',$2::bigint)::text) WHERE id=$1 AND status=1 AND payload->>'auto_ban'='1'", [channelId, Math.floor(Date.now() / 1000)]);
+    const options=await readGoOptions(this.database,this.secrets);
+    if(options.AutomaticDisableChannelEnabled!=='true'||!parseStatusRanges(options.AutomaticDisableStatusCodes??'401').some(([start,end])=>upstreamStatus>=start&&upstreamStatus<=end))return;
+    await this.database.query("UPDATE channels SET status=3,payload=payload||jsonb_build_object('other_info',jsonb_build_object('status_reason','Upstream HTTP failure','status_time',$2::bigint)::text) WHERE id=$1 AND status=1 AND payload->>'auto_ban'='1'", [channelId, Math.floor(Date.now() / 1000)]);
   }
 
   /**

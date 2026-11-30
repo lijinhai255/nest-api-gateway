@@ -67,3 +67,14 @@ Compose 语法检查不需要 Docker daemon。当前预览镜像已在服务器�
 启用前核对 DNS、证书与 80/443 入口，在 Caddy 配置验证通过后按现有运维方式重载。SSE 及时刷新，不对模型 POST 做重试。3100/3310 和数据库端口无需公开。
 
 配置参考 Docker 官方文档：[变量插值与必填值](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)、[健康检查与启动顺序](https://docs.docker.com/compose/how-tos/startup-order/)、[PostgreSQL 镜像](https://hub.docker.com/_/postgres)。
+
+
+## 显式独立任务 Worker
+
+API 的 Compose 环境固定 `TASK_WORKER_ENABLED=false`。需要后台轮询时启用独立服务：
+
+```bash
+docker compose --env-file .env -f deploy/compose.yaml --profile worker up -d --build
+```
+
+Worker 使用同一镜像、独立数据库与主密钥，无HTTP端口；显式 true 才启动持久队列循环，关闭时停止领取并等待有界在途操作。默认并发1，最多4；多个Worker依靠数据库租约和fencing协调。历史导入任务不会自动生成job或重新执行。产物下载需另配 `TASK_ARTIFACT_ALLOWED_HOSTS` 的精确主机清单；空值拒绝。源码包、API/Worker修订和数据库备份应与每次部署一起保留。

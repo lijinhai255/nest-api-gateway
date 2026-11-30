@@ -49,3 +49,28 @@
 - 线上仍是旧Nest预览版本；本记录是代码整合验收，不代表全量Go迁移、复制库切换或真实厂商/支付/OAuth验收完成。
 
 本机SSH数据库隧道曾间歇超时，因此改用服务器临时隔离库；临时库最初128MiB tmpfs不足导致WAL写满，调整为512MiB容量/384MiB内存并从空库重新完成上述整轮验证。原业务库未受影响。
+
+
+## 第二批根装配：系统设置与持久任务
+
+- 冻结代码树 `4105f4319799555e37e8795b30b7834728c945df`，仅已提交业务与根装配文件，不混入其他并行WIP。
+- Linux Node24 / 独立internal网络PG：build、48项设置/权限/定价/Seed3D真实任务/渠道/观测测试、5项启动烟测通过，exit0 / OOM=false。
+- 设置验证覆盖root/PAT精确scope、session-only支付声明、秘密加密与不读回、CAS、降权、审计故障原子回滚、公开数组类型/弱缓存、导航访问与倍率匹配别名。
+- Seed3D原有PG/HTTP套件改用正式RuntimePluginSourceModule，验证实际API/Worker装配的源码pin与Schema；不再以测试专用bridge代替。
+- Compose显式API关闭消费者，worker profile无HTTP端口；静态config -q验证通过。实际显式Worker启动/关闭另有隔离测试。
+- 邮件恢复、钱包兑换与历史导入的独立业务回归见对应模块README；此处不是全量迁移/线上数据切换/真实付费请求验收。
+
+
+## 第二批完整候选验收（2026-11-30）
+
+冻结树 `02bda2baf34036f44cb8c76995635ff77279eff0`，基于已提交 `523f4d4` 与45个明确根装配路径，排除后续022奖励WIP。
+
+- Node24.21 / 独立Linux容器512MiB、1.5CPU / internal临时PG：typecheck、build、205单测、8静态路由契约、279真实PG/HTTP集成、5启动烟测全部通过；0失败、0跳过，exit0 / OOM=false。
+- 整轮含真实注册/邮件绑定、作用域权限与撤销竞态、Go计费表达式来源、Gemini最新usage、请求/回复插件、IPC容量/生命周期、任务源码pin/幂等/租约/对账/产物、钱包/兑换与历史导入、NDJSON/认证期间断连/真实FETCH故障清理、独立显式Worker启动和SIGTERM关闭。
+- 独立审查确认关闭：公开过期PAT匿名降级、Resend激活不完整、Gemini旧usage沿用、计费param取错转换后body、one-shot提前归还OS槽、导出认证等待断连与live日志名字漂移。相关RED→GREEN与边界说明在对应模块/计划。
+- 当前源码与冻结树的41个TypeScript/JS语义AST一致；3个编辑器格式化文件相对原HEAD AST无变化，未覆盖或回滚用户格式。
+- 前端 `4b59886` 两文件窄修通过真实Nginx协议/日志检查，release:build生成与Git逐字节对应源码包；未改变UI/认证/依赖。
+- TLS邮件测试需要openssl CLI，仅测试环境补装；生产依赖仍使用Node原生TLS。Compose API固定关闭消费者，worker profile无公开HTTP端口；合成变量config -q通过。
+- 真实Go、旧Nest和实际对照库没有参与本轮写测试；没有真实邮件、收费推理或支付调用。部署与实际复制库核对另行记录。
+
+全量Go替换尚未完成；非零注册奖励/默认Key（022后续批）、OAuth/Passkey/委派权限、其他厂商和多模态、订阅/在线支付、审计/运维等仍有明确剩余范围。

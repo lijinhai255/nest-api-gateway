@@ -1,12 +1,13 @@
 import { Controller, ForbiddenException, Get, Header, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
+import { SettingsService } from '../settings/settings.service.js';
 import { AuthService } from '../auth/auth.service.js';
 import { PerformanceService } from './performance.service.js';
 import { SystemInfoService } from './system-info.service.js';
 import { summaryResponseSchema, detailResponseSchema, syncResponseSchema, instancesResponseSchema } from './observability.schemas.js';
 
-/** 当前 pricing requireAuth=true；模型性能按可用组聚合，不能变成个人用量查询。 */
+/** 模型性能沿用Go pricing导航策略，匿名只查看公共可用组。 */
 @ApiTags('Performance and system information')
 @ApiBearerAuth('session')
 @Controller('api')
@@ -16,8 +17,9 @@ export class ObservabilityController {
    * @param auth 管理会话认证服务。
    * @param performance 独立Nest数据库的样本统计。
    * @param system 本机运行快照，不伪造多节点注册。
+   * @param settings 当前库原Go价格导航策略。
    */
-  constructor(private readonly auth: AuthService, private readonly performance: PerformanceService, private readonly system: SystemInfoService) {}
+  constructor(private readonly auth: AuthService, private readonly performance: PerformanceService, private readonly system: SystemInfoService, private readonly settings: SettingsService) {}
 
   /**
    * 读取当前可用组的模型性能摘要，权限遵循本站 pricing 登录要求。
@@ -33,8 +35,8 @@ export class ObservabilityController {
   @ApiQuery({ name: 'recent_model', required: false, type: String, isArray: true })
   @ApiResponse({ status: 200, schema: summaryResponseSchema })
   async summary(@Req() req: Request, @Query('hours') hours?: string, @Query('recent_model') recent?: string | string[]) {
-    const context = await this.auth.requireUser(req);
-    return { success: true, data: await this.performance.all(hours, typeof recent === 'string' ? [recent] : recent ?? [], await this.performance.allowedGroups(context.user.group)) };
+    const context = await this.settings.headerContext(req, 'perf');
+    return { success: true, data: await this.performance.all(hours, typeof recent === 'string' ? [recent] : recent ?? [], await this.performance.allowedGroups(context?.user.group ?? '')) };
   }
 
   /**
@@ -72,8 +74,8 @@ export class ObservabilityController {
   @ApiQuery({ name: 'group', required: false, type: String })
   @ApiResponse({ status: 200, schema: detailResponseSchema })
   async detail(@Req() req: Request, @Query('model') model = '', @Query('hours') hours?: string, @Query('group') group?: string) {
-    const context = await this.auth.requireUser(req);
-    return { success: true, data: await this.performance.detail(model, hours, group, await this.performance.allowedGroups(context.user.group)) };
+    const context = await this.settings.headerContext(req, 'perf');
+    return { success: true, data: await this.performance.detail(model, hours, group, await this.performance.allowedGroups(context?.user.group ?? '')) };
   }
 
   /**

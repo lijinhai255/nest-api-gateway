@@ -32,7 +32,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    environment:
+    environment: &gateway_environment
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: '3100'
@@ -42,6 +42,12 @@ services:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set the exact browser PUBLIC_ORIGIN}
       CHANNEL_ALLOWED_HOSTS: ${CHANNEL_ALLOWED_HOSTS:-api.openai.com}
       UPSTREAM_TIMEOUT_MS: ${UPSTREAM_TIMEOUT_MS:-60000}
+      # API显式禁用后台循环；提交只执行本次有界提交，轮询交给独立Worker。
+      TASK_WORKER_ENABLED: 'false'
+      TASK_ARTIFACT_ALLOWED_HOSTS: ${TASK_ARTIFACT_ALLOWED_HOSTS:-}
+      TASK_PUBLIC_ADDRESS: ${TASK_PUBLIC_ADDRESS:-${PUBLIC_ORIGIN}}
+      NODE_ID: nest-api
+      PUBLIC_SOURCE_URL: ${PUBLIC_SOURCE_URL:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}
     ports:
       # 只允许宿主机和反向代理访问，不直接公开 API。
@@ -58,6 +64,30 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     # 插件隔离子进程最多4个，每个Node堆上限96MiB，父进程与WASM也需要内存。
+    mem_limit: 512m
+    networks: [gateway]
+  worker:
+    # 通过--profile worker显式启用；共享同一镜像/数据库/密钥，不发布HTTP端口。
+    profiles: [worker]
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: nest-api-gateway:local
+    command: [node, dist/worker.js]
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *gateway_environment
+      TASK_WORKER_ENABLED: 'true'
+      TASK_WORKER_CONCURRENCY: ${TASK_WORKER_CONCURRENCY:-1}
+      NODE_ID: nest-worker
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     mem_limit: 512m
     networks: [gateway]
 volumes:

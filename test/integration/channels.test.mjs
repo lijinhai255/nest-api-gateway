@@ -124,6 +124,12 @@ test('channels enforce root access, encrypted persistence and working upstream r
       const { ChannelService } = await import(`${compiledRoot}/modules/channels/channel.service.js`);
       const channels = app.get(ChannelService);
       await channels.update(channelId, { auto_ban: 1 });
+      // 原Go默认不开启自动禁用；配置启用后才匹配管理员定义范围。
+      await channels.recordFailure(channelId, 401);
+      assert.equal((await channels.get(channelId)).status, 1);
+      const {writeGoOptions}=await import(`${compiledRoot}/infrastructure/settings/go-options.js`);
+      const {SecretsService}=await import(`${compiledRoot}/common/secrets.service.js`);
+      await database.transaction(client=>writeGoOptions(client,app.get(SecretsService),{AutomaticDisableChannelEnabled:'true',AutomaticDisableStatusCodes:'401,403'}));
       await channels.recordFailure(channelId, 503);
       assert.equal((await channels.get(channelId)).status, 1);
       await channels.recordFailure(channelId, 429);

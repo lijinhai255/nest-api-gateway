@@ -1,9 +1,10 @@
+import type { LogIdentity } from '../billing/billing.service.js';
 import type { Input } from '../../common/input.js';
 import type { TaskPriceSnapshot, TaskUsageFacts } from '../pricing/task-pricing.types.js';
 import type { PluginVersion } from '../plugins/plugin.types.js';
 
 /** TaskIdentity只能由API Key认证服务/受信内部调用构造，不能直接展开HTTP body。 */
-export interface TaskIdentity { /** 真实用户ID。 */ userId: number; /** 可选API Key ID。 */ keyId?: number; /** 实际授权路由组。 */ group: string; /** 用户所属组，用于冻结组倍率。 */ userGroup: string }
+export interface TaskIdentity { /** 真实用户ID。 */ userId: number; /** 可选API Key ID。 */ keyId?: number; /** 实际授权路由组。 */ group: string; /** 用户所属组，用于冻结组倍率。 */ userGroup: string; /** 已鉴权admission时的非秘密名字，后续排队/结算不追随重命名。 */ logIdentity?: LogIdentity }
 /** TaskSubmission是已通过JSON/native decode的任务输入，不含任何客户端价格或额度。 */
 export interface TaskSubmission { /** 由宿主生成或校验的UUID幂等键。 */ requestId: string; /** 插件键。 */ pluginKey: string; /** 对外模型名。 */ model: string; /** 真实厂商JSON请求。 */ body: Input; /** 规范动作。 */ action: string; /** 当前网关路径，仅作安全provenance。 */ path: string }
 /** TaskChannel是提交时已选定的出站快照，秘密只进入整体加密payload。 */
