@@ -1,0 +1,123 @@
+database/migrations/017-plugins-tasks.sql
+  s_e6eaad37b04dd0::t_2fbf640c7fe4e4 1-24
+src/modules/plugins/builtin/NOTICE
+  s_e6eaad37b04dd0::t_2fbf640c7fe4e4 1-7
+src/modules/plugins/plugin.types.ts
+  s_e6eaad37b04dd0::t_bf159e084890af 1-16
+src/modules/plugins/plugin.validation.ts
+  s_e6eaad37b04dd0::t_bf159e084890af 1-40
+src/modules/plugins/plugins.schemas.ts
+  s_e6eaad37b04dd0::t_0f02a3d6dc1f54 1-33
+src/modules/plugins/plugins.service.ts
+  s_862e82700784cc::t_b28f91878bf392 1-100
+src/modules/plugins/runtime/host-helpers.ts
+  s_e6eaad37b04dd0::t_2fbf640c7fe4e4 1-3,6-19
+  s_e6eaad37b04dd0::t_615055bacb6c8b 4-5
+src/modules/plugins/README.md
+  s_862e82700784cc::t_9b95c48af6c573 1-27
+src/modules/plugins/plugins.controller.ts
+  s_e6eaad37b04dd0::t_0f02a3d6dc1f54 8,21,26,30,34,38,42,46,53,57,61,65,69,73,77,81
+  s_e6eaad37b04dd0::t_b9f6817624b00b 1-7,9-20,22-25,27-29,31-33,35-37,39-41,43-45,47-52,54-56,58-60,62-64,66-68,70-72,74-76,78-80,82-83
+src/modules/plugins/runtime/plugin-engine.service.ts
+  s_e6eaad37b04dd0::t_2fbf640c7fe4e4 1-42
+src/modules/plugins/runtime/isolated-runner.ts
+  s_e6eaad37b04dd0::t_2fbf640c7fe4e4 1-50
+src/modules/plugins/plugin-registry.service.ts
+  s_e6eaad37b04dd0::t_bf159e084890af 1-15,17-41,43,45-62,64,66
+  s_862e82700784cc::t_9b95c48af6c573 16,42,44,63,65
+src/modules/task-runtime/task-history.service.ts
+  s_862e82700784cc::t_9b95c48af6c573 1-43
+  s_862e82700784cc::t_82b1b1a7d94d10 44-56
+docs/superpowers/plans/2026-11-30-plugins-tasks.md
+  s_e6eaad37b04dd0::t_e65af24a023bd0 1-44
+docs/superpowers/specs/2026-11-30-plugins-tasks-design.md
+  s_e6eaad37b04dd0::t_b1e9260743f083 1-15
+src/modules/plugins/builtin/LICENSE
+  s_e6eaad37b04dd0::t_e2494913881643 1-661
+src/modules/plugins/builtin/alibaba/plugin.js
+  s_e6eaad37b04dd0::t_b584366984f901 1-1674
+src/modules/plugins/builtin/auto-reasoning/icon.svg
+  s_e6eaad37b04dd0::t_d15d051e6d5200 1-6
+src/modules/plugins/builtin/auto-reasoning/plugin.js
+  s_e6eaad37b04dd0::t_ea1e37c91f5bce 1-223
+src/modules/plugins/builtin/content-moderation/icon.svg
+  s_e6eaad37b04dd0::t_78bb734175a814 1-4
+src/modules/plugins/builtin/content-moderation/plugin.js
+  s_e6eaad37b04dd0::t_179e06aa5ecf6e 1-416
+src/modules/plugins/builtin/doubao/plugin.js
+  s_e6eaad37b04dd0::t_7780d43fea5341 1-1312
+src/modules/plugins/builtin/google/plugin.js
+  s_e6eaad37b04dd0::t_c4d12b126977b5 1-476
+src/modules/plugins/builtin/hailuo/plugin.js
+  s_e6eaad37b04dd0::t_34711087750c03 1-1029
+src/modules/plugins/builtin/image-compress/icon.svg
+  s_e6eaad37b04dd0::t_b937408db71383 1-6
+src/modules/plugins/builtin/image-compress/plugin.js
+  s_e6eaad37b04dd0::t_ae38a6af7137f1 1-136
+src/modules/plugins/builtin/jimeng-omnihuman/plugin.js
+  s_e6eaad37b04dd0::t_914bfe90dea33e 1-124
+src/modules/plugins/builtin/jimeng/plugin.js
+  s_e6eaad37b04dd0::t_94291d74098f85 1-606
+src/modules/plugins/builtin/kling/plugin.js
+  s_e6eaad37b04dd0::t_4b20b8eca16351 1-878
+src/modules/plugins/builtin/param-override/icon.svg
+  s_e6eaad37b04dd0::t_5591689f5c2738 1-8
+src/modules/plugins/builtin/param-override/plugin.js
+  s_e6eaad37b04dd0::t_8b136d1b2c8aba 1-145
+src/modules/plugins/builtin/request-filter/icon.svg
+  s_e6eaad37b04dd0::t_de7078eaf1ad4d 1-3
+src/modules/plugins/builtin/request-filter/plugin.js
+  s_e6eaad37b04dd0::t_32831728605955 1-440
+src/modules/plugins/builtin/request-redact/icon.svg
+  s_e6eaad37b04dd0::t_33e505495c56bc 1-6
+src/modules/plugins/builtin/request-redact/plugin.js
+  s_e6eaad37b04dd0::t_281bf472da721b 1-550
+src/modules/plugins/builtin/seed3d/plugin.js
+  s_e6eaad37b04dd0::t_4378a09b8bd197 1-89
+src/modules/plugins/builtin/sora/plugin.js
+  s_e6eaad37b04dd0::t_e56534cfc47569 1-317
+src/modules/plugins/builtin/sunoapi/plugin.js
+  s_e6eaad37b04dd0::t_fc35215ebab3b7 1-353
+src/modules/plugins/builtin/vertex-ai/plugin.js
+  s_e6eaad37b04dd0::t_ada48fb11cc88c 1-717
+src/modules/plugins/builtin/vidu-image/plugin.js
+  s_e6eaad37b04dd0::t_93a442fe556d20 1-121
+src/modules/plugins/builtin/vidu/plugin.js
+  s_e6eaad37b04dd0::t_a8c1a9e8ad973d 1-636
+src/modules/plugins/builtin/xai/plugin.js
+  s_e6eaad37b04dd0::t_98aa4a63c66012 1-787
+src/modules/plugins/builtin/zhipu-video/plugin.js
+  s_e6eaad37b04dd0::t_3e605503daa1aa 1-268
+src/modules/plugins/plugins.entities.ts
+  s_e6eaad37b04dd0::t_8833a10dc2b08e 1-13
+src/modules/plugins/plugins.module.ts
+  s_862e82700784cc::t_8529b016e89e22 1-12
+test/integration/plugins.test.mjs
+  s_e6eaad37b04dd0::t_4bb36ce8f1f99d 1-87
+test/unit/plugin-isolation.test.mjs
+  s_e6eaad37b04dd0::t_5d4e67cce8e65e 1-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "804e1e02b5ee2d3adce52daae2a0576347e399ef",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
