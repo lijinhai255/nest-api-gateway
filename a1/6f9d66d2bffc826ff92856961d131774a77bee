@@ -1,0 +1,33 @@
+src/modules/auth/auth.service.ts
+  s_e6eaad37b04dd0::t_971a44bd4a6fc2 866
+  s_e6eaad37b04dd0::t_e95824180daeb8 860-863,867-868,870,873-874,879-880,884-892
+src/modules/auth/README.md
+  s_e6eaad37b04dd0::t_e95824180daeb8 23-24
+test/integration/auth-actor-expiry.test.mjs
+  s_862e82700784cc::t_bc435a5a8de2af 28
+  s_862e82700784cc::t_6c6a5b88b9872b 1-27,29-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a16f9d66d2bffc826ff92856961d131774a77bee",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
