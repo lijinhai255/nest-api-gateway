@@ -1,5 +1,6 @@
 import { Catch, HttpException, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { AuthorizationPermissionDenied } from '../modules/authorization/authorization.service.js';
 
 /** 将 HTTP 与数据库异常转换成管理端信封或 OpenAI 错误，不回显内部异常。 */
 @Catch()
@@ -24,6 +25,9 @@ export class ApiErrorFilter implements ExceptionFilter {
     const code = typeof details === 'object' && details && 'code' in details ? details.code : status === 501 ? 'FEATURE_NOT_SUPPORTED' : 'REQUEST_FAILED';
     if (request.path.startsWith('/v1/') || request.path.startsWith('/pg/')) {
       response.status(status).json({ error: { message: Array.isArray(message) ? message.join('; ') : message, type: 'gateway_error', code } });
+    } else if (exception instanceof AuthorizationPermissionDenied) {
+      // 仅专用资源拒绝类型采用Go无code信封；不能用相同消息字符串误删其它Auth错误码。
+      response.status(status).json(exception.getResponse());
     } else response.status(status).json({ success: false, message, code });
   }
 }
