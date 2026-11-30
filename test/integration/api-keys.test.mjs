@@ -62,6 +62,8 @@ test('API key management and relay authentication are isolated by owner and cred
       assert.equal(document.paths['/api/token/{id}/key'].post.responses['200'].content['application/json'].schema.properties.data.properties.key.pattern, '^(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9]{48})$');
     });
     await suite.test('full frontend form creates a masked key and preserves owner quota', async () => {
+      // ownerQuota来自创建前真实钱包，初始Root额度不属于Key创建的业务断言。
+      const ownerQuota = (await database.query('SELECT quota FROM users WHERE id=$1', [root.user.id])).rows[0].quota;
       const result = await request('/api/token/', { method: 'POST', token: root.access_token, body: form });
       assert.equal(result.status, 200);
       assert.equal(result.body.success, true);
@@ -73,7 +75,7 @@ test('API key management and relay authentication are isolated by owner and cred
       assert.equal(result.body.data.default_model, '');
       assert.equal(result.body.data.allow_user_quota_query, false);
       assert.equal(result.body.data.used_quota, 0);
-      assert.equal((await database.query('SELECT quota FROM users WHERE id=$1', [root.user.id])).rows[0].quota, '0');
+      assert.equal((await database.query('SELECT quota FROM users WHERE id=$1', [root.user.id])).rows[0].quota, ownerQuota);
     });
     assert.ok(keyId, 'Creation must succeed before lifecycle checks');
     const { ApiKeysService } = await import(`${compiledRoot}/modules/api-keys/api-keys.service.js`);

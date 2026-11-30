@@ -15,3 +15,6 @@
 验证：test/unit/account-password.test.mjs覆盖Go PHC和参数边界；test/integration/identity-parity.test.mjs在随机独立PostgreSQL schema验证无重置登录、旧scrypt、偏好保留、48字符Key、来源分组和软删除。测试中的口令/Key均为合成fixture，不使用源数据库凭证。
 
 Security切片A/B/C现提供真实会话列表/撤销、本人密码轮换与普通账号软注销、nap_ scoped长期管理凭证、TOTP/恢复码及登录第二因子，详见../security/README.md。Proof范围account.password.change/account.delete只授权本人空上下文，管理scope仍root-only。所有浏览器会话绑定users.auth_version，安全变化后旧Bearer/刷新不能复用。
+
+
+首次Root初始化已按固定Go源码对齐：新Root固定100M且显示Root User，额度/加密SelfUse与Demo模式/持久marker同事务；旧或导入Root只补状态不补钱。完整细节与明确保留的空库/用户名安全差异见[SETUP.md](SETUP.md)。生产实体由唯一DataSource注册，初始化不调用注册邀请或默认Key。

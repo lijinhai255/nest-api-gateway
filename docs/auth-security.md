@@ -6,7 +6,7 @@
 
 ## 已实现的协议
 
-- `GET /api/setup`、`POST /api/setup`：只有空库能初始化一个 root。事务 advisory lock 和部分唯一索引保护并发；初始额度为零，不内置密码或账户。
+- `GET /api/setup`、`POST /api/setup`：只有空库能初始化一个 root。事务 advisory lock 和部分唯一索引保护并发；历史d8版初始额度为零；024后新Root经Billing独立收据固定100M，已有/导入Root仅补marker不补款，两模式与marker同事务落盘；不内置密码或账户。
 - `POST /api/user/login`：当前只实现用户名/口令。`GET /api/user/self` 使用管理端 Bearer，不接受模型 API Key。前端注册、OAuth、MFA、Passkey、密码加密开关必须关闭。
 - `POST /api/user/auth/refresh`：使用 HttpOnly Cookie，事务行锁使同一 refresh 只能成功一次；原会话立即撤销，生成新的 access、refresh、sid。重放返回 401，不恢复旧会话。刷新保留原始 30 天绝对到期时间。
 - `POST /api/user/auth/logout`：失效当前 Cookie 会话并清 Cookie，已匿名时幂等。`X-Auth-Session` 如存在必须精确匹配，否则 409/`AUTH_SESSION_MISMATCH`。客户端仅持 Bearer 而无 Cookie 时，不能用该退出接口撤销其它会话。

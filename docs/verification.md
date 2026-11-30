@@ -86,3 +86,10 @@
 ## 023能力声明与Key安全策略整合
 
 根固定树7e4130f5（基于79f6d08，排除024/下一selector WIP）通过typecheck/编译、64项实际设置/生产根HTTP/默认Key/创建/PG元数据/IP策略/TypeORM及5启动烟测，0失败/跳过。RED先观察DefaultUseAutoGroup/Demo未知501；GREEN验证ENV true+auto false真实签Key且生产Receipt.defaultKey可查询、ENV true+auto true不留用户、ENV false不受auto影响及Demo真实显示语义。Root独立核对023密码注册同事务/唯一链接/原Go生成字段及6e8 IP/地址族和decoder后模型pin。当前公开4971已验证，023/IP及本根声明未混入该镜像。
+
+
+## 024生产根装配与022实际入账核验整轮
+
+2026-11-30：a2ce704的Root独立bootstrap、f180dd5注册资金RETURNING核验、023默认Key、6e8 IP/pin及根实体注册统一冻结493b072f。Node24/512MiB独立容器typecheck/build、210单测、8静态契约、351真实PG/HTTP、5启动检查全绿，0失败/跳过。仅一次旧ApiKeys测试硬编码Root余额0出现RED；改成真实创建前后钱包相等（不放宽Key不动资金合同），固定后完整重跑通过。实际production Root fixture先复现缺两实体RED，再验证Repository关联/100M/两模式/无signup与Key副作用/重启不补钱。
+
+独立窄审72f33151的两实体/NO ACTION与f180逐字段资产守恒通过；本域29项启动/旧Auth及22项创建资金、62项关联HTTP另有记录。数据库触发器抑制/改写被合成故障用例发现并修正，未在真实库观察此类故障；不是线上事故。固定源码不含尚在开发的selector或signed025，不以已写WIP为完成。当前公开部署仍4971，下一发布另记。
