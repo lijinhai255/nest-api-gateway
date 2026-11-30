@@ -252,10 +252,13 @@ A独立核精确包12/12并fresh编译，7项输入/层级/Go prefs对抗通过�
 U3最终7ebbb38已完成独立审查及Root478unit/16contract/776PGHTTP/5smoke并公开，真库原金融/账户值不变。旧候选记录为历史证据；U4管理删除与self源语义/金融留存开始，030仅工作区开发，U5未完成。
 
 
-## U5 当前实现范围（尚待整树发布验收）
+## U5 已实现宿主验收与提交（未部署）
 
 本轮实现已存在TOTP、GitHub、email宿主，不含Passkey/其它OAuth。Admin10先于参数和PATscope之后目标/proof；Root有来源self/peer例外。binding lexical ID→空type→ID0→Scoped目标/层级→缺proof→context长度校验→消费proof→真实provider/unknown分支，不能把32byte校验前移。作用域为`admin.user.2fa.disable`、`admin.user.binding.clear`，不是独立的简写scope。
 
 绑定普通clear源语义不自动版本推进、撤会话、发信或强加最后登录方法限制；真实GitHub claim在原namespace锁下释放，email在原规范化邮箱锁下清除，原恢复/绑定流程继续当前邮箱检查。TOTP删除factor/backup、版本+1/浏览器撤销；Rootself按预期失效末核，不续发凭证。事务在GO→policy→namespace→sorted users→原credential顺序下重验，首DML前冻结完整expected并全部写后统一readback，财务/Keys/PAT/规则等原集合保持。
 
-两域独立spec/quality审查、随机PGHTTP/抑制及跨表触发器、实际软/硬删除锁等待和proof单次消费回归均执行；锁后Scoped缺失与长type无proof顺序发现的真实差异保留RED并修正。Root统一固定Git全量和公开部署尚未记为通过。上方U2早期未勾任务已随5cf发布，其状态以当前发布记录为准；U5其余宿主仍未完成。
+两域独立spec/quality审查、随机PGHTTP/抑制及跨表触发器、实际软/硬删除锁等待和proof单次消费回归均执行；锁后Scoped缺失与长type无proof顺序发现的真实差异保留RED并修正。Root固定树906bca522839648596eed8ec79ee424215650e3f完整501unit/16contract/880PGHTTP/5smoke验收已通过，提交ca8fbcd；公开部署未执行。上方U2早期未勾任务已随5cf发布，其状态以当前发布记录为准；U5其余宿主仍未完成。
+
+
+当前 U5 已实现范围完成于 `ca8fbcd`：仅TOTP/GitHub/email宿主，独审与整树验证通过，Git提交对应测试树一致。上方Passkey/其它provider未完成项仍保留，不把支持子集记为全部安全域完成。本次只提交推送，线上仍aa31aaa，后续任务等重新安排。

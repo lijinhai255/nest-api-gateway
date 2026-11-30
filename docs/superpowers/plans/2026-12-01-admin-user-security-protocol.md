@@ -35,7 +35,7 @@
 
 - [x] 固定base+9owned fresh typecheck/build/newunit、相关pure回归与隔离smoke；不使用其它共享WIP当隐含依赖。
 - [x] manifest逐SHA/live/archive比对；来源/计数/边界/失败记录写work报告，交Root/B独立review。
-- [ ] hold stage/commit/push，等待Root整合当前host和完整Git验收；不自行部署或增加其它provider功能。
+- [x] 独占纯层交Root整合宿主及完整Git验收，随ca8fbcd提交；未自行部署或增加其它provider功能。
 
 ## Go来源可重算与精确性
 
@@ -52,3 +52,6 @@ JSON/harness原样来自work/user-security-u5，官方golang:1.26.10-bookworm im
 本候选不接HTTP宿主，不把Go35controller记录或pure13单位测试当作实际U5 API已上线。B在自己的窗口接Auth/Controller/integrity并做真实PGHTTP；Root独立整合、审查、固定Git全量和发布。来源公式/GoUnicode数据只给安全管理协议，金融运算未改。
 
 原TDD首个私有诊断曾显式指向未实现目录以观察import错误；该日志不作为最终RED。最终RED来自git archive c31+真实新tests/fixtures、原tsc exit0后的默认dist路径，13个真实assert失败；之后才创建产品protocol。所有证据和manifest保存在work/user-security-u5/protocol-*，无真实服务/账户/邮件/Go库修改。
+
+
+Root最终35路径固定树`906bca522839648596eed8ec79ee424215650e3f`整轮501unit/16contract/880PGHTTP/5smoke全部通过，代码提交`ca8fbcd`。本批未部署；纯层不单独代表Passkey或其它未接宿主完成。

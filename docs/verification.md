@@ -158,3 +158,18 @@ C用真实U1 HTTP复现GO设置锁等待：旧helper以BEGIN时间判access expi
 新账号prefs最后completePrimaryLogin写last_login_at之后再次实际回读，故障触发器样本200 RED→500 GREEN；无user/claim/奖励收据/钱包/defaultKey/session或refresh Cookie残留。旧/Root/个性化配置保持，普通Admin创建由C同一Go golden验证。
 
 已实际部署，公开文档/匿名401/源码SHA/当前页脚、原Go200、独立Worker及现有账户financial+setting/remark/group/role/status/auth_version逐字不变。工具价实际复制库只读预检通过；026/027迁移内容、索引及内部3seed/0claims/0历史Root receipt/1marker再核通过。GitHub保持关闭。细节见[244发布记录](releases/2026-12-01-preview-2444206.md)；真实现有账号登录与外部服务正向验收仍未完成。
+
+
+## 2026-12-01 U5 已实现管理员安全操作验收
+
+代码提交 `ca8fbcd036b44622ca66fcff3c4990a47a0d903a`，parent `c31b6952a6d9ce6bf1017274d9dbcbb50a443a66`。提交源码树 `906bca522839648596eed8ec79ee424215650e3f` 与实际验证的固定 Git 树逐字一致，35 个路径按清单逐 SHA 核验。只包含现有 TOTP、GitHub 和 email 管理宿主、纯 Go 兼容协议及错误投影，不新增 SQL、Billing、Worker 或模块装配变化。
+
+同一树从 Git archive 在全新源码/输出目录执行 Node24 类型检查、Nest 构建、**501 unit / 16 contract / 880 真实 PG与HTTP / 5 smoke**，全部通过，0失败、取消或跳过，容器无 OOM。完整 PG/HTTP 耗时 `565.2` 秒。PostgreSQL 使用随机隔离 schema；上游、邮件及身份均为合成样本，不调用真实付费模型或修改业务复制库。
+
+范围包括 Admin 角色/PAT scope 优先级、Scoped 目标与 Root 例外、精确 proof 上下文及重放、真实 TOTP/恢复码清除和会话失效、GitHub claim 与 email 清除的原副作用、锁后当前身份/目标复核及完整终态读回。Go 16用户/1启用统计为6.2%，Unicode15/float64固定向量与来源控制器样本归档。
+
+首个29路径候选的501unit/16contract通过，但880PG为863通过、17失败：10个旧角色错误 expected 缺来源 message_key、1个依赖前一失败导致未执行授权写的审计用例及6个父失败。只在6个旧HTTP测试中追加10处来源字段，保留资源无code/key、权限、锁和财务等断言；独立审查与定向39项通过，随后本次最终35路径整轮880全部通过。中间一轮曾按用户暂停要求中断，不计为完成；上述结果为恢复后的完整执行。
+
+纯协议、宿主、错误出口和6个旧fixture改动分别有独立审查；锁后已删除目标 Date 错误、长type缺proof优先级及合法refresh尾斜杠差异均保留真实反例并已关闭。Claude Code入口（当前配置GLM-5.3）额外完成错误出口两文件只读审查；其关于模型路径资源错误形状的条件建议经调用点和OpenAI协议合同核对，不构成当前缺陷。该模型报告不作为已执行测试的证据。
+
+**按本批交付范围只提交、推送代码，不执行部署。** 当前公开预览仍为 `aa31aaa`、业务库仍为030；未启用新版本API/Worker、未重导入数据、未对真实账户重置或解绑。全量Go业务、真实厂商/邮件/OAuth/支付验收仍未完成；后续功能等重新安排。

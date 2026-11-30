@@ -6,6 +6,8 @@ NestJS 12 / TypeORM 1.1.3 / TypeScript ESM / Node.js 24 实现的 AI 网关兼�
 
 独立前端仓库：[ai-gateway-console](https://github.com/lijinhai255/ai-gateway-console)。同一份管理端 `/api` 与模型 `/v1` 契约可用于后续 Python 后端；前端通过同源反向代理切换服务，不能只改一个 Axios baseURL。
 
+**代码与部署状态（2026-12-01）：** 管理员 TOTP 重置、GitHub/邮箱解绑及对应错误响应已在 `ca8fbcd` 完成验收并提交。完整类型检查、构建、501 项单元、16 项契约、880 项数据库/HTTP 和 5 项启动检查全部通过。本批尚未部署，当前在线预览仍为 `aa31aaa`，线上 Go 保持不变。后续按实际需求补齐常用 AI 网关能力，其余功能后置。
+
 ## 当前能力与边界
 
 | 模块 | 已实现 |

@@ -8,6 +8,10 @@
 
 **Tech Stack:** NestJS 12、Node.js 24、TypeScript ESM、TypeORM、PostgreSQL、现有 New API React 前端、Docker、Caddy、Swagger/OpenAPI。
 
+## 当前执行范围
+
+2026-12-01：本批 U5 已实现宿主完成验收，代码提交 `ca8fbcd`，完整501unit/16contract/880PGHTTP/5smoke通过；本批不部署，在线预览保持aa31aaa。当前先完成仓库交付，剩余功能后续安排。恢复后优先常用聊天/流式、令牌与渠道、自动分组、正确计费及相关前端；其他登录、支付订阅和运维扩展后置。下方全量路线用于缺口参考，不代表现在同时实施。
+
 ## 全局约束
 
 - Go 源库不写入；Nest 使用独立数据库。每次导入前保留 Nest 备份，先导入新的对照库再切换。
@@ -305,3 +309,8 @@ Root Writer、来源激活与原渠道字符串backfill已完成固定树42项�
 固定c31基线新增纯协议、现有Auth/TOTP/GitHub/email宿主接线和错误投影，未新增迁移或修改Billing/Worker。实际Go35case、16/1统计、541float64/21规范化及Unicode15表均有归档；TOTP精确信封与Admin层级、两种绑定真正清除/claim释放、锁后身份/目标重验和全部副作用后完整终态检查已有隔离回归。独审发现的锁等待后Scoped目标Date错误、长类型缺proof校验顺序及refresh尾斜杠信封差异已按原反例修正，最终冻结包仍待Root统一全套与部署。
 
 此片只覆盖已有TOTP、GitHub和email宿主，Passkey及其它OAuth/provider依然未完成，不能把U5这一实现包称为完整安全域或全Go迁移完成。其余厂商/协议、自动分组/跨组重试、支付/订阅、插件/任务/运维和全量前端/数据行为对照继续。
+
+
+### U5 已实现宿主已验收提交，部署后置
+
+`ca8fbcd036b44622ca66fcff3c4990a47a0d903a` 对应固定树 `906bca522839648596eed8ec79ee424215650e3f`，fresh typecheck/build和501unit/16contract/880PGHTTP/5smoke全部通过，0失败/跳过/无OOM。TOTP重置、GitHub/email真实清绑定、Go业务顺序/统计/错误投影和完整事务终态已完成本批验收。当前只交付仓库代码，公开站点仍aa31aaa，没有执行部署或真实账户操作。Passkey/其余OAuth、自动分组/跨组重试、其它协议、支付/订阅等保留为后续范围；不会因本批提交宣布完整Go替换完成。

@@ -16,6 +16,8 @@
 
 ## 当前状态
 
+**仓库代码已到 `ca8fbcd`，本批未部署。** U5 已实现宿主完成同一固定树的 501 unit / 16 contract / 880 PGHTTP / 5 smoke，0失败或跳过。当前公开预览仍为下述 `aa31aaa`；代码验收不能代替线上发布或真实厂商联调。
+
 2026-12-01独立预览已切换至后端`aa31aaa1e92069693c3d385a8abbcd1cc7b37315`、前端`4b59886b99f1beb0c7971c8253de887ed7cf14ff`，地址https://api-docs.allstack.me，Swagger为`/docs`。API与显式独立Worker使用复制库`gateway_go_compare_20261130`；原Go仍为https://ai.allstack.me，旧Nest库gateway保留。旧Nest账号不自动迁入比较库，预览使用Go快照中的用户名及原密码哈希；实际账号登录仍待用户验证。
 
 切换前逐字段核对真实复制库，结果`ok:true,differences:[]`。Go源快照未保存ServerAddress（使用进程默认值），Nest独立库额外保存加密的`ServerAddress=https://api-docs.allstack.me`作为已记录的数据库选项适配。除明确的环境适配外，快照值未变。快照不是实时同步，新操作只改变独立库。

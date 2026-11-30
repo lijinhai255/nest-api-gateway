@@ -91,3 +91,6 @@ TOTP重置删除factor/恢复码，推进版本并撤销全部浏览器，不删
 Go的管理员认证错误与verify/methods操作错误带`message_key`；消费proof的中间件错误不带该字段。全局出口依实际已匹配服务器路由区分，refresh保留原会话生命周期信封。统计使用Go float64原值ties-even，16用户/1启用为`6.2%`。内置类型按固定Go Unicode15简单小写及空白规范化；仅github/email实际可清，其他已知provider有效proof后501，未知类型按来源业务失败。有效custom provider proof请求仍在因素消费前501；Passkey等尚未实现。
 
 本片不新增SQL迁移或修改历史030。测试使用随机隔离PostgreSQL/本地HTTP及官方Go禁网去敏样本；不执行真实账号重置/解绑或外部服务请求。实际发布与整轮结果见迁移基线及发布记录，不将本地通过等同于全Go验收。
+
+
+U5 已实现宿主已随 `ca8fbcd` 提交，固定源码树 `906bca522839648596eed8ec79ee424215650e3f` 的完整类型检查、构建及 501/16/880/5 四类检查通过。此状态仅为代码验收，本批未部署；当前在线预览仍为 `aa31aaa`。Passkey、自定义 OAuth 和其余 provider 安全操作保持未实现。
