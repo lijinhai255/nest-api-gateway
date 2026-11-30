@@ -1,0 +1,21 @@
+test/unit/plugin-registry.test.mjs
+  s_862e82700784cc::t_0807a68ea6fa03 1-19
+src/modules/plugins/plugin-registry.service.ts
+  s_862e82700784cc::t_da0942237f55f6 6,40-49,66,74-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d5bb008de138d3f25d7c6b9853eb1044e7746169",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
