@@ -1,0 +1,26 @@
+src/modules/recovery/recovery.service.ts
+  s_e6eaad37b04dd0::t_8c164f784079fb 67
+test/integration/registration-zero-rewards.test.mjs
+  s_e6eaad37b04dd0::t_21ed7c05f6fcfe 1-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "525929289cc7a0aee8182f7f1d8e3feaf03bcf38",
+  "prompts": {},
+  "humans": {
+    "h_490cfe78535d7b": {
+      "author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  },
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
