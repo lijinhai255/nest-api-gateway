@@ -1,0 +1,80 @@
+src/modules/security/two-factor.service.ts
+  s_862e82700784cc::t_797ca4114a456e 1-45,47-57,59-63,65-72,74-160
+  s_862e82700784cc::t_0865146a0f8127 46,58,64,73
+src/modules/users/users.controller.ts
+  s_862e82700784cc::t_0865146a0f8127 40-41
+test/integration/channels.test.mjs
+  s_862e82700784cc::t_1575ab62fd3d22 4,10-17,147-152
+src/modules/security/README.md
+  s_e6eaad37b04dd0::t_76203715f49cd9 38
+  s_862e82700784cc::t_c871412a254178 1,3,13,27-37,39-42
+test/integration/two-factor.test.mjs
+  s_862e82700784cc::t_364ef4a1e0ba42 191,195-199,202-234
+  s_e6eaad37b04dd0::t_99342a35b56ff3 1-4,11-77,87-123,125-126,136-137,141-148,162-190,192-194,200-201
+  s_e6eaad37b04dd0::t_b90485e9488e4b 78-82,84-86,124,127-135,138-140,149-161
+  s_862e82700784cc::t_c8c80cac5a8cf6 5-10
+  s_862e82700784cc::t_0865146a0f8127 83
+src/modules/security/totp.ts
+  s_862e82700784cc::t_797ca4114a456e 1-44
+src/modules/security/access-tokens.service.ts
+  s_862e82700784cc::t_0865146a0f8127 49-51,82-84,103,115
+src/modules/auth/auth.service.ts
+  s_862e82700784cc::t_0865146a0f8127 1,7,69,131-135,229,376-377,546
+  s_862e82700784cc::t_bba474481316dd 557,564-565,567
+  s_862e82700784cc::t_f7243de100dda6 8,18,41,227,238-247,359,363-364,379,381-393,395-397,415-427,429,443,446-447,516-545,547-556,558-563,566,568-573
+  s_862e82700784cc::t_e04397fb200f66 65-66,198-199,368,370,574
+test/integration/auth.test.mjs
+  s_862e82700784cc::t_c8c80cac5a8cf6 5-10
+  s_862e82700784cc::t_3cd3d240ccfc9d 143-149,168
+  s_e6eaad37b04dd0::t_025d727413c0cf 52,150,167,169-173
+src/modules/auth/auth.controller.ts
+  s_862e82700784cc::t_f7243de100dda6 62-68,110,112,122-123,131-132
+src/modules/security/two-factor.controller.ts
+  s_862e82700784cc::t_c871412a254178 2,17,21
+  s_862e82700784cc::t_f7243de100dda6 1,3-16,18-20,22,25-31,35-51,54-55
+  s_862e82700784cc::t_0865146a0f8127 23-24,32-34
+  s_862e82700784cc::t_bba474481316dd 52-53
+database/migrations/013-two-factor.sql
+  s_862e82700784cc::t_797ca4114a456e 1-30
+src/modules/auth/auth.module.ts
+  s_862e82700784cc::t_0865146a0f8127 3,14
+  s_862e82700784cc::t_f7243de100dda6 2,4-5
+src/modules/auth/README.md
+  s_862e82700784cc::t_c871412a254178 11,15
+test/unit/totp.test.mjs
+  s_e6eaad37b04dd0::t_99342a35b56ff3 1-20
+src/modules/security/two-factor.entities.ts
+  s_e6eaad37b04dd0::t_99342a35b56ff3 1-30
+src/modules/security/critical-rate-limit.service.ts
+  s_862e82700784cc::t_0865146a0f8127 1-57
+src/modules/security/access-token-auth.ts
+  s_e6eaad37b04dd0::t_f04f30d1f28a92 28-29
+test/integration/critical-rate-limit.test.mjs
+  s_e6eaad37b04dd0::t_90d7f3b740885c 1-56
+test/integration/security-sessions.test.mjs
+  s_862e82700784cc::t_27fc8b300c437e 91-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "457ffa6b7bf293f7b7521cf8964e488100437cd0",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
