@@ -1,0 +1,52 @@
+test/unit/api-key-network-policy.test.mjs
+  s_862e82700784cc::t_bb494173450cbf 11,25-33
+  s_862e82700784cc::t_a9f37cfce165b3 22
+  s_e6eaad37b04dd0::t_a2e7d3136c2327 1-10,12-21,23-24
+src/modules/api-keys/README.md
+  s_862e82700784cc::t_a9f37cfce165b3 13,15,19-23
+test/integration/identity-parity.test.mjs
+  s_862e82700784cc::t_a9f37cfce165b3 92-93
+test/integration/api-key-network-policy.test.mjs
+  s_862e82700784cc::t_a9f37cfce165b3 1-43
+test/integration/api-keys.test.mjs
+  s_862e82700784cc::t_a9f37cfce165b3 137
+src/modules/api-keys/api-keys.service.ts
+  s_862e82700784cc::t_5d0e19ae5a5353 3,14-24,122,140,190,193,195,199,202-208,212,218-233,235
+src/modules/api-keys/api-keys.input.ts
+  s_862e82700784cc::t_a9f37cfce165b3 18,20-22,78
+docs/superpowers/plans/2026-11-30-api-key-network-pin.md
+  s_e6eaad37b04dd0::t_11b946ccad8f8f 1-25
+  s_e6eaad37b04dd0::t_6f1e62d831dff1 26-34
+src/modules/api-keys/api-keys.controller.ts
+  s_e6eaad37b04dd0::t_efd38803f37bd9 106
+src/modules/api-keys/key-network-policy.ts
+  s_e6eaad37b04dd0::t_eeb2d1744cb272 1-55
+src/modules/task-runtime/task-runtime.controller.ts
+  s_e6eaad37b04dd0::t_a6d68a19126a5c 25-26,28
+test/unit/task-routes.test.mjs
+  s_e6eaad37b04dd0::t_6ffdfc0a014311 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6e8aa2c5079a008f8af60adcef162868eb5f0667",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
