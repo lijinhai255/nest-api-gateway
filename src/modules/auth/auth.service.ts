@@ -857,26 +857,39 @@ export class AuthService implements OnModuleInit {
     }
 
     /**
-     * 锁定并重验敏感操作 actor，防止认证后撤销/改密竞态。
-     * @param client 当前事务；@param identity 已消费 proof 的身份。
-     * @returns 当前用户及原浏览器过期时间（PAT 无此字段）。
+     * 锁定并重验敏感操作 actor；取锁后再按DB实时时钟检查凭证，防止锁等待跨过到期。
+     * @param client 当前事务；@param identity 入口已授权身份，可选已消费proof；本方法不消费proof。
+     * @returns 当前用户及原浏览器过期时间/login_method（PAT 无此字段）；不创建用户或资金。
+     * @throws 当前状态/认证版本/scope/凭证失效或锁等待后已到期时401，调用事务不得继续敏感副作用。
      */
     async assertSecurityActor(client: SqlTransaction, identity: AuthContext) {
+        // personalToken固定凭证类型；userId/credentialId为原用户及session/PAT主键，首次await前冻结供两次SQL一致使用。
+        const personalToken = identity.credentialKind === "access_token";
+        const userId = identity.user.id, credentialId = personalToken ? identity.accessTokenId : identity.sessionId;
         const row =
-            identity.credentialKind === "access_token"
+            personalToken
                 ? (
                       await client.query(
-                          "SELECT u.* FROM users u JOIN user_access_tokens t ON t.user_id=u.id WHERE u.id=$1 AND t.id=$2 AND (t.expires_at=0 OR t.expires_at>extract(epoch FROM now())) AND u.auth_version=$3 AND t.scopes=$4::jsonb AND u.status=1 AND u.deleted_at IS NULL FOR UPDATE OF u,t",
-                          [identity.user.id, identity.accessTokenId, identity.authVersion, JSON.stringify(identity.scopes)],
+                          "SELECT u.* FROM users u JOIN user_access_tokens t ON t.user_id=u.id WHERE u.id=$1 AND t.id=$2 AND (t.expires_at=0 OR t.expires_at>extract(epoch FROM clock_timestamp())) AND u.auth_version=$3 AND t.scopes=$4::jsonb AND u.status=1 AND u.deleted_at IS NULL FOR UPDATE OF u,t",
+                          [userId, credentialId, identity.authVersion, JSON.stringify(identity.scopes)],
                       )
                   ).rows[0]
                 : (
                       await client.query(
-                          "SELECT u.*,s.expires_at AS session_expires_at,s.login_method AS session_login_method FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=$1 AND s.id=$2 AND NOT s.revoked AND s.access_expires_at>now() AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version AND u.auth_version=$3 FOR UPDATE OF u,s",
-                          [identity.user.id, identity.sessionId, identity.authVersion],
+                          "SELECT u.*,s.expires_at AS session_expires_at,s.login_method AS session_login_method FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=$1 AND s.id=$2 AND NOT s.revoked AND s.access_expires_at>clock_timestamp() AND s.expires_at>clock_timestamp() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version AND u.auth_version=$3 FOR UPDATE OF u,s",
+                          [userId, credentialId, identity.authVersion],
                       )
                   ).rows[0];
         if (!row) throw new UnauthorizedException("Authentication required");
+        // WHERE可能在FOR UPDATE真正获得行锁前已计算；即使tuple未改变，也不能把那次时钟视为锁后事实。
+        // 第二条语句读取本事务已锁的同一credential，clock_timestamp不固定在BEGIN或前一语句开始时。
+        const currentCredential = await client.query(
+            personalToken
+                ? "SELECT 1 FROM user_access_tokens WHERE user_id=$1 AND id=$2 AND (expires_at=0 OR expires_at>extract(epoch FROM clock_timestamp()))"
+                : "SELECT 1 FROM auth_sessions WHERE user_id=$1 AND id=$2 AND access_expires_at>clock_timestamp() AND expires_at>clock_timestamp()",
+            [userId, credentialId],
+        );
+        if (currentCredential.rowCount !== 1) throw new UnauthorizedException("Authentication required");
         return row;
     }
 
