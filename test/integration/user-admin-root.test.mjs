@@ -36,7 +36,7 @@ test('production administrator ordinary user workflow preserves source preferenc
   const actor=await request('/api/user/login',{method:'POST',body:{username:'admin-root-fixture',password}});
   assert.equal(actor.status,200);const actorToken=actor.body.data.access_token;let targetId,memberToken;
   await suite.test('actual root controller documents Admin workflow and rejects anonymous calls before fallback',async()=>{
-   const document=(await request('/docs-json')).body;assert.match(document.paths['/api/user'].post.summary,/Admin creates ordinary/);assert.match(document.paths['/api/user'].put.summary,/Admin updates profile/);
+   const document=(await request('/docs-json')).body;assert.match(document.paths['/api/user'].post.summary,/Admin creates ordinary/);assert.match(document.paths['/api/user'].put.summary,/Admin updates lower-user profile\/password/);assert.match(document.paths['/api/user'].put.summary,/only Root writes matrices/);
    assert.equal((await request('/api/user/')).status,401);assert.equal((await request('/api/user/not-an-id')).status,401);
    assert.equal((await request('/api/group/',{token:actorToken})).status,200);assert.equal(Object.hasOwn(actor.body.data.user,'remark'),false);
   });

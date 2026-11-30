@@ -21,6 +21,8 @@ if(imported.AuditReaderModule)test('audit reader enforces live authorization and
   for(const[name,role]of [['root',100],['admin',10],['member',1]])users[name]=Number((await db.query('INSERT INTO users(username,password_hash,role)VALUES($1,$2,$3)RETURNING id',[name,passwordHash,role])).rows[0].id);
   const request=async(path,token,options={})=>{const response=await fetch(base+path,{method:options.method??'GET',headers:{Origin:process.env.PUBLIC_ORIGIN,'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},...(options.body===undefined?{}:{body:JSON.stringify(options.body)})});const text=await response.text();return{status:response.status,body:JSON.parse(text),text,cache:response.headers.get('cache-control')};};
   const tokens={};for(const name of Object.keys(users)){const login=await request('/api/user/login',undefined,{method:'POST',body:{username:name,password}});assert.equal(login.status,200);tokens[name]=login.body.data.access_token;}
+  // 登录producer由独立真实HTTP套件验证；本随机schema只清理初始化登录，给下面可见性样本固定基数。
+  await db.query("DELETE FROM audit_logs WHERE category='login' AND user_id=ANY($1::bigint[])",[Object.values(users)]);
   const allow=()=>db.transaction(async client=>{await policy.lockPolicy(client,'exclusive');await client.query("DELETE FROM authorization_policy_rules WHERE subject=$1 AND resource='audit'",[`user:${users.admin}`]);await client.query("INSERT INTO authorization_policy_rules(subject,resource,action,effect)VALUES($1,'audit','read','allow')",[`user:${users.admin}`]);});
   const rootMarker='private-root-'+randomUUID(),fingerprint=createHash('sha256').update(randomUUID()).digest('hex');
   // 仅一条合成事件携带私有来源元数据，真实FK收据也留在本轮随机schema，绝不hydrate任何实际archive。
