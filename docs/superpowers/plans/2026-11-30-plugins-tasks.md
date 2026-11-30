@@ -39,6 +39,10 @@ Files: src/modules/request-processing/**, src/modules/plugins/runtime/**, test/u
 
 Files: src/modules/task-runtime/**, database/migrations/018-plugin-jobs.sql, test/integration/plugin-jobs.test.mjs.
 
-- [ ] 固定实际提交/轮询与Billing接口后先写本机fixture生命周期、并发claim、取消/重放失败测试。
-- [ ] 实现隔离job和lease，不调度is_historical，不重试已接受/结果不确定的提交。
-- [ ] 回报worker装配接口，执行安全回归并提交；未实现协议必须明确失败。
+- [x] 固定实际提交/轮询与Billing接口后先写本机fixture生命周期、并发claim、取消/重放失败测试。
+- [x] 实现隔离job和lease，不调度is_historical，不重试已接受/结果不确定的提交。
+- [x] 回报worker装配接口，执行安全回归并提交；未实现协议必须明确失败。
+
+当前第三批只注册原始Seed3D45 JSON/按次计费/ZIP完整链路，其他任务插件继续明确未注册。TaskRuntimeModule、PluginJobEntity与独立worker入口的根装配由root负责；本批经独立审查放行后精准提交，根装配与整体验证完成后由root统一推送。PG验证使用授权的临时verification-pg随机schema及专属node容器，不触碰生产/原Go/对照库。后续真实厂商协议、native reply wrapper、批量查询和必要crypto/media宿主能力按原Go逐组补齐，不以工厂元数据替代执行。
+
+本批最终验证：独立TypeScript编译通过；授权临时PG内随机schema真实集成11项，离线回归23项，共34/34通过；独立review未发现可确认P1/P2，另fresh tsc与10项窄单测通过。提交前再次独立编译及23项离线回归通过。未运行真实收费厂商请求。
