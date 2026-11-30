@@ -1,0 +1,33 @@
+src/modules/audit-storage/audit-writer.service.ts
+  s_e6eaad37b04dd0::t_398c21542d9a7b 8,10,12,25
+docs/compatibility/audit-storage-and-source.md
+  s_e6eaad37b04dd0::t_5aa5c8a4f57506 1-10,13-20,22-29
+  s_e6eaad37b04dd0::t_398c21542d9a7b 11-12
+  s_e6eaad37b04dd0::t_2e6f1c36707852 30-31
+  s_e6eaad37b04dd0::t_9e3d49a917d66a 21
+README.md
+  s_e6eaad37b04dd0::t_2e6f1c36707852 27,36
+  s_e6eaad37b04dd0::t_a607b930861d71 37
+docs/superpowers/plans/2026-11-30-go-nest-full-parity.md
+  s_e6eaad37b04dd0::t_2e6f1c36707852 275-280
+  s_e6eaad37b04dd0::t_c96a1c0ca89b49 281-282
+docs/superpowers/plans/2026-12-01-u2-resource-authorization.md
+  s_e6eaad37b04dd0::t_5aa5c8a4f57506 16-17,19,57-59
+  s_e6eaad37b04dd0::t_2f979a798cebc3 60-61,68-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "942076cd40a11f1489a348e160bb6ccc8eb43233",
+  "prompts": {},
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
