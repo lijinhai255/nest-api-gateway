@@ -1,4 +1,4 @@
-import { argon2, scrypt, timingSafeEqual } from 'node:crypto';
+import { argon2, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 
 /**
  * 保持既有 Nest scrypt 派生参数，新写密码继续使用该格式。
@@ -33,4 +33,16 @@ export async function verifyAccountPassword(password: string, stored?: string): 
   if (parts.length !== 6 || parts.slice(0, 4).join('$') !== 'scrypt$131072$8$1' || !/^[a-f0-9]{32}$/u.test(parts[4]!) || !/^[a-f0-9]{128}$/u.test(parts[5]!)) return false;
   const actual = await deriveScryptPassword(password, parts[4]!);
   return timingSafeEqual(actual, Buffer.from(parts[5]!, 'hex')) && stored !== undefined;
+}
+
+/**
+ * 自助安全变更按 Go 的 8–128 字符政策写入 Argon2id；不改已存口令。
+ * @param password 原始新口令，不修剪空白。
+ * @returns 与 Go HashAccountPassword 同参数 PHC。
+ */
+export async function hashGoAccountPassword(password: string): Promise<string> {
+  if (typeof password !== 'string' || [...password].length < 8 || [...password].length > 128) throw new Error('PASSWORD_POLICY_REJECTED');
+  const salt = randomBytes(16);
+  const tag = await new Promise<Buffer>((resolve, reject) => argon2('argon2id', { message: Buffer.from(password, 'utf8'), nonce: salt, memory: 19456, passes: 2, parallelism: 1, tagLength: 32 }, (error, key) => error ? reject(error) : resolve(key)));
+  return `$argon2id$v=19$m=19456,t=2,p=1$${salt.toString('base64').replaceAll('=', '')}$${tag.toString('base64').replaceAll('=', '')}`;
 }

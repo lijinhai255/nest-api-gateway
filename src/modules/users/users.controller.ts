@@ -1,11 +1,12 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { id } from '../../common/input.js';
+import { AuthService } from '../auth/auth.service.js';
 import { UsersService } from './users.service.js';
 
 /** userFields 是前端真实 User 对象白名单，额度均为安全整数。 */
-const userFields = { id: { type: 'integer' as const }, username: { type: 'string' as const }, display_name: { type: 'string' as const }, role: { type: 'integer' as const }, status: { type: 'integer' as const }, quota: { type: 'integer' as const, minimum: 0, maximum: Number.MAX_SAFE_INTEGER }, used_quota: { type: 'integer' as const }, request_count: { type: 'integer' as const }, group: { type: 'string' as const, enum: ['default'] }, email: { type: 'string' as const }, remark: { type: 'string' as const } };
+const userFields = { id: { type: 'integer' as const }, username: { type: 'string' as const }, display_name: { type: 'string' as const }, role: { type: 'integer' as const }, status: { type: 'integer' as const }, quota: { type: 'integer' as const, minimum: 0, maximum: Number.MAX_SAFE_INTEGER }, used_quota: { type: 'integer' as const }, request_count: { type: 'integer' as const }, group: { type: 'string' as const, maxLength: 64 }, email: { type: 'string' as const }, remark: { type: 'string' as const } };
 /** userResponse 描述已实现的单用户成功信封。 */
 const userResponse = { type: 'object' as const, properties: { success: { type: 'boolean' as const }, message: { type: 'string' as const }, data: { type: 'object' as const, properties: userFields } } };
 /** pageResponse 描述列表与搜索共同使用的真实分页信封。 */
@@ -22,20 +23,23 @@ export class UsersController {
    * 注入实际用户管理服务。
    * @param users root 用户管理服务。
    */
-  constructor(private readonly users: UsersService) {}
+  constructor(private readonly users: UsersService, private readonly auth: AuthService) {}
 
   /**
-   * 修改当前用户自己的语言、侧栏偏好或显示资料；敏感密码变更明确 501。
+   * 修改当前用户偏好或资料；非空密码进入原口令校验和单次 proof 的轮换流程。
    * @param req 本人管理会话。
    * @param body 偏好白名单对象，不接受 id/role/quota 等字段。
    * @returns 保存后的当前用户白名单资料。
    */
   @Put('user/self')
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Update own language/sidebar preferences and non-sensitive profile; password flows are not implemented' })
-  @ApiBody({ schema: { type: 'object', additionalProperties: false, properties: { language: { type: 'string', enum: ['zh', 'zh-CN', 'zh-TW', 'zhCN', 'zhTW', 'en', 'fr', 'ru', 'ja', 'vi'] }, sidebar_modules: { type: 'string', maxLength: 32768 }, username: { type: 'string', maxLength: 64 }, display_name: { type: 'string', maxLength: 128 }, password: { type: 'string', enum: [''] }, original_password: { type: 'string', enum: [''] } } } })
+  @ApiOperation({ summary: 'Update own profile/preferences or rotate password with account.password.change proof' })
+  @ApiBody({ schema: { type: 'object', additionalProperties: false, properties: { language: { type: 'string', enum: ['zh', 'zh-CN', 'zh-TW', 'zhCN', 'zhTW', 'en', 'fr', 'ru', 'ja', 'vi'] }, sidebar_modules: { type: 'string', maxLength: 32768 }, username: { type: 'string', maxLength: 64 }, display_name: { type: 'string', maxLength: 128 }, password: { type: 'string', minLength: 8, maxLength: 128, format: 'password' }, original_password: { type: 'string', maxLength: 128, format: 'password' } } } })
   @ApiResponse({ status: 200, schema: userResponse })
-  async updateSelf(@Req() req: Request, @Body() body: unknown) { return { success: true, message: 'Update successful', data: await this.users.updateSelf(req, body) }; }
+  async updateSelf(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    if (body && typeof body === 'object' && !Array.isArray(body) && 'password' in body && body.password !== '') return { success: true, message: '', data: await this.auth.changeOwnPassword(req, res, body as Record<string, unknown>) };
+    return { success: true, message: 'Update successful', data: await this.users.updateSelf(req, body) };
+  }
 
   /**
    * 分页查询用户。

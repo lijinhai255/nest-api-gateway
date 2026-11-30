@@ -20,6 +20,8 @@ AppModule 必须在 UsersModule 之前导入 AuthModule，让 `/api/user/self` �
 
 ## 来源身份偏好切片
 
-PUT `/api/user/self` 仅接受language、sidebar_modules、display_name、username，以及兼容表单中的空password/original_password。非空密码字段501，角色/余额/外部ID等额外字段400。支持七种界面语言与Go中文别名；侧栏JSON校验为已知section下的布尔选项。事务行锁合并setting，保留其它来源偏好和通知凭证原文，不以表单覆盖全量JSON；响应过滤通知凭证。个人侧栏设置只收窄UI，不能改变服务端授权。
+PUT `/api/user/self` 仅接受language、sidebar_modules、display_name、username，以及兼容表单中的空password/original_password。非空密码字段进入Security切片A的原口令+单次proof轮换流程，角色/余额/外部ID等额外字段400。支持七种界面语言与Go中文别名；侧栏JSON校验为已知section下的布尔选项。事务行锁合并setting，保留其它来源偏好和通知凭证原文，不以表单覆盖全量JSON；响应过滤通知凭证。个人侧栏设置只收窄UI，不能改变服务端授权。
 
-通知发送、PUT `/api/user/setting` 的完整通知/账务/IP偏好执行、注册/账号删除及自助敏感密码轮换仍未实现，不提供假成功。来源deleted_at通过ORM deleteDate与原始SQL双层过滤；现有root管理密码修改仍需proof并撤销会话。
+通知发送、PUT `/api/user/setting` 的完整通知/账务/IP偏好执行、注册仍未实现；自助敏感密码轮换和普通账号软注销已由Security切片A实现，需对应proof，root不能注销。来源deleted_at通过ORM deleteDate与原始SQL双层过滤；现有root管理密码修改仍需proof并撤销会话。
+
+root更新导入的非default用户资料时可原样保留group；显式改组仍501，不静默忽略。新建用户的非default分组分配尚未放开。

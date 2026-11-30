@@ -78,6 +78,11 @@ test('Go identity parity preserves passwords keys settings and soft deletion', a
       assert.equal((await request('/api/user/self', { method: 'PUT', token: consumerBundle.access_token, body: { language: 'ja', role: 100, quota: 999 } })).status, 400);
       assert.equal((await request('/api/user/self', { method: 'PUT', token: consumerBundle.access_token, body: { language: 12 } })).status, 400);
     });
+    await suite.test('root profile edits retain an imported explicit user group', async () => {
+      const response = await request('/api/user', { method: 'PUT', token: rootBundle.access_token, body: { id: Number(consumer.id), group: 'aiflow-seed-lite-test', display_name: 'Source profile edit' } });
+      assert.equal(response.status, 200);
+      assert.equal(response.body.data.group, 'aiflow-seed-lite-test');
+    });
     await suite.test('48-character source key works for its explicit group and keeps source metadata masked', async () => {
       raw = randomBytes(24).toString('hex'); assert.equal(raw.length, 48);
       keyId = Number((await db.query("INSERT INTO api_keys(user_id,name,key_hash,key_ciphertext,created_time,group_name,default_model,allow_user_quota_query) VALUES($1,'imported key',$2,$3,123,'aiflow-seed-lite-test','source-default-model',true) RETURNING id", [consumer.id, keyHash(`sk-${raw}`), secrets.encrypt(raw)])).rows[0].id);

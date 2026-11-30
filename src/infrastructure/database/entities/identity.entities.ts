@@ -62,7 +62,7 @@ export const SessionEntity = new EntitySchema<Record<string, unknown>>({
     access_hash: { type: 'text', unique: true, select: false }, refresh_hash: { type: 'text', unique: true, select: false },
     access_expires_at: { type: 'timestamptz' }, expires_at: { type: 'timestamptz' },
     created_at: { type: 'timestamptz', default: () => 'now()' }, last_active_at: { type: 'timestamptz', default: () => 'now()' },
-    login_method: { type: 'text', default: 'password' }, ip: { type: 'text' }, user_agent: { type: 'text' }, revoked: { type: 'boolean', default: false },
+    user_auth_version: bigintColumn({ default: 1 }), login_method: { type: 'text', default: 'password' }, ip: { type: 'text' }, user_agent: { type: 'text' }, revoked: { type: 'boolean', default: false },
   },
   // user 保留原 SQL 的用户删除级联，会话从不级联删除用户或账务。
   relations: { user: { type: 'many-to-one', target: 'GatewayUser', joinColumn: { name: 'user_id' }, nullable: false, onDelete: 'CASCADE', cascade: false } },
@@ -73,7 +73,7 @@ export const ProofEntity = new EntitySchema<Record<string, unknown>>({
   name: 'AuthProof', tableName: 'auth_proofs',
   columns: {
     proof_hash: { type: 'text', primary: true, select: false }, user_id: bigintColumn(), session_id: { type: 'text' },
-    scope: { type: 'text' }, context_json: { type: 'text' }, expires_at: { type: 'timestamptz' }, consumed_at: { type: 'timestamptz', nullable: true },
+    method: { type: 'text', default: 'password' }, scope: { type: 'text' }, context_json: { type: 'text' }, expires_at: { type: 'timestamptz' }, consumed_at: { type: 'timestamptz', nullable: true },
   },
   relations: {
     user: { type: 'many-to-one', target: 'GatewayUser', joinColumn: { name: 'user_id' }, nullable: false, onDelete: 'CASCADE', cascade: false },

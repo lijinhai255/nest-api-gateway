@@ -37,8 +37,8 @@ export class UsersService {
    * @param body 创建或更新 JSON。
    * @throws 请求非 default 分组或非空权限矩阵时返回 501。
    */
-  private supportedFields(body: Input): void {
-    if (body.group !== undefined && body.group !== 'default') unsupported('Only the default user group is supported');
+  private supportedFields(body: Input, updating = false): void {
+    if (!updating && body.group !== undefined && body.group !== 'default') unsupported('Only the default user group is supported');
     if (body.admin_permissions !== undefined) {
       // matrix 必须是对象，空对象兼容前端无权限设置的默认提交。
       const matrix = object(body.admin_permissions);
@@ -187,7 +187,7 @@ export class UsersService {
     // body/userId 对应实际更新目标，proof context 必须由此处构建。
     const body = object(input);
     const userId = integer(body.id, 0, 1);
-    this.supportedFields(body);
+    this.supportedFields(body, true);
     // passwordHash 为可选新口令派生值，空串兼容前端“保持原口令”。
     let passwordHash: string | undefined;
     if (body.password !== undefined && body.password !== '') {
@@ -200,6 +200,7 @@ export class UsersService {
         const result = await client.query('SELECT * FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [userId]);
         const row = result.rows[0];
         if (!row) throw new NotFoundException('User not found');
+        if (body.group !== undefined && body.group !== row.group_name) unsupported('Changing a user group is not implemented');
         if (body.role !== undefined && body.role !== Number(row.role)) throw new BadRequestException('Changing roles is not supported');
         if (body.quota !== undefined && body.quota !== Number(row.quota)) throw new BadRequestException('Use user/manage to adjust quota');
         // username/displayName/email/remark 在省略时沿用当前锁定记录。

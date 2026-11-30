@@ -122,7 +122,7 @@ export class AuthController {
   @Header('Cache-Control', 'no-store')
   @ApiBearerAuth('session')
   @ApiOperation({ summary: 'Issue a 120-second, single-use, context-bound step-up proof' })
-  @ApiBody({ schema: { type: 'object', required: ['method', 'password', 'scope', 'context'], properties: { method: { type: 'string', enum: ['password'] }, password: { type: 'string', format: 'password', maxLength: 128 }, scope: { type: 'string', enum: ['channel.key.read', 'admin.user.create', 'admin.user.update', 'admin.user.delete', 'admin.user.manage'] }, context: { type: 'object', additionalProperties: true } } } })
+  @ApiBody({ schema: { type: 'object', required: ['method', 'password', 'scope'], properties: { method: { type: 'string', enum: ['password'] }, password: { type: 'string', format: 'password', maxLength: 128 }, scope: { type: 'string', enum: ['channel.key.read', 'admin.user.create', 'admin.user.update', 'admin.user.delete', 'admin.user.manage', 'account.password.change', 'account.delete'] }, context: { type: 'object', additionalProperties: true } } } })
   @ApiResponse({ status: 200, schema: successEnvelope })
   async verify(@Req() req: Request, @Body() body: Record<string, unknown>) { return { success: true, message: '', data: await this.auth.verify(req, body ?? {}) }; }
 }
