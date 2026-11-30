@@ -236,3 +236,6 @@ a2ce704提供首次固定100M/Root User/加密模式/持久marker同事务；旧
 ### 专用Key usage/log完成生产装配
 
 55371b2实现原Go readonly状态/IP/owner边界与CT限流/CORS、精确int64 JSON预算、allow_user_quota_query真才公开signed wallet、最新1000条普通日志。生产App装配及null/标量日志map修正已RED→GREEN：218单测/89项关联PG，Root35项后最终18项历史/导出/生产根与5烟测通过；不将Key只读权限用于推理。自动组/跨组重试及完整管理策略仍待后续。
+
+
+2a400cb已发布专用Key只读宿主，复制库金额字段不变、历史bootstrap0/marker1，原Go和Worker正常。026 GitHub已冻结并独立审查/生产根装配中；027用户与委派U0只做纯合同/存储，不扩大HTTP权限。

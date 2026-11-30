@@ -121,3 +121,6 @@
 55371b2切片通过typecheck/build、218单测及89项关联PG/HTTP；Root核对固定Go readonly/auth/controller/log-other来源，显式AppModule注册KeyUsage。生产根fixture用真实元数据/路由验证Swagger、过期耗尽读取、signed owner额度仅flag允许、Root-owned Key始终普通投影、匿名CORS且会话不是API Key。
 
 根冻结223d8810通过35项Key/CRUD/manual生产PG与5烟测；随后发现共享普通日志的合法null-map错误变成{}、根数字17错误当rawJSON对象，两项均先真实production RED。最终树`be7daece0d87a4c0e0c8ae313dc2defc06d6f931`修正null/标量合同，保留空属性名超安全大整数词法，通过fresh typecheck/build、18项生产根/历史/实际cursor导出/取消与5烟测，0失败/跳过。API Key普通推理准入未放宽，不向管理会话开放readonly。独立窄审App与null/数字来源无新增P1/P2；没有真实凭证或厂商调用。
+
+
+2a400cb已随后发布，复制库财务字段逐字未变，root bootstrap0/marker1，新Worker与原Go健康。实际HTTPS新增两条路由已文档化、未认证401、匿名OPTIONS204；对应源码SHA和旧代理401/404通过。未使用真实Key或修改Go数据，发布细节见releases记录。
