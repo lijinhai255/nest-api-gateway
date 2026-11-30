@@ -19,6 +19,7 @@ test('registration policy honors real switches and rejects unsupported side effe
  assert.deepEqual(registrationPolicy({}, false), { verifyEmail: false });
  assert.deepEqual(registrationPolicy({ EmailVerificationEnabled: 'true' }, false), { verifyEmail: true });
  for (const key of ['RegisterEnabled', 'PasswordRegisterEnabled']) assert.throws(() => registrationPolicy({ [key]: 'false' }, false), (error) => error.getStatus?.() === 200);
+ for (const key of ['RegisterEnabled', 'PasswordRegisterEnabled']) for (const value of ['', '0', '1', 'FALSE']) assert.throws(() => registrationPolicy({ [key]: value }, false), (error) => error.getStatus?.() === 200);
  for (const key of ['QuotaForNewUser', 'QuotaForInviter', 'QuotaForInvitee']) assert.throws(() => registrationPolicy({ [key]: '500000' }, false), (error) => error.getStatus?.() === 501);
  assert.throws(() => registrationPolicy({}, true), (error) => error.getStatus?.() === 501);
  assert.throws(() => registrationPolicy({ TurnstileCheckEnabled: 'true' }, false), (error) => error.getStatus?.() === 501);

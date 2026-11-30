@@ -1,4 +1,4 @@
-import { HttpException, Injectable, NotImplementedException, ServiceUnavailableException } from '@nestjs/common';
+import { HttpException, Injectable, NotImplementedException } from '@nestjs/common';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import type { Request } from 'express';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
@@ -45,7 +45,7 @@ export class RecoveryService {
   const options = await readGoOptions(this.database, this.secrets); this.assertHumanCheck(options);
   const email = validateAccountEmail(input, options); const code = randomBytes(3).toString('hex'); const hash = this.codeHash('email_verification', email, code);
   await this.database.transaction(async (client) => { await lockNormalizedEmail(client, email); await ensureEmailAvailable(client, email); await client.query("INSERT INTO account_verifications(purpose,email,code_hash,expires_at) VALUES('email_verification',$1,$2,now()+interval '10 minutes') ON CONFLICT(purpose,email) DO UPDATE SET code_hash=excluded.code_hash,expires_at=excluded.expires_at,consumed_at=NULL,created_at=now()", [email, hash]); });
-  try { await this.mail.send({ to: email, subject: `${options.SystemName || 'New API'} email verification`, html: `<p>Email verification code: <strong>${code}</strong></p><p>Valid for 10 minutes.</p>` }); } catch { throw new ServiceUnavailableException('Verification email could not be sent'); }
+  try { await this.mail.send({ to: email, subject: `${options.SystemName || 'New API'} email verification`, html: `<p>Email verification code: <strong>${code}</strong></p><p>Valid for 10 minutes.</p>` }); } catch { recoveryError('EMAIL_VERIFICATION_DELIVERY', 'Verification email could not be sent'); }
  }
 
  /** @param req 匿名POST；@param input 外部注册字段；@returns 创建普通用户后完成，不自动登录，不接受客户端额度/角色/设置。 */

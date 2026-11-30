@@ -6,7 +6,9 @@ import { CriticalRateLimitService } from '../security/critical-rate-limit.servic
 import { AccountMailService } from '../notifications/account-mail.service.js';
 import { RecoveryService } from './recovery.service.js';
 import { RecoveryController } from './recovery.controller.js';
+import { EmailBindingService } from './email-binding.service.js';
+import { EmailBindingController } from './email-binding.controller.js';
 
 /** 根协调者显式装配后才公开注册/恢复；唯一数据库与当前加密选项，不创建独立邮件配置。 */
-@Module({ imports: [AuthModule, DatabaseModule, CommonModule], controllers: [RecoveryController], providers: [RecoveryService, AccountMailService, CriticalRateLimitService], exports: [RecoveryService, AccountMailService] })
+@Module({ imports: [AuthModule, DatabaseModule, CommonModule], controllers: [RecoveryController, EmailBindingController], providers: [RecoveryService, EmailBindingService, AccountMailService, CriticalRateLimitService], exports: [RecoveryService, AccountMailService] })
 export class RecoveryModule {}

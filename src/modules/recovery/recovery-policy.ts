@@ -32,8 +32,8 @@ export function validateAccountEmail(input: unknown, options: Record<string, str
  * @throws 禁止注册为Go业务失败；非零奖励/默认Token/未装配Turnstile为501，不能静默忽略。
  */
 export function registrationPolicy(options: Record<string, string>, generateDefaultToken: boolean): { verifyEmail: boolean } {
- if (options.RegisterEnabled === 'false') recoveryError('REGISTRATION_DISABLED', 'New user registration has been disabled by administrator');
- if (options.PasswordRegisterEnabled === 'false') recoveryError('PASSWORD_REGISTRATION_DISABLED', 'Password registration has been disabled by administrator, please use third-party account verification');
+ if ((options.RegisterEnabled ?? 'true') !== 'true') recoveryError('REGISTRATION_DISABLED', 'New user registration has been disabled by administrator');
+ if ((options.PasswordRegisterEnabled ?? 'true') !== 'true') recoveryError('PASSWORD_REGISTRATION_DISABLED', 'Password registration has been disabled by administrator, please use third-party account verification');
  for (const key of ['QuotaForNewUser', 'QuotaForInviter', 'QuotaForInvitee']) if (options[key] !== undefined && !/^0+$/u.test(options[key])) throw new NotImplementedException('Registration quota rewards require the Billing registration integration');
  if (generateDefaultToken) throw new NotImplementedException('Automatic registration API keys are not implemented');
  if (options.TurnstileCheckEnabled === 'true') throw new NotImplementedException('Registration Turnstile verification is not implemented');

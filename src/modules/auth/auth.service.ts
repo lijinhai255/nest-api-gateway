@@ -1,30 +1,56 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { createHash, randomBytes } from 'node:crypto';
-import type { Request, Response } from 'express';
-import type { SqlTransaction } from '../../infrastructure/database/database.types.js';
-import { DatabaseService } from '../../infrastructure/database/database.service.js';
-import { readGoOptions } from '../../infrastructure/settings/go-options.js';
-import { SecretsService } from '../../common/secrets.service.js';
-import { authenticatePersonalToken } from '../security/access-token-auth.js';
-import { CriticalRateLimitService } from '../security/critical-rate-limit.service.js';
-import { factorError, TwoFactorService } from '../security/two-factor.service.js';
-import { normalizeScopeNames } from '../security/access-token-policy.js';
-import type { AuthBundle, AuthContext, GatewayUser } from './auth.types.js';
-import { verifyAccountPassword, hashGoAccountPassword } from './account-password.js';
+import {
+    BadRequestException,
+    ConflictException,
+    ForbiddenException,
+    Injectable,
+    NotFoundException,
+    UnauthorizedException,
+} from "@nestjs/common";
+import { createHash, randomBytes } from "node:crypto";
+import type { Request, Response } from "express";
+import type { SqlTransaction } from "../../infrastructure/database/database.types.js";
+import { DatabaseService } from "../../infrastructure/database/database.service.js";
+import { readGoOptions } from "../../infrastructure/settings/go-options.js";
+import { SecretsService } from "../../common/secrets.service.js";
+import { authenticatePersonalToken } from "../security/access-token-auth.js";
+import { CriticalRateLimitService } from "../security/critical-rate-limit.service.js";
+import { factorError, TwoFactorService } from "../security/two-factor.service.js";
+import { normalizeScopeNames } from "../security/access-token-policy.js";
+import type { AuthBundle, AuthContext, GatewayUser } from "./auth.types.js";
+import { verifyAccountPassword, hashGoAccountPassword } from "./account-password.js";
+import { normalizeEmail } from "../recovery/recovery-policy.js";
 
 /** accessLifetime 是访问凭证有效期，单位秒。 */
 const accessLifetime = 600;
 /** sessionLifetime 是登录会话最长有效期，单位秒。 */
 const sessionLifetime = 30 * 24 * 60 * 60;
 /** supportedScopes 只枚举当前业务实际消费的 proof 范围。 */
-const supportedScopes = new Set(['channel.key.read', 'admin.user.create', 'admin.user.update', 'admin.user.delete', 'admin.user.manage', 'account.password.change', 'account.delete', 'access_token.generate', 'access_token.update', 'access_token.revoke', '2fa.setup', '2fa.disable', '2fa.backup_codes.regenerate', 'admin.user.2fa.disable']);
+const supportedScopes = new Set([
+    "channel.key.read",
+    "admin.user.create",
+    "admin.user.update",
+    "admin.user.delete",
+    "admin.user.manage",
+    "account.password.change",
+    "account.delete",
+    "account.binding.bind",
+    "access_token.generate",
+    "access_token.update",
+    "access_token.revoke",
+    "2fa.setup",
+    "2fa.disable",
+    "2fa.backup_codes.regenerate",
+    "admin.user.2fa.disable",
+]);
 
 /**
  * 生成用于存储或比较的 SHA-256 摘要，不返回输入明文。
  * @param secret 随机高熵凭证或节流键。
  * @returns 小写十六进制摘要。
  */
-function digest(secret: string): string { return createHash('sha256').update(secret).digest('hex'); }
+function digest(secret: string): string {
+    return createHash("sha256").update(secret).digest("hex");
+}
 
 /**
  * 按稳定键序列化 proof context，拒绝多余字段和异常数字。
@@ -34,601 +60,983 @@ function digest(secret: string): string { return createHash('sha256').update(sec
  * @throws 不支持范围、缺少必需字段或存在额外字段时返回 400。
  */
 function canonicalContext(scope: string, input: unknown): string {
-  if (!supportedScopes.has(scope)) throw new BadRequestException('Unsupported verification scope');
-  input ??= {};
-  if (typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('Verification context is required');
-  // context 仅允许下面逐一列出的 JSON 字段，避免模糊匹配和原型字段混淆。
-  const context = input as Record<string, unknown>;
-  // 长期令牌上下文只绑定已规范化的授权集合/期限/所有权目标。
-  const fields = scope === 'access_token.generate' ? ['expires_at', 'scopes'] : scope === 'access_token.update' ? ['scopes', 'token_id'] : scope === 'access_token.revoke' ? (context.legacy === true ? ['legacy'] : ['token_id']) : scope.startsWith('account.') || scope.startsWith('2fa.') ? [] : scope === 'channel.key.read' ? ['channel_id'] : scope === 'admin.user.create' ? ['role'] : scope === 'admin.user.manage' ? ['action', 'user_id'] : ['user_id'];
-  if (Object.keys(context).sort().join(',') !== [...fields].sort().join(',')) throw new BadRequestException('Invalid verification context');
-  for (const field of fields) {
-    if (field === 'scopes') context[field] = normalizeScopeNames(context[field]);
-    else if (field === 'legacy') { if (context[field] !== true) throw new BadRequestException('Invalid verification context'); }
-    else if (field === 'action') {
-      if (!['disable', 'enable', 'promote', 'demote'].includes(String(context[field]))) throw new BadRequestException('Invalid user action');
-    } else if (!Number.isSafeInteger(context[field]) || Number(context[field]) < (field === 'expires_at' ? 0 : 1)) throw new BadRequestException('Invalid verification context');
-  }
-  if (scope === 'admin.user.create' && context.role !== 10) throw new BadRequestException('Only administrator creation requires this proof');
-  return JSON.stringify(Object.fromEntries(fields.sort().map((field) => [field, context[field]])));
+    if (!supportedScopes.has(scope)) throw new BadRequestException("Unsupported verification scope");
+    input ??= {};
+    if (typeof input !== "object" || Array.isArray(input)) throw new BadRequestException("Verification context is required");
+    // context 仅允许下面逐一列出的 JSON 字段，避免模糊匹配和原型字段混淆。
+    const context = input as Record<string, unknown>;
+    // 长期令牌上下文只绑定已规范化的授权集合/期限/所有权目标。
+    const fields =
+        scope === "account.binding.bind" ? ["email", "provider"] : scope === "access_token.generate"
+            ? ["expires_at", "scopes"]
+            : scope === "access_token.update"
+              ? ["scopes", "token_id"]
+              : scope === "access_token.revoke"
+                ? context.legacy === true
+                    ? ["legacy"]
+                    : ["token_id"]
+                : scope.startsWith("account.") || scope.startsWith("2fa.")
+                  ? []
+                  : scope === "channel.key.read"
+                    ? ["channel_id"]
+                    : scope === "admin.user.create"
+                      ? ["role"]
+                      : scope === "admin.user.manage"
+                        ? ["action", "user_id"]
+                        : ["user_id"];
+    if (Object.keys(context).sort().join(",") !== [...fields].sort().join(","))
+        throw new BadRequestException("Invalid verification context");
+    for (const field of fields) {
+        if (field === "provider") { if (context[field] !== "email") throw new BadRequestException("Unsupported binding provider"); }
+        else if (field === "email") { context[field] = normalizeEmail(context[field]); if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/u.test(String(context[field]))) throw new BadRequestException("Invalid verification context"); }
+        else if (field === "scopes") context[field] = normalizeScopeNames(context[field]);
+        else if (field === "legacy") {
+            if (context[field] !== true) throw new BadRequestException("Invalid verification context");
+        } else if (field === "action") {
+            if (!["disable", "enable", "promote", "demote"].includes(String(context[field])))
+                throw new BadRequestException("Invalid user action");
+        } else if (!Number.isSafeInteger(context[field]) || Number(context[field]) < (field === "expires_at" ? 0 : 1))
+            throw new BadRequestException("Invalid verification context");
+    }
+    if (scope === "admin.user.create" && context.role !== 10)
+        throw new BadRequestException("Only administrator creation requires this proof");
+    return JSON.stringify(Object.fromEntries(fields.sort().map((field) => [field, context[field]])));
 }
 
 /** 认证服务：负责密码、服务器会话、单次敏感操作 proof；不接受 API Key 作为管理端身份。 */
 @Injectable()
 export class AuthService {
-  /** publicOrigin 是部署者配置的浏览器来源，不从 Host/X-Forwarded-* 推断。 */
-  private readonly publicOrigin: string;
-  /** secureCookies 在公开入口使用 HTTPS 时为 true。 */
-  private readonly secureCookies: boolean;
+    /** publicOrigin 是部署者配置的浏览器来源，不从 Host/X-Forwarded-* 推断。 */
+    private readonly publicOrigin: string;
+    /** secureCookies 在公开入口使用 HTTPS 时为 true。 */
+    private readonly secureCookies: boolean;
 
-  /**
-   * 初始化认证配置。
-   * @param database 已完成迁移的数据库服务。
-   * @param factors 真实TOTP、恢复码与flow服务。
-   * @param critical Go配置的IP/用户关键请求固定窗。
-   * @param secrets 解密当前Go认证配置，不把选项明文发送给浏览器。
-   * @throws PUBLIC_ORIGIN 缺失或不是标准 HTTP(S) origin 时阻止启动。
-   */
-  constructor(private readonly database: DatabaseService, private readonly factors: TwoFactorService, private readonly critical: CriticalRateLimitService, private readonly secrets: SecretsService) {
-    // configuredOrigin 来自环境，仅允许一个精确浏览器来源。
-    const configuredOrigin = process.env.PUBLIC_ORIGIN;
-    if (!configuredOrigin) throw new Error('PUBLIC_ORIGIN is required');
-    // parsedOrigin 只接受 origin，不允许带凭证、路径、query 或 fragment。
-    const parsedOrigin = new URL(configuredOrigin);
-    if (!['http:', 'https:'].includes(parsedOrigin.protocol) || configuredOrigin !== parsedOrigin.origin) throw new Error('PUBLIC_ORIGIN must be an HTTP(S) origin');
-    this.publicOrigin = parsedOrigin.origin;
-    this.secureCookies = parsedOrigin.protocol === 'https:';
-  }
-
-  /**
-   * 把数据库记录转换成前端白名单资料，BIGINT 转换后必须仍然精确。
-   * @param row users 表查询结果，可包含内部字段但不会被透传。
-   * @returns 不含密码和凭证的用户资料。
-   * @throws 任一整数字段超出 JS 安全范围时拒绝序列化。
-   */
-  serializeUser(row: Record<string, unknown>): GatewayUser {
     /**
-     * 转换单个数据库整数，避免 pg BIGINT 字符串泄漏到 JSON。
-     * @param field users 行的整数字段名称。
-     * @returns 可安全传给前端的整数。
-     * @throws 超出 JS 安全整数范围时抛出。
+     * 初始化认证配置。
+     * @param database 已完成迁移的数据库服务。
+     * @param factors 真实TOTP、恢复码与flow服务。
+     * @param critical Go配置的IP/用户关键请求固定窗。
+     * @param secrets 解密当前Go认证配置，不把选项明文发送给浏览器。
+     * @throws PUBLIC_ORIGIN 缺失或不是标准 HTTP(S) origin 时阻止启动。
      */
-    const integer = (field: string): number => {
-      // value 是指定用户字段转换后的数值。
-      const value = Number(row[field]);
-      if (!Number.isSafeInteger(value)) throw new Error(`Unsafe database integer: ${field}`);
-      return value;
-    };
-    // setting 是来源偏好对象；删除外部通知凭证后才允许进入浏览器用户对象。
-    let setting: Record<string, unknown> = {};
-    try { const parsed: unknown = JSON.parse(String(row.setting || '{}')); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) setting = { ...parsed as Record<string, unknown> }; } catch { /* 来源损坏设置不覆盖数据库，只返回空视图。 */ }
-    for (const secret of ['webhook_secret', 'gotify_token', 'webhook_url', 'bark_url', 'gotify_url']) delete setting[secret];
-    return {
-      id: integer('id'), username: String(row.username), display_name: String(row.display_name), role: integer('role'), status: integer('status'),
-      quota: integer('quota'), used_quota: integer('used_quota'), request_count: integer('request_count'), group: String(row.group_name),
-      aff_count: integer('aff_count'), aff_quota: integer('aff_quota'), aff_history_quota: integer('aff_history_quota'),
-      email: String(row.email ?? ''), remark: String(row.remark ?? ''), has_password: true,
-      setting: JSON.stringify(setting), sidebar_modules: typeof setting.sidebar_modules === 'string' ? setting.sidebar_modules : '',
-      permissions: { sidebar_settings: Number(row.role) !== 100, admin_permissions: Number(row.role) === 100 ? { channel: { read: true, operate: true, write: true, sensitive_write: true, secret_view: true }, audit: { read: true }, task_plugin: {} } : {} },
-    };
-  }
-
-  /**
-   * 按 Go 新写策略派生 Argon2id，旧 scrypt 仅用于读取校验。
-   * @param password 新设口令，8–128 个 Unicode 字符。
-   * @returns 带算法和随机盐的派生值。
-   * @throws 不符合策略时返回 400。
-   */
-  async hashPassword(password: string): Promise<string> {
-    if (typeof password !== 'string' || [...password].length < 8 || [...password].length > 128) throw new BadRequestException('Password must contain 8 to 128 characters');
-    return hashGoAccountPassword(password);
-  }
-
-  /**
-   * 验证来源 Argon2id/历史bcrypt或既有scrypt，不改变已保存密码。
-   * @param password 原始登录输入。
-   * @param stored 数据库派生值；缺失时执行原有 dummy 校验。
-   * @returns 是否匹配受支持格式。
-   */
-  private passwordMatches(password: string, stored?: string): Promise<boolean> { return verifyAccountPassword(password, stored); }
-
-  /** @param req 真实已认证请求；@param owner 省略仅IP桶，提供时还计入scope用户桶；@param scope 服务器固定用户范围。 */
-  async limitCritical(req: Request, owner?: number, scope = 'security-verification') { await this.critical.check(req, { userId: owner, scope }); }
-
-  /** @param req 已认证setup/enable请求；@param owner 可信用户主键；只计Go共享security-verification用户桶。 */
-  async limitFactorEnrollment(req: Request, owner: number) { await this.critical.check(req, { ip: false, userId: owner, scope: 'security-verification' }); }
-
-  /**
-   * 浏览器带 Origin 时精确比对部署配置；无 Origin 允许受控 CLI。
-   * @param req 当前 Cookie 写入/消费请求。
-   * @throws Origin 不匹配，包括字符串 null 时返回 403。
-   */
-  checkOrigin(req: Request): void {
-    if (req.headers.origin !== undefined && req.headers.origin !== this.publicOrigin) throw new ForbiddenException('Origin is not allowed');
-  }
-
-  /**
-   * 查询初始化状态，无敏感信息。
-   * @returns 前端 setup 状态，status/root_init 均反映 root 是否存在。
-   */
-  async setupStatus(): Promise<{ status: boolean; root_init: boolean; database_type: string }> {
-    // result 只查询是否已有 root，不暴露任何用户记录。
-    const result = await this.database.query('SELECT 1 FROM users WHERE role=100 LIMIT 1');
-    return { status: result.rowCount === 1, root_init: result.rowCount === 1, database_type: 'postgres' };
-  }
-
-  /**
-   * 仅在空库原子初始化 root；并发请求由数据库 advisory lock 串行化。
-   * @param req 初始化请求，用于校验 Origin。
-   * @param input 原始 setup JSON，禁止额外的权限或额度字段。
-   * @returns 提交完成后的初始化状态。
-   * @throws 输入无效返回 400，已初始化或非空数据库返回 409。
-   */
-  async setup(req: Request, input: Record<string, unknown>): Promise<unknown> {
-    this.checkOrigin(req);
-    // username/password 来自首次启动表单，仅允许明确的标量字段。
-    const { username, password, confirmPassword } = input;
-    if (typeof username !== 'string' || !/^[A-Za-z0-9_.@-]{3,64}$/.test(username) || typeof password !== 'string' || confirmPassword !== password) throw new BadRequestException('Invalid setup credentials');
-    // passwordHash 在事务外计算，避免持有数据库锁等待高成本运算。
-    const passwordHash = await this.hashPassword(password);
-    await this.database.transaction(async (client) => {
-      await client.query('SELECT pg_advisory_xact_lock(739201002)');
-      // existing 防止任意非空库被 setup 提权为 root。
-      const existing = await client.query('SELECT 1 FROM users LIMIT 1');
-      if (existing.rowCount) throw new ConflictException('Setup already completed');
-      await client.query('INSERT INTO users(username,display_name,password_hash,role) VALUES($1,$1,$2,100)', [username, passwordHash]);
-      await client.query('INSERT INTO gateway_settings(key,value) VALUES($1,$2::jsonb)', ['usage_mode', JSON.stringify({ SelfUseModeEnabled: input.SelfUseModeEnabled === true, DemoSiteEnabled: input.DemoSiteEnabled === true })]);
-    });
-    return this.setupStatus();
-  }
-
-  /**
-   * 签发一个数据库会话；只能由成功登录或锁定旧会话后的刷新调用。
-   * @param client 当前原子事务连接。
-   * @param req 用于记录直接来源 IP 和用户代理的请求。
-   * @param row 已认证 users 行。
-   * @param expiresAt 可选原会话绝对过期时间；刷新不得无限延期。
-   * @returns 严格前端 bundle 与仅用于 Cookie 的 refresh 明文。
-   */
-  private async issueSession(client: SqlTransaction, req: Request, row: Record<string, unknown>, expiresAt?: Date): Promise<{ bundle: AuthBundle; refresh: string }> {
-    // access/refresh/sid 独立随机生成，数据库仅保存凭证摘要。
-    const access = randomBytes(32).toString('base64url');
-    const refresh = randomBytes(48).toString('base64url');
-    const sid = randomBytes(24).toString('base64url');
-    // now/accessExpires/expiry 均使用服务器时钟，前端时间统一为 Unix 秒。
-    const now = Math.floor(Date.now() / 1000);
-    const expiry = expiresAt ?? new Date((now + sessionLifetime) * 1000);
-    const accessExpires = Math.min(now + accessLifetime, Math.floor(expiry.getTime() / 1000));
-    // ip遵守入口的trust proxy策略而非手读XFF；userAgent限制长度以控制存储。
-    const ip = req.ip ?? req.socket?.remoteAddress ?? '';
-    const userAgent = String(req.headers['user-agent'] ?? '').slice(0, 512);
-    await client.query('INSERT INTO auth_sessions(id,user_id,access_hash,refresh_hash,access_expires_at,expires_at,ip,user_agent,user_auth_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)', [sid, row.id, digest(access), digest(refresh), new Date(accessExpires * 1000), expiry, ip, userAgent, row.auth_version]);
-    return { refresh, bundle: { access_token: access, token_type: 'Bearer', access_expires_at: accessExpires, user: this.serializeUser(row), session: { sid, current: true, login_method: 'password', ip, user_agent: userAgent, created_at: now, last_active_at: now, expires_at: Math.floor(expiry.getTime() / 1000) } } };
-  }
-
-  /**
-   * 写入 refresh Cookie 和只读提示 Cookie；不把 refresh 放入 JSON。
-   * @param response Express HTTP 响应。
-   * @param refresh 随机刷新凭证。
-   * @param expiresAt 会话绝对到期 Unix 秒。
-   */
-  private writeCookies(response: Response, refresh: string, expiresAt: number): void {
-    // maxAge 以毫秒传给 Express，与原会话剩余时间一致。
-    const maxAge = Math.max(0, expiresAt * 1000 - Date.now());
-    response.cookie('new_api_refresh', refresh, { httpOnly: true, secure: this.secureCookies, sameSite: 'strict', path: '/api/user/auth', maxAge });
-    response.cookie('new_api_has_session', '1', { httpOnly: false, secure: this.secureCookies, sameSite: 'strict', path: '/', maxAge });
-    response.setHeader('Cache-Control', 'no-store');
-  }
-
-  /**
-   * 校验用户名口令并创建会话，错误使用相同 HTTP 状态/文案。
-   * @param req 当前登录请求。
-   * @param response 用于设置安全 Cookie 的响应。
-   * @param input 用户提交的用户名和明文口令。
-   * @returns 登录 bundle，不包含 refresh 或密码派生值。
-   * @throws 输入无效 400，错误凭证/禁用账户 401，过多尝试 429。
-   */
-  async login(req: Request, response: Response, input: Record<string, unknown>) {
-    this.checkOrigin(req);
-    await this.critical.check(req);
-    // options只来自当前加密Go选项；关闭口令登录时不继续读取密码或签发会话。
-    const options = await readGoOptions(this.database, this.secrets);
-    if (options.PasswordLoginEnabled === 'false') factorError('PASSWORD_LOGIN_DISABLED', 'Password login has been disabled by administrator');
-    if (typeof input.username !== 'string' || input.username.length > 64 || typeof input.password !== 'string' || [...input.password].length > 128) throw new BadRequestException('Invalid login request');
-    // result/row 为用户名精确查询结果，尚不代表认证成功。
-    const result = await this.database.query('SELECT * FROM users WHERE username=$1 AND deleted_at IS NULL', [input.username]);
-    const row = result.rows[0];
-    // matched 是恒定成本口令校验结果，仍需要同时检查账户启用状态。
-    const matched = await this.passwordMatches(input.password, row?.password_hash as string | undefined);
-    if (!matched || !row || Number(row.status) !== 1 || row.deleted_at) throw new UnauthorizedException('Invalid username or password');
-    // issued 在数据库提交成功后才用于设置 Cookie。
-    const issued = await this.database.transaction(async (client) => {
-      // 密码校验后重新锁定同一认证版本；此期间改密不能用旧口令创建新flow/session。
-      const current = (await client.query('SELECT * FROM users WHERE id=$1 AND auth_version=$2 AND status=1 AND deleted_at IS NULL FOR UPDATE', [row.id, row.auth_version])).rows[0];
-      if (!current) throw new UnauthorizedException('Invalid username or password');
-      const challenge = await this.factors.startLogin(client, current);
-      if (challenge) return { challenge };
-      await client.query('UPDATE users SET last_login_at=$2 WHERE id=$1', [row.id, Math.floor(Date.now() / 1000)]);
-      return this.issueSession(client, req, current);
-    });
-    if ('challenge' in issued) { response.setHeader('Cache-Control', 'no-store'); return issued.challenge; }
-    this.writeCookies(response, issued.refresh, issued.bundle.session.expires_at);
-    return issued.bundle;
-  }
-
-  /**
-   * 解析当前 Cookie 中唯一刷新凭证，不依赖 cookie-parser。
-   * @param req 原始 HTTP 请求。
-   * @returns 合法随机凭证；缺失、重复或格式不合法时返回 undefined。
-   */
-  private refreshCookie(req: Request): string | undefined {
-    // matches 只接受本服务签发的 base64url 长度，重复 Cookie 拒绝解析。
-    const matches = (req.headers.cookie ?? '').split(';').map((part) => part.trim()).filter((part) => part.startsWith('new_api_refresh='));
-    if (matches.length !== 1) return undefined;
-    // value 是唯一 Cookie 中的原始 token，格式不匹配时不参与数据库查询。
-    const value = matches[0]!.slice('new_api_refresh='.length);
-    return /^[A-Za-z0-9_-]{64}$/.test(value) ? value : undefined;
-  }
-
-  /**
-   * 在事务内锁定旧凭证、核对 sid、失效旧会话并创建新会话。
-   * @param req 带 refresh Cookie 和可选 X-Auth-Session 的请求。
-   * @param response 写新 Cookie 的响应。
-   * @returns 新登录 bundle；旧 access/refresh/proof 立即不能再使用。
-   * @throws Origin 错误 403，Cookie 无效/重放 401，sid 不匹配 409。
-   */
-  async refresh(req: Request, response: Response): Promise<AuthBundle> {
-    this.checkOrigin(req);
-    // refresh 是 Cookie 明文，只用于摘要查询和本次轮换，不写日志。
-    const refresh = this.refreshCookie(req);
-    if (!refresh) throw new UnauthorizedException('Authentication required');
-    // issued 仅在撤销旧会话和创建新会话都提交后返回。
-    const issued = await this.database.transaction(async (client) => {
-      // result 使用行锁保证同一 refresh 仅能成功轮换一次。
-      const result = await client.query('SELECT u.*,s.id AS session_id,s.expires_at FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.refresh_hash=$1 AND NOT s.revoked AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version FOR UPDATE OF s', [digest(refresh)]);
-      const row = result.rows[0];
-      if (!row) throw new UnauthorizedException('Authentication required');
-      if (req.headers['x-auth-session'] !== undefined && req.headers['x-auth-session'] !== row.session_id) throw new ConflictException({ success: false, code: 'AUTH_SESSION_MISMATCH', message: 'Authentication session changed' });
-      await client.query('UPDATE auth_sessions SET revoked=true WHERE id=$1', [row.session_id]);
-      return this.issueSession(client, req, row, row.expires_at as Date);
-    });
-    this.writeCookies(response, issued.refresh, issued.bundle.session.expires_at);
-    return issued.bundle;
-  }
-
-  /**
-   * 注销 Cookie 对应会话；已匿名时幂等成功。
-   * @param req 当前刷新 Cookie 与可选会话 sid。
-   * @param response 清理 Cookie 的响应。
-   * @returns 数据库失效已完成后返回。
-   * @throws Origin 不匹配 403，匹配现有会话但 sid 错误时 409。
-   */
-  async logout(req: Request, response: Response): Promise<void> {
-    this.checkOrigin(req);
-    // refresh 缺失时仍清 Cookie，但不会使用无效输入查询其他会话。
-    const refresh = this.refreshCookie(req);
-    if (refresh) await this.database.transaction(async (client) => {
-      // result/row 保存锁定的现有会话，避免注销与刷新并发重复使用。
-      const result = await client.query('SELECT id FROM auth_sessions WHERE refresh_hash=$1 AND NOT revoked FOR UPDATE', [digest(refresh)]);
-      const row = result.rows[0];
-      if (row) {
-        if (req.headers['x-auth-session'] !== undefined && req.headers['x-auth-session'] !== row.id) throw new ConflictException({ success: false, code: 'AUTH_SESSION_MISMATCH', message: 'Authentication session changed' });
-        await client.query('UPDATE auth_sessions SET revoked=true WHERE id=$1', [row.id]);
-      }
-    });
-    response.clearCookie('new_api_refresh', { httpOnly: true, secure: this.secureCookies, sameSite: 'strict', path: '/api/user/auth' });
-    response.clearCookie('new_api_has_session', { secure: this.secureCookies, sameSite: 'strict', path: '/' });
-    response.setHeader('Cache-Control', 'no-store');
-  }
-
-  /**
-   * 校验管理端 Bearer，每次关联当前用户状态，禁用立即生效。
-   * @param req 带 Authorization: Bearer 的请求。
-   * @returns 当前用户和服务器会话 ID。
-   * @throws 凭证缺失/格式错误/过期/失效/用户禁用时返回 401。
-   */
-  async requireUser(req: Request): Promise<AuthContext> {
-    // authorization 只接受管理端签发的 32 字节 opaque token。
-    const authorization = req.headers.authorization;
-    if (authorization?.startsWith('Bearer nap_')) return authenticatePersonalToken(this.database, req, (row) => this.serializeUser(row));
-    if (!authorization || !/^Bearer [A-Za-z0-9_-]{43}$/.test(authorization)) throw new UnauthorizedException('Authentication required');
-    // result/row 关联会话及最新用户状态，避免缓存权限导致禁用不生效。
-    const result = await this.database.query('SELECT u.*,s.id AS session_id FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.access_hash=$1 AND NOT s.revoked AND s.access_expires_at>now() AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version', [digest(authorization.slice(7))]);
-    const row = result.rows[0];
-    if (!row) throw new UnauthorizedException('Authentication required');
-    return { user: this.serializeUser(row), sessionId: String(row.session_id), credentialKind: 'session', authVersion: Number(row.auth_version) };
-  }
-
-  /** @param req 真实请求；返回浏览器会话身份，PAT 无法管理会话或自身授权。 */
-  async requireBrowserUser(req: Request): Promise<AuthContext> {
-    const identity = await this.requireUser(req);
-    if (identity.credentialKind === 'access_token') throw new ForbiddenException({ code: 'AUTH_SESSION_REQUIRED', message: 'A dashboard login session is required' });
-    return identity;
-  }
-
-  /**
-   * 要求当前用户是 root；不会将 role=10 自动提升为超级管理员。
-   * @param req 当前管理端请求。
-   * @returns 已验证 root 用户与会话。
-   * @throws 未登录 401，非 root 403。
-   */
-  async requireRoot(req: Request): Promise<AuthContext> {
-    // context 是已经验证的用户身份，角色检查必须使用服务器记录。
-    const context = await this.requireUser(req);
-    if (context.user.role !== 100) throw new ForbiddenException('Root permission required');
-    return context;
-  }
-
-  /**
-   * 返回本地已实现的敏感操作验证方式，禁止声明未实现方法。
-   * @param req 当前用户请求。
-   * @param scope 前端请求的精确验证范围。
-   * @returns 实际password/2fa方式；强制factor范围无factor时为空，不因锁定降级。
-   */
-  async verificationMethods(req: Request, scope: string): Promise<unknown> {
-    if (!supportedScopes.has(scope)) throw new BadRequestException('Unsupported verification scope');
-    const identity = await this.proofIdentity(req, scope);
-    return { scope, methods: await this.factors.methods(identity.user.id, scope), oauth_providers: [], password_encryption_enabled: false };
-  }
-
-  /**
-   * 重新验证当前actor密码/TOTP并签发60秒单次proof。
-   * @param req 当前 Bearer 请求。
-   * @param input 验证方法、scope、context及password或code。
-   * @returns 不含口令的 proof token、到期时间与范围。
-   * @throws 方法/上下文错误 400，越权 403，口令错误 401，节流 429。
-   */
-  async verify(req: Request, input: Record<string, unknown>): Promise<unknown> {
-    // auth 来自服务器 Bearer 认证，不使用请求体中的用户或角色字段。
-    const actor = await this.requireUser(req);
-    await this.critical.check(req, { userId: actor.user.id, scope: 'security-verification' });
-    const auth = await this.proofIdentity(req, String(input.scope));
-    if (!['password', '2fa'].includes(String(input.method)) || typeof input.scope !== 'string') throw new BadRequestException('Unsupported verification request');
-    const contextJSON = canonicalContext(input.scope, input.context);
-    const methods = await this.factors.methods(auth.user.id, input.scope);
-    const method = methods.find((entry) => entry.method === input.method);
-    if (!method) factorError('SECURITY_PROOF_METHOD_MISMATCH', 'This verification method is not allowed for this action.');
-    if (!method.available) factorError('SECURITY_VERIFICATION_LOCKED', 'Two-factor authentication is temporarily locked.');
-    if (input.method === 'password') {
-      if (typeof input.password !== 'string' || [...input.password].length > 128) throw new BadRequestException('Invalid password');
-      const result = await this.database.query('SELECT password_hash FROM users WHERE id=$1', [auth.user.id]);
-      if (!await this.passwordMatches(input.password, result.rows[0]?.password_hash as string | undefined)) throw new UnauthorizedException('Verification failed');
-    } else {
-      if (input.scope === '2fa.backup_codes.regenerate' && (typeof input.code !== 'string' || !/^\d{6}$/u.test(input.code.replaceAll(' ', '')))) factorError('SECURITY_VERIFICATION_FAILED', 'Verification failed.');
-      await this.factors.verifyCode(auth.user.id, input.code, input.scope !== '2fa.backup_codes.regenerate');
+    constructor(
+        private readonly database: DatabaseService,
+        private readonly factors: TwoFactorService,
+        private readonly critical: CriticalRateLimitService,
+        private readonly secrets: SecretsService,
+    ) {
+        // configuredOrigin 来自环境，仅允许一个精确浏览器来源。
+        const configuredOrigin = process.env.PUBLIC_ORIGIN;
+        if (!configuredOrigin) throw new Error("PUBLIC_ORIGIN is required");
+        // parsedOrigin 只接受 origin，不允许带凭证、路径、query 或 fragment。
+        const parsedOrigin = new URL(configuredOrigin);
+        if (!["http:", "https:"].includes(parsedOrigin.protocol) || configuredOrigin !== parsedOrigin.origin)
+            throw new Error("PUBLIC_ORIGIN must be an HTTP(S) origin");
+        this.publicOrigin = parsedOrigin.origin;
+        this.secureCookies = parsedOrigin.protocol === "https:";
     }
-    // proof 为高熵单次凭证，expiresAt 是一分钟有效期。
-    const proof = randomBytes(32).toString('base64url');
-    const expiresAt = Math.floor(Date.now() / 1000) + 60;
-    await this.database.query('INSERT INTO auth_proofs(proof_hash,user_id,session_id,scope,context_json,expires_at,access_token_id,user_auth_version,method) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)', [digest(proof), auth.user.id, auth.credentialKind === 'access_token' ? null : auth.sessionId, input.scope, contextJSON, new Date(expiresAt * 1000), auth.accessTokenId ?? null, auth.authVersion, input.method]);
-    return { proof_token: proof, expires_at: expiresAt, method: input.method, scope: input.scope };
-  }
 
-  /**
-   * 原子消费 X-Security-Proof，完整绑定用户/会话/范围/规范上下文。
-   * @param req 业务请求，包含管理端 Bearer 和单次 proof header。
-   * @param scope 业务服务代码指定的范围，不信任客户端 scope。
-   * @param context 业务服务按实际操作目标构建的上下文。
-   * @returns 已验证 root 身份；无效或重放 proof 不产生成功结果。
-   * @throws 未登录 401，权限或 proof 不匹配/过期/重放 403，上下文错误 400。
-   */
-  async consumeProof(req: Request, scope: string, context?: Record<string, unknown>): Promise<AuthContext> {
-    // auth 来自服务器 Bearer 认证，不使用请求体中的用户或角色字段。
-    const auth = await this.proofIdentity(req, scope);
-    // contextJSON 用同一规范序列化器保证签发与消费精确绑定。
-    const contextJSON = canonicalContext(scope, context);
-    // proof 来自业务请求的单次授权头，严格限制为本服务随机凭证格式。
-    const proof = req.headers['x-security-proof'];
-    if (proof === undefined || proof === '') throw new ForbiddenException({ code: 'SECURITY_PROOF_REQUIRED', message: 'Additional verification required' });
-    if (typeof proof !== 'string' || !/^[A-Za-z0-9_-]{43}$/u.test(proof)) throw new ForbiddenException({ code: 'SECURITY_PROOF_INVALID', message: 'Security verification is no longer valid. Please verify again.' });
-    // 先检查未消费记录和当前method策略，再原子UPDATE；拒绝锁定factor不能烧掉仍合法的proof。
-    const record = (await this.database.query('SELECT *,expires_at>now() AS unexpired FROM auth_proofs WHERE proof_hash=$1', [digest(proof)])).rows[0];
-    if (!record || Number(record.user_id) !== auth.user.id || record.session_id !== (auth.credentialKind === 'access_token' ? null : auth.sessionId) || (record.access_token_id === null ? null : Number(record.access_token_id)) !== (auth.accessTokenId ?? null) || Number(record.user_auth_version) !== auth.authVersion) throw new ForbiddenException({ code: 'SECURITY_PROOF_INVALID', message: 'Security verification is no longer valid. Please verify again.' });
-    if (record.scope !== scope) throw new ForbiddenException({ code: 'SECURITY_PROOF_SCOPE_MISMATCH', message: 'Verification does not match this action.' });
-    if (record.context_json !== contextJSON) throw new ForbiddenException({ code: 'SECURITY_PROOF_CONTEXT_MISMATCH', message: "Verification does not match this action's details. Please verify again." });
-    if (!record.unexpired) throw new ForbiddenException({ code: 'SECURITY_PROOF_EXPIRED', message: 'Security verification has expired. Please verify again.' });
-    if (record.consumed_at) throw new ForbiddenException({ code: 'SECURITY_PROOF_CONSUMED', message: 'This verification has already been used. Please verify again.' });
-    const method = (await this.factors.methods(auth.user.id, scope)).find((entry) => entry.method === record.method);
-    if (!method) throw new ForbiddenException({ code: 'SECURITY_PROOF_METHOD_MISMATCH', message: 'This verification method is not allowed for this action.' });
-    if (!method.available) throw new ForbiddenException({ code: 'SECURITY_METHOD_UNAVAILABLE', message: 'This verification method is currently unavailable.' });
-    // result只在actor/context/version/过期状态仍匹配时消费一次，竞态失败不能重复完成动作。
-    const result = await this.database.query('UPDATE auth_proofs SET consumed_at=now() WHERE proof_hash=$1 AND user_id=$2 AND session_id IS NOT DISTINCT FROM $3 AND scope=$4 AND context_json=$5 AND expires_at>now() AND consumed_at IS NULL AND access_token_id IS NOT DISTINCT FROM $6 AND user_auth_version=$7 RETURNING proof_hash', [digest(proof), auth.user.id, auth.credentialKind === 'access_token' ? null : auth.sessionId, scope, contextJSON, auth.accessTokenId ?? null, auth.authVersion]);
-    if (result.rowCount !== 1) throw new ForbiddenException({ code: 'SECURITY_PROOF_CONSUMED', message: 'This verification has already been used. Please verify again.' });
-    return auth;
-  }
-  /**
-   * 先确认身份，再决定 scope 是否属于 root 或本人操作。
-   * @param req 当前登录请求。
-   * @param scope 服务器认可的精确动作范围。
-   * @returns 当前可执行该动作的会话身份。
-   */
-  private async proofIdentity(req: Request, scope: string): Promise<AuthContext> {
-    if (!supportedScopes.has(scope)) throw new BadRequestException('Unsupported verification scope');
-    const identity = await this.requireUser(req);
-    if (scope.startsWith('access_token.') && identity.credentialKind === 'access_token') throw new ForbiddenException('A dashboard login session is required');
-    if (identity.credentialKind === 'access_token') {
-      const required = scope.startsWith('account.') || scope.startsWith('2fa.') ? 'account_security:write' : scope === 'channel.key.read' ? 'channel:secret_view' : 'user:write';
-      if (!identity.scopes?.includes(required)) throw new ForbiddenException('Access token scope is insufficient');
+    /**
+     * 把数据库记录转换成前端白名单资料，BIGINT 转换后必须仍然精确。
+     * @param row users 表查询结果，可包含内部字段但不会被透传。
+     * @returns 不含密码和凭证的用户资料。
+     * @throws 任一整数字段超出 JS 安全范围时拒绝序列化。
+     */
+    serializeUser(row: Record<string, unknown>): GatewayUser {
+        /**
+         * 转换单个数据库整数，避免 pg BIGINT 字符串泄漏到 JSON。
+         * @param field users 行的整数字段名称。
+         * @returns 可安全传给前端的整数。
+         * @throws 超出 JS 安全整数范围时抛出。
+         */
+        const integer = (field: string): number => {
+            // value 是指定用户字段转换后的数值。
+            const value = Number(row[field]);
+            if (!Number.isSafeInteger(value)) throw new Error(`Unsafe database integer: ${field}`);
+            return value;
+        };
+        // setting 是来源偏好对象；删除外部通知凭证后才允许进入浏览器用户对象。
+        let setting: Record<string, unknown> = {};
+        try {
+            const parsed: unknown = JSON.parse(String(row.setting || "{}"));
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+                setting = { ...(parsed as Record<string, unknown>) };
+        } catch {
+            /* 来源损坏设置不覆盖数据库，只返回空视图。 */
+        }
+        for (const secret of ["webhook_secret", "gotify_token", "webhook_url", "bark_url", "gotify_url"]) delete setting[secret];
+        return {
+            id: integer("id"),
+            username: String(row.username),
+            display_name: String(row.display_name),
+            role: integer("role"),
+            status: integer("status"),
+            quota: integer("quota"),
+            used_quota: integer("used_quota"),
+            request_count: integer("request_count"),
+            group: String(row.group_name),
+            aff_count: integer("aff_count"),
+            aff_quota: integer("aff_quota"),
+            aff_history_quota: integer("aff_history_quota"),
+            email: String(row.email ?? ""),
+            remark: String(row.remark ?? ""),
+            has_password: true,
+            setting: JSON.stringify(setting),
+            sidebar_modules: typeof setting.sidebar_modules === "string" ? setting.sidebar_modules : "",
+            permissions: {
+                sidebar_settings: Number(row.role) !== 100,
+                admin_permissions:
+                    Number(row.role) === 100
+                        ? {
+                              channel: { read: true, operate: true, write: true, sensitive_write: true, secret_view: true },
+                              audit: { read: true },
+                              task_plugin: {},
+                          }
+                        : {},
+            },
+        };
     }
-    if (!scope.startsWith('account.') && !scope.startsWith('2fa.') && !scope.startsWith('access_token.') && identity.user.role !== 100) throw new ForbiddenException('Root permission required');
-    if (scope === 'account.delete' && identity.user.role === 100) factorError('SECURITY_ACTION_FORBIDDEN', 'You do not have permission to perform this action.', 403);
-    return identity;
-  }
 
-  /**
-   * 返回活跃本人会话，字段按 Go LoginSessionView 序列化且不含凭证摘要。
-   * @param req 当前管理会话。
-   * @returns 最多 100 条活跃会话。
-   */
-  async listSessions(req: Request) {
-    const identity = await this.requireBrowserUser(req);
-    const rows = await this.database.query('SELECT s.* FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.user_id=$1 AND NOT s.revoked AND s.expires_at>now() AND s.user_auth_version=u.auth_version ORDER BY s.last_active_at DESC LIMIT 100', [identity.user.id]);
-    return rows.rows.map((row) => {
-      const seconds = (value: unknown) => Math.floor((value instanceof Date ? value.getTime() : Date.parse(String(value))) / 1000);
-      return { sid: String(row.id), current: row.id === identity.sessionId, login_method: String(row.login_method), ip: String(row.ip), user_agent: String(row.user_agent), created_at: seconds(row.created_at), last_active_at: seconds(row.last_active_at), expires_at: seconds(row.expires_at) };
-    });
-  }
+    /**
+     * 按 Go 新写策略派生 Argon2id，旧 scrypt 仅用于读取校验。
+     * @param password 新设口令，8–128 个 Unicode 字符。
+     * @returns 带算法和随机盐的派生值。
+     * @throws 不符合策略时返回 400。
+     */
+    async hashPassword(password: string): Promise<string> {
+        if (typeof password !== "string" || [...password].length < 8 || [...password].length > 128)
+            throw new BadRequestException("Password must contain 8 to 128 characters");
+        return hashGoAccountPassword(password);
+    }
 
-  /**
-   * 撤销指定本人会话；仅 Cookie 真正属于该 sid 时清除，避免旧标签页退出新登录。
-   * @param req 当前管理会话和可选刷新 Cookie。
-   * @param response 用于按需清 Cookie。
-   * @param sid 待撤销的非空会话标识。
-   * @returns 撤销的 sid 与是否为当前 Bearer 的会话。
-   */
-  async revokeSession(req: Request, response: Response, sid: string) {
-    const identity = await this.requireBrowserUser(req);
-    if (typeof sid !== 'string' || !sid.trim() || sid.length > 128) throw new BadRequestException('Session id is required');
-    const row = await this.database.transaction(async (client) => {
-      const revoked = await client.query('UPDATE auth_sessions SET revoked=true WHERE id=$1 AND user_id=$2 AND NOT revoked RETURNING refresh_hash', [sid, identity.user.id]);
-      if (!revoked.rows[0]) throw new NotFoundException({ code: 'AUTH_SESSION_NOT_FOUND', message: 'Session not found' });
-      await client.query("INSERT INTO security_audit_events(user_id,event_key,params_json) VALUES($1,'user.session_revoke',$2)", [identity.user.id, JSON.stringify({ sid })]);
-      return revoked.rows[0];
-    });
-    const refresh = this.refreshCookie(req);
-    if (refresh && digest(refresh) === row.refresh_hash) this.clearCookies(response);
-    return { revoked_sid: sid, current: sid === identity.sessionId };
-  }
+    /**
+     * 验证来源 Argon2id/历史bcrypt或既有scrypt，不改变已保存密码。
+     * @param password 原始登录输入。
+     * @param stored 数据库派生值；缺失时执行原有 dummy 校验。
+     * @returns 是否匹配受支持格式。
+     */
+    private passwordMatches(password: string, stored?: string): Promise<boolean> {
+        return verifyAccountPassword(password, stored);
+    }
 
-  /** @param req 保留的本人会话；返回实际撤销其它活跃会话的数量。 */
-  async revokeOtherSessions(req: Request) {
-    const identity = await this.requireBrowserUser(req);
-    return this.database.transaction(async (client) => {
-      const result = await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1 AND id<>$2 AND NOT revoked AND expires_at>now()', [identity.user.id, identity.sessionId]);
-      await client.query("INSERT INTO security_audit_events(user_id,event_key,params_json) VALUES($1,'user.sessions_revoke_others',$2)", [identity.user.id, JSON.stringify({ revoked_count: result.rowCount })]);
-      return { revoked_count: result.rowCount };
-    });
-  }
+    /** @param req 真实已认证请求；@param owner 省略仅IP桶，提供时还计入scope用户桶；@param scope 服务器固定用户范围。 */
+    async limitCritical(req: Request, owner?: number, scope = "security-verification") {
+        await this.critical.check(req, { userId: owner, scope });
+    }
 
-  /** @param response 待清理的浏览器响应；不修改其它账号或会话。 */
-  private clearCookies(response: Response): void {
-    response.clearCookie('new_api_refresh', { httpOnly: true, secure: this.secureCookies, sameSite: 'strict', path: '/api/user/auth' });
-    response.clearCookie('new_api_has_session', { secure: this.secureCookies, sameSite: 'strict', path: '/' });
-    response.setHeader('Cache-Control', 'no-store');
-  }
+    /** @param req 已认证setup/enable请求；@param owner 可信用户主键；只计Go共享security-verification用户桶。 */
+    async limitFactorEnrollment(req: Request, owner: number) {
+        await this.critical.check(req, { ip: false, userId: owner, scope: "security-verification" });
+    }
 
-  /**
-   * 锁定并重验敏感操作 actor，防止认证后撤销/改密竞态。
-   * @param client 当前事务；@param identity 已消费 proof 的身份。
-   * @returns 当前用户及原浏览器过期时间（PAT 无此字段）。
-   */
-  async assertSecurityActor(client: SqlTransaction, identity: AuthContext) {
-    const row = identity.credentialKind === 'access_token'
-      ? (await client.query('SELECT u.* FROM users u JOIN user_access_tokens t ON t.user_id=u.id WHERE u.id=$1 AND t.id=$2 AND (t.expires_at=0 OR t.expires_at>extract(epoch FROM now())) AND u.auth_version=$3 AND t.scopes=$4::jsonb AND u.status=1 AND u.deleted_at IS NULL FOR UPDATE OF u,t', [identity.user.id, identity.accessTokenId, identity.authVersion, JSON.stringify(identity.scopes)])).rows[0]
-      : (await client.query('SELECT u.*,s.expires_at AS session_expires_at FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=$1 AND s.id=$2 AND NOT s.revoked AND s.access_expires_at>now() AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version AND u.auth_version=$3 FOR UPDATE OF u,s', [identity.user.id, identity.sessionId, identity.authVersion])).rows[0];
-    if (!row) throw new UnauthorizedException('Authentication required');
-    return row;
-  }
+    /**
+     * 浏览器带 Origin 时精确比对部署配置；无 Origin 允许受控 CLI。
+     * @param req 当前 Cookie 写入/消费请求。
+     * @throws Origin 不匹配，包括字符串 null 时返回 403。
+     */
+    checkOrigin(req: Request): void {
+        if (req.headers.origin !== undefined && req.headers.origin !== this.publicOrigin)
+            throw new ForbiddenException("Origin is not allowed");
+    }
 
-  /**
-   * 在同一事务中锁actor、执行凭证变更、推进版本并轮换当前浏览器会话；PAT只返回操作数据。
-   * @param req 当前真实请求；@param response Cookie出口；@param identity 已授权actor。
-   * @param event 服务器固定审计事件；@param action 服务端factor事务回调；@param rotate false仅用于pending setup，不失效当前会话。
-   * @returns 操作数据与按需签发的新AuthBundle，不把PAT变成浏览器凭证。
-   */
-  async mutateSecurity(req: Request, response: Response, identity: AuthContext, event: string, action: (client: SqlTransaction, user: Record<string, unknown>) => Promise<Record<string, unknown>>, rotate = true) {
-    const changed = await this.database.transaction(async (client) => {
-      const user = await this.assertSecurityActor(client, identity);
-      const output = await action(client, user);
-      await client.query('INSERT INTO security_audit_events(user_id,event_key) VALUES($1,$2)', [identity.user.id, event]);
-      if (!rotate) return { output };
-      const updated = (await client.query('UPDATE users SET auth_version=auth_version+1,updated_at=now() WHERE id=$1 RETURNING *', [identity.user.id])).rows[0]!;
-      await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1', [identity.user.id]);
-      if (identity.credentialKind === 'access_token') return { output };
-      return { output, issued: await this.issueSession(client, req, updated, user.session_expires_at as Date) };
-    });
-    if (!changed.issued) return changed.output;
-    this.writeCookies(response, changed.issued.refresh, changed.issued.bundle.session.expires_at);
-    return { ...changed.issued.bundle, ...changed.output };
-  }
+    /**
+     * 查询初始化状态，无敏感信息。
+     * @returns 前端 setup 状态，status/root_init 均反映 root 是否存在。
+     */
+    async setupStatus(): Promise<{ status: boolean; root_init: boolean; database_type: string }> {
+        // result 只查询是否已有 root，不暴露任何用户记录。
+        const result = await this.database.query("SELECT 1 FROM users WHERE role=100 LIMIT 1");
+        return { status: result.rowCount === 1, root_init: result.rowCount === 1, database_type: "postgres" };
+    }
 
-  /**
-   * 完成匿名五分钟登录flow的真实第二因子校验，原子消费flow后才签发会话。
-   * @param req 来源与节流信息；@param response 新Cookie出口；@param input flow_token及2fa code。
-   * @returns 完整登录AuthBundle；重放/过期/版本变化不会签发任何凭证。
-   */
-  async verifyLogin(req: Request, response: Response, input: Record<string, unknown>) {
-    this.checkOrigin(req);
-    if (Object.keys(input).some((key) => !['flow_token', 'method', 'code'].includes(key)) || input.method !== undefined && input.method !== '2fa') throw new BadRequestException('Invalid verification request');
-    await this.critical.check(req);
-    const user = await this.factors.loginIdentity(input.flow_token);
-    await this.factors.verifyCode(Number(user.id), input.code);
-    const issued = await this.database.transaction(async (client) => {
-      const current = await this.factors.consumeLogin(client, String(input.flow_token), user.auth_version);
-      await client.query('UPDATE users SET last_login_at=$2 WHERE id=$1', [current.id, Math.floor(Date.now() / 1000)]);
-      return this.issueSession(client, req, current);
-    });
-    this.writeCookies(response, issued.refresh, issued.bundle.session.expires_at); return issued.bundle;
-  }
+    /**
+     * 仅在空库原子初始化 root；并发请求由数据库 advisory lock 串行化。
+     * @param req 初始化请求，用于校验 Origin。
+     * @param input 原始 setup JSON，禁止额外的权限或额度字段。
+     * @returns 提交完成后的初始化状态。
+     * @throws 输入无效返回 400，已初始化或非空数据库返回 409。
+     */
+    async setup(req: Request, input: Record<string, unknown>): Promise<unknown> {
+        this.checkOrigin(req);
+        // username/password 来自首次启动表单，仅允许明确的标量字段。
+        const { username, password, confirmPassword } = input;
+        if (
+            typeof username !== "string" ||
+            !/^[A-Za-z0-9_.@-]{3,64}$/.test(username) ||
+            typeof password !== "string" ||
+            confirmPassword !== password
+        )
+            throw new BadRequestException("Invalid setup credentials");
+        // passwordHash 在事务外计算，避免持有数据库锁等待高成本运算。
+        const passwordHash = await this.hashPassword(password);
+        await this.database.transaction(async (client) => {
+            await client.query("SELECT pg_advisory_xact_lock(739201002)");
+            // existing 防止任意非空库被 setup 提权为 root。
+            const existing = await client.query("SELECT 1 FROM users LIMIT 1");
+            if (existing.rowCount) throw new ConflictException("Setup already completed");
+            await client.query("INSERT INTO users(username,display_name,password_hash,role) VALUES($1,$1,$2,100)", [
+                username,
+                passwordHash,
+            ]);
+            await client.query("INSERT INTO gateway_settings(key,value) VALUES($1,$2::jsonb)", [
+                "usage_mode",
+                JSON.stringify({
+                    SelfUseModeEnabled: input.SelfUseModeEnabled === true,
+                    DemoSiteEnabled: input.DemoSiteEnabled === true,
+                }),
+            ]);
+        });
+        return this.setupStatus();
+    }
 
-  /** @param req root与绑定目标proof；@param target 用户ID；锁内重验root身份并重置目标factor；Go允许root管理自身。 */
-  async adminDisableFactor(req: Request, target: number) {
-    await this.requireRoot(req);
-    const targetUser = (await this.database.query('SELECT id,role FROM users WHERE id=$1 AND deleted_at IS NULL', [target])).rows[0];
-    if (!targetUser) throw new NotFoundException('User not found');
-    const identity = await this.consumeProof(req, 'admin.user.2fa.disable', { user_id: target });
-    await this.database.transaction(async (client) => {
-      const actor = await this.assertSecurityActor(client, identity);
-      if (Number(actor.role) !== 100) throw new ForbiddenException('Root permission required');
-      const locked = (await client.query('SELECT id,role FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [target])).rows[0];
-      if (!locked) throw new NotFoundException('User not found');
-      await this.factors.disable(client, target);
-      await client.query('UPDATE users SET auth_version=auth_version+1 WHERE id=$1', [target]);
-      await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1', [target]);
-      await client.query("INSERT INTO security_audit_events(user_id,event_key,params_json) VALUES($1,'user.2fa_disable',$2)", [identity.user.id, JSON.stringify({ target_user_id: target })]);
-    });
-  }
+    /**
+     * 签发一个数据库会话；只能由成功登录或锁定旧会话后的刷新调用。
+     * @param client 当前原子事务连接。
+     * @param req 用于记录直接来源 IP 和用户代理的请求。
+     * @param row 已认证 users 行。
+     * @param expiresAt 可选原会话绝对过期时间；刷新不得无限延期。
+     * @returns 严格前端 bundle 与仅用于 Cookie 的 refresh 明文。
+     */
+    private async issueSession(
+        client: SqlTransaction,
+        req: Request,
+        row: Record<string, unknown>,
+        expiresAt?: Date,
+    ): Promise<{ bundle: AuthBundle; refresh: string }> {
+        // access/refresh/sid 独立随机生成，数据库仅保存凭证摘要。
+        const access = randomBytes(32).toString("base64url");
+        const refresh = randomBytes(48).toString("base64url");
+        const sid = randomBytes(24).toString("base64url");
+        // now/accessExpires/expiry 均使用服务器时钟，前端时间统一为 Unix 秒。
+        const now = Math.floor(Date.now() / 1000);
+        const expiry = expiresAt ?? new Date((now + sessionLifetime) * 1000);
+        const accessExpires = Math.min(now + accessLifetime, Math.floor(expiry.getTime() / 1000));
+        // ip遵守入口的trust proxy策略而非手读XFF；userAgent限制长度以控制存储。
+        const ip = req.ip ?? req.socket?.remoteAddress ?? "";
+        const userAgent = String(req.headers["user-agent"] ?? "").slice(0, 512);
+        await client.query(
+            "INSERT INTO auth_sessions(id,user_id,access_hash,refresh_hash,access_expires_at,expires_at,ip,user_agent,user_auth_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+            [
+                sid,
+                row.id,
+                digest(access),
+                digest(refresh),
+                new Date(accessExpires * 1000),
+                expiry,
+                ip,
+                userAgent,
+                row.auth_version,
+            ],
+        );
+        return {
+            refresh,
+            bundle: {
+                access_token: access,
+                token_type: "Bearer",
+                access_expires_at: accessExpires,
+                user: this.serializeUser(row),
+                session: {
+                    sid,
+                    current: true,
+                    login_method: "password",
+                    ip,
+                    user_agent: userAgent,
+                    created_at: now,
+                    last_active_at: now,
+                    expires_at: Math.floor(expiry.getTime() / 1000),
+                },
+            },
+        };
+    }
 
-  /**
-   * 原子修改当前口令，消费绑定会话 proof，递增认证版本并轮换当前会话。
-   * @param req 本人 Bearer 和 account.password.change proof。
-   * @param response 提交成功后写入新刷新 Cookie。
-   * @param input 新口令、原口令及可选非敏感资料，不接受角色/额度字段。
-   * @returns 新 AuthBundle；邮件未配置时如有通知邮箱明确标记 warning。
-   */
-  async changeOwnPassword(req: Request, response: Response, input: Record<string, unknown>) {
-    const allowed = ['password', 'original_password', 'display_name', 'username'];
-    if (Object.keys(input).some((key) => !allowed.includes(key))) throw new BadRequestException('Unsupported password change field');
-    if (typeof input.password !== 'string' || [...input.password].length < 8 || [...input.password].length > 128 || typeof input.original_password !== 'string' || [...input.original_password].length > 128) throw new BadRequestException({ code: 'PASSWORD_POLICY_REJECTED', message: 'Password must contain between 8 and 128 characters.' });
-    if (input.username !== undefined && (typeof input.username !== 'string' || !/^[A-Za-z0-9_.@-]{3,64}$/u.test(input.username))) throw new BadRequestException('Invalid username');
-    if (input.display_name !== undefined && (typeof input.display_name !== 'string' || input.display_name.length > 128)) throw new BadRequestException('Invalid display name');
-    const identity = await this.consumeProof(req, 'account.password.change', {});
-    const hash = await hashGoAccountPassword(input.password);
-    const issued = await this.database.transaction(async (client) => {
-      const row = await this.assertSecurityActor(client, identity);
-      if (!await this.passwordMatches(String(input.original_password), String(row.password_hash))) throw new BadRequestException({ code: 'CURRENT_PASSWORD_INVALID', message: 'Current password is incorrect.' });
-      if (await this.passwordMatches(String(input.password), String(row.password_hash))) throw new BadRequestException({ code: 'PASSWORD_POLICY_REJECTED', message: 'New password must be different from current password' });
-      const updated = (await client.query('UPDATE users SET password_hash=$2,auth_version=auth_version+1,username=$3,display_name=$4,updated_at=now() WHERE id=$1 RETURNING *', [identity.user.id, hash, input.username ?? row.username, input.display_name || row.display_name])).rows[0]!;
-      await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1', [identity.user.id]);
-      await client.query("INSERT INTO security_audit_events(user_id,event_key) VALUES($1,'user.password_change')", [identity.user.id]);
-      return identity.credentialKind === 'access_token' ? { user: this.serializeUser(updated) } : this.issueSession(client, req, updated, row.session_expires_at as Date);
-    });
-    if ('user' in issued) return { has_password: true, notification_warning: Boolean(issued.user.email) };
-    this.writeCookies(response, issued.refresh, issued.bundle.session.expires_at);
-    return { ...issued.bundle, has_password: true, notification_warning: Boolean(issued.bundle.user.email) };
-  }
+    /**
+     * 写入 refresh Cookie 和只读提示 Cookie；不把 refresh 放入 JSON。
+     * @param response Express HTTP 响应。
+     * @param refresh 随机刷新凭证。
+     * @param expiresAt 会话绝对到期 Unix 秒。
+     */
+    private writeCookies(response: Response, refresh: string, expiresAt: number): void {
+        // maxAge 以毫秒传给 Express，与原会话剩余时间一致。
+        const maxAge = Math.max(0, expiresAt * 1000 - Date.now());
+        response.cookie("new_api_refresh", refresh, {
+            httpOnly: true,
+            secure: this.secureCookies,
+            sameSite: "strict",
+            path: "/api/user/auth",
+            maxAge,
+        });
+        response.cookie("new_api_has_session", "1", {
+            httpOnly: false,
+            secure: this.secureCookies,
+            sameSite: "strict",
+            path: "/",
+            maxAge,
+        });
+        response.setHeader("Cache-Control", "no-store");
+    }
 
-  /**
-   * 普通账号经 account.delete proof 后软删除并失效所有会话及模型Key。
-   * @param req 本人的当前会话和单次 proof。
-   * @param response 成功后清理本人 Cookie。
-   * @returns 事务提交后完成；root 始终拒绝注销。
-   */
-  async deleteOwnAccount(req: Request, response: Response): Promise<void> {
-    const identity = await this.requireUser(req);
-    if (identity.user.role === 100) throw new BadRequestException({ code: 'ROOT_ACCOUNT_DELETE_FORBIDDEN', message: 'Cannot delete super administrator account' });
-    await this.consumeProof(req, 'account.delete', {});
-    await this.database.transaction(async (client) => {
-      // 事务内重验并锁定身份；不能让已被密码轮换撤销的旧会话完成注销。
-      await this.assertSecurityActor(client, identity);
-      const result = await client.query('UPDATE users SET deleted_at=now(),auth_version=auth_version+1 WHERE id=$1 AND role<>100 AND deleted_at IS NULL RETURNING id', [identity.user.id]);
-      if (!result.rows[0]) throw new ConflictException('Account security state changed');
-      await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1', [identity.user.id]);
-      await client.query('UPDATE api_keys SET deleted_at=now() WHERE user_id=$1 AND deleted_at IS NULL', [identity.user.id]);
-      await client.query('DELETE FROM user_access_tokens WHERE user_id=$1', [identity.user.id]);
-      await client.query("INSERT INTO security_audit_events(user_id,event_key) VALUES($1,'user.account_delete')", [identity.user.id]);
-    });
-    if (identity.credentialKind !== 'access_token') this.clearCookies(response);
-  }
+    /**
+     * 校验用户名口令并创建会话，错误使用相同 HTTP 状态/文案。
+     * @param req 当前登录请求。
+     * @param response 用于设置安全 Cookie 的响应。
+     * @param input 用户提交的用户名和明文口令。
+     * @returns 登录 bundle，不包含 refresh 或密码派生值。
+     * @throws 输入无效 400，错误凭证/禁用账户 401，过多尝试 429。
+     */
+    async login(req: Request, response: Response, input: Record<string, unknown>) {
+        this.checkOrigin(req);
+        await this.critical.check(req);
+        // options只来自当前加密Go选项；关闭口令登录时不继续读取密码或签发会话。
+        const options = await readGoOptions(this.database, this.secrets);
+        if ((options.PasswordLoginEnabled ?? "true") !== "true")
+            factorError("PASSWORD_LOGIN_DISABLED", "Password login has been disabled by administrator");
+        if (
+            typeof input.username !== "string" ||
+            input.username.length > 64 ||
+            typeof input.password !== "string" ||
+            [...input.password].length > 128
+        )
+            throw new BadRequestException("Invalid login request");
+        // result/row 为用户名精确查询结果，尚不代表认证成功。
+        const result = await this.database.query("SELECT * FROM users WHERE username=$1 AND deleted_at IS NULL", [
+            input.username,
+        ]);
+        const row = result.rows[0];
+        // matched 是恒定成本口令校验结果，仍需要同时检查账户启用状态。
+        const matched = await this.passwordMatches(input.password, row?.password_hash as string | undefined);
+        if (!matched || !row || Number(row.status) !== 1 || row.deleted_at)
+            throw new UnauthorizedException("Invalid username or password");
+        // issued 在数据库提交成功后才用于设置 Cookie。
+        const issued = await this.database.transaction(async (client) => {
+            // 密码校验后重新锁定同一认证版本；此期间改密不能用旧口令创建新flow/session。
+            const current = (
+                await client.query(
+                    "SELECT * FROM users WHERE id=$1 AND auth_version=$2 AND status=1 AND deleted_at IS NULL FOR UPDATE",
+                    [row.id, row.auth_version],
+                )
+            ).rows[0];
+            if (!current) throw new UnauthorizedException("Invalid username or password");
+            const challenge = await this.factors.startLogin(client, current);
+            if (challenge) return { challenge };
+            await client.query("UPDATE users SET last_login_at=$2 WHERE id=$1", [row.id, Math.floor(Date.now() / 1000)]);
+            return this.issueSession(client, req, current);
+        });
+        if ("challenge" in issued) {
+            response.setHeader("Cache-Control", "no-store");
+            return issued.challenge;
+        }
+        this.writeCookies(response, issued.refresh, issued.bundle.session.expires_at);
+        return issued.bundle;
+    }
 
+    /**
+     * 解析当前 Cookie 中唯一刷新凭证，不依赖 cookie-parser。
+     * @param req 原始 HTTP 请求。
+     * @returns 合法随机凭证；缺失、重复或格式不合法时返回 undefined。
+     */
+    private refreshCookie(req: Request): string | undefined {
+        // matches 只接受本服务签发的 base64url 长度，重复 Cookie 拒绝解析。
+        const matches = (req.headers.cookie ?? "")
+            .split(";")
+            .map((part) => part.trim())
+            .filter((part) => part.startsWith("new_api_refresh="));
+        if (matches.length !== 1) return undefined;
+        // value 是唯一 Cookie 中的原始 token，格式不匹配时不参与数据库查询。
+        const value = matches[0]!.slice("new_api_refresh=".length);
+        return /^[A-Za-z0-9_-]{64}$/.test(value) ? value : undefined;
+    }
+
+    /**
+     * 在事务内锁定旧凭证、核对 sid、失效旧会话并创建新会话。
+     * @param req 带 refresh Cookie 和可选 X-Auth-Session 的请求。
+     * @param response 写新 Cookie 的响应。
+     * @returns 新登录 bundle；旧 access/refresh/proof 立即不能再使用。
+     * @throws Origin 错误 403，Cookie 无效/重放 401，sid 不匹配 409。
+     */
+    async refresh(req: Request, response: Response): Promise<AuthBundle> {
+        this.checkOrigin(req);
+        // refresh 是 Cookie 明文，只用于摘要查询和本次轮换，不写日志。
+        const refresh = this.refreshCookie(req);
+        if (!refresh) throw new UnauthorizedException("Authentication required");
+        // issued 仅在撤销旧会话和创建新会话都提交后返回。
+        const issued = await this.database.transaction(async (client) => {
+            // result 使用行锁保证同一 refresh 仅能成功轮换一次。
+            const result = await client.query(
+                "SELECT u.*,s.id AS session_id,s.expires_at FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.refresh_hash=$1 AND NOT s.revoked AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version FOR UPDATE OF s",
+                [digest(refresh)],
+            );
+            const row = result.rows[0];
+            if (!row) throw new UnauthorizedException("Authentication required");
+            if (req.headers["x-auth-session"] !== undefined && req.headers["x-auth-session"] !== row.session_id)
+                throw new ConflictException({
+                    success: false,
+                    code: "AUTH_SESSION_MISMATCH",
+                    message: "Authentication session changed",
+                });
+            await client.query("UPDATE auth_sessions SET revoked=true WHERE id=$1", [row.session_id]);
+            return this.issueSession(client, req, row, row.expires_at as Date);
+        });
+        this.writeCookies(response, issued.refresh, issued.bundle.session.expires_at);
+        return issued.bundle;
+    }
+
+    /**
+     * 注销 Cookie 对应会话；已匿名时幂等成功。
+     * @param req 当前刷新 Cookie 与可选会话 sid。
+     * @param response 清理 Cookie 的响应。
+     * @returns 数据库失效已完成后返回。
+     * @throws Origin 不匹配 403，匹配现有会话但 sid 错误时 409。
+     */
+    async logout(req: Request, response: Response): Promise<void> {
+        this.checkOrigin(req);
+        // refresh 缺失时仍清 Cookie，但不会使用无效输入查询其他会话。
+        const refresh = this.refreshCookie(req);
+        if (refresh)
+            await this.database.transaction(async (client) => {
+                // result/row 保存锁定的现有会话，避免注销与刷新并发重复使用。
+                const result = await client.query(
+                    "SELECT id FROM auth_sessions WHERE refresh_hash=$1 AND NOT revoked FOR UPDATE",
+                    [digest(refresh)],
+                );
+                const row = result.rows[0];
+                if (row) {
+                    if (req.headers["x-auth-session"] !== undefined && req.headers["x-auth-session"] !== row.id)
+                        throw new ConflictException({
+                            success: false,
+                            code: "AUTH_SESSION_MISMATCH",
+                            message: "Authentication session changed",
+                        });
+                    await client.query("UPDATE auth_sessions SET revoked=true WHERE id=$1", [row.id]);
+                }
+            });
+        response.clearCookie("new_api_refresh", {
+            httpOnly: true,
+            secure: this.secureCookies,
+            sameSite: "strict",
+            path: "/api/user/auth",
+        });
+        response.clearCookie("new_api_has_session", { secure: this.secureCookies, sameSite: "strict", path: "/" });
+        response.setHeader("Cache-Control", "no-store");
+    }
+
+    /**
+     * 校验管理端 Bearer，每次关联当前用户状态，禁用立即生效。
+     * @param req 带 Authorization: Bearer 的请求。
+     * @returns 当前用户和服务器会话 ID。
+     * @throws 凭证缺失/格式错误/过期/失效/用户禁用时返回 401。
+     */
+    async requireUser(req: Request): Promise<AuthContext> {
+        // authorization 只接受管理端签发的 32 字节 opaque token。
+        const authorization = req.headers.authorization;
+        if (authorization?.startsWith("Bearer nap_"))
+            return authenticatePersonalToken(this.database, req, (row) => this.serializeUser(row));
+        if (!authorization || !/^Bearer [A-Za-z0-9_-]{43}$/.test(authorization))
+            throw new UnauthorizedException("Authentication required");
+        // result/row 关联会话及最新用户状态，避免缓存权限导致禁用不生效。
+        const result = await this.database.query(
+            "SELECT u.*,s.id AS session_id FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.access_hash=$1 AND NOT s.revoked AND s.access_expires_at>now() AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version",
+            [digest(authorization.slice(7))],
+        );
+        const row = result.rows[0];
+        if (!row) throw new UnauthorizedException("Authentication required");
+        return {
+            user: this.serializeUser(row),
+            sessionId: String(row.session_id),
+            credentialKind: "session",
+            authVersion: Number(row.auth_version),
+        };
+    }
+
+    /** @param req 真实请求；返回浏览器会话身份，PAT 无法管理会话或自身授权。 */
+    async requireBrowserUser(req: Request): Promise<AuthContext> {
+        const identity = await this.requireUser(req);
+        if (identity.credentialKind === "access_token")
+            throw new ForbiddenException({ code: "AUTH_SESSION_REQUIRED", message: "A dashboard login session is required" });
+        return identity;
+    }
+
+    /**
+     * 要求当前用户是 root；不会将 role=10 自动提升为超级管理员。
+     * @param req 当前管理端请求。
+     * @returns 已验证 root 用户与会话。
+     * @throws 未登录 401，非 root 403。
+     */
+    async requireRoot(req: Request): Promise<AuthContext> {
+        // context 是已经验证的用户身份，角色检查必须使用服务器记录。
+        const context = await this.requireUser(req);
+        if (context.user.role !== 100) throw new ForbiddenException("Root permission required");
+        return context;
+    }
+
+    /**
+     * 返回本地已实现的敏感操作验证方式，禁止声明未实现方法。
+     * @param req 当前用户请求。
+     * @param scope 前端请求的精确验证范围。
+     * @returns 实际password/2fa方式；强制factor范围无factor时为空，不因锁定降级。
+     */
+    async verificationMethods(req: Request, scope: string): Promise<unknown> {
+        if (!supportedScopes.has(scope)) throw new BadRequestException("Unsupported verification scope");
+        const identity = await this.proofIdentity(req, scope);
+        return {
+            scope,
+            methods: await this.factors.methods(identity.user.id, scope),
+            oauth_providers: [],
+            password_encryption_enabled: false,
+        };
+    }
+
+    /**
+     * 重新验证当前actor密码/TOTP并签发60秒单次proof。
+     * @param req 当前 Bearer 请求。
+     * @param input 验证方法、scope、context及password或code。
+     * @returns 不含口令的 proof token、到期时间与范围。
+     * @throws 方法/上下文错误 400，越权 403，口令错误 401，节流 429。
+     */
+    async verify(req: Request, input: Record<string, unknown>): Promise<unknown> {
+        // auth 来自服务器 Bearer 认证，不使用请求体中的用户或角色字段。
+        const actor = await this.requireUser(req);
+        await this.critical.check(req, { userId: actor.user.id, scope: "security-verification" });
+        const auth = await this.proofIdentity(req, String(input.scope));
+        if (!["password", "2fa"].includes(String(input.method)) || typeof input.scope !== "string")
+            throw new BadRequestException("Unsupported verification request");
+        const contextJSON = canonicalContext(input.scope, input.context);
+        const methods = await this.factors.methods(auth.user.id, input.scope);
+        const method = methods.find((entry) => entry.method === input.method);
+        if (!method) factorError("SECURITY_PROOF_METHOD_MISMATCH", "This verification method is not allowed for this action.");
+        if (!method.available) factorError("SECURITY_VERIFICATION_LOCKED", "Two-factor authentication is temporarily locked.");
+        if (input.method === "password") {
+            if (typeof input.password !== "string" || [...input.password].length > 128)
+                throw new BadRequestException("Invalid password");
+            const result = await this.database.query("SELECT password_hash FROM users WHERE id=$1", [auth.user.id]);
+            if (!(await this.passwordMatches(input.password, result.rows[0]?.password_hash as string | undefined)))
+                throw new UnauthorizedException("Verification failed");
+        } else {
+            if (
+                input.scope === "2fa.backup_codes.regenerate" &&
+                (typeof input.code !== "string" || !/^\d{6}$/u.test(input.code.replaceAll(" ", "")))
+            )
+                factorError("SECURITY_VERIFICATION_FAILED", "Verification failed.");
+            await this.factors.verifyCode(auth.user.id, input.code, input.scope !== "2fa.backup_codes.regenerate");
+        }
+        // proof 为高熵单次凭证，expiresAt 是一分钟有效期。
+        const proof = randomBytes(32).toString("base64url");
+        const expiresAt = Math.floor(Date.now() / 1000) + 60;
+        await this.database.query(
+            "INSERT INTO auth_proofs(proof_hash,user_id,session_id,scope,context_json,expires_at,access_token_id,user_auth_version,method) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+            [
+                digest(proof),
+                auth.user.id,
+                auth.credentialKind === "access_token" ? null : auth.sessionId,
+                input.scope,
+                contextJSON,
+                new Date(expiresAt * 1000),
+                auth.accessTokenId ?? null,
+                auth.authVersion,
+                input.method,
+            ],
+        );
+        return { proof_token: proof, expires_at: expiresAt, method: input.method, scope: input.scope };
+    }
+
+    /**
+     * 原子消费 X-Security-Proof，完整绑定用户/会话/范围/规范上下文。
+     * @param req 业务请求，包含管理端 Bearer 和单次 proof header。
+     * @param scope 业务服务代码指定的范围，不信任客户端 scope。
+     * @param context 业务服务按实际操作目标构建的上下文。
+     * @returns 已验证 root 身份；无效或重放 proof 不产生成功结果。
+     * @throws 未登录 401，权限或 proof 不匹配/过期/重放 403，上下文错误 400。
+     */
+    async consumeProof(req: Request, scope: string, context?: Record<string, unknown>): Promise<AuthContext> {
+        // auth 来自服务器 Bearer 认证，不使用请求体中的用户或角色字段。
+        const auth = await this.proofIdentity(req, scope);
+        // contextJSON 用同一规范序列化器保证签发与消费精确绑定。
+        const contextJSON = canonicalContext(scope, context);
+        // proof 来自业务请求的单次授权头，严格限制为本服务随机凭证格式。
+        const proof = req.headers["x-security-proof"];
+        if (proof === undefined || proof === "")
+            throw new ForbiddenException({ code: "SECURITY_PROOF_REQUIRED", message: "Additional verification required" });
+        if (typeof proof !== "string" || !/^[A-Za-z0-9_-]{43}$/u.test(proof))
+            throw new ForbiddenException({
+                code: "SECURITY_PROOF_INVALID",
+                message: "Security verification is no longer valid. Please verify again.",
+            });
+        // 先检查未消费记录和当前method策略，再原子UPDATE；拒绝锁定factor不能烧掉仍合法的proof。
+        const record = (
+            await this.database.query("SELECT *,expires_at>now() AS unexpired FROM auth_proofs WHERE proof_hash=$1", [
+                digest(proof),
+            ])
+        ).rows[0];
+        if (
+            !record ||
+            Number(record.user_id) !== auth.user.id ||
+            record.session_id !== (auth.credentialKind === "access_token" ? null : auth.sessionId) ||
+            (record.access_token_id === null ? null : Number(record.access_token_id)) !== (auth.accessTokenId ?? null) ||
+            Number(record.user_auth_version) !== auth.authVersion
+        )
+            throw new ForbiddenException({
+                code: "SECURITY_PROOF_INVALID",
+                message: "Security verification is no longer valid. Please verify again.",
+            });
+        if (record.scope !== scope)
+            throw new ForbiddenException({
+                code: "SECURITY_PROOF_SCOPE_MISMATCH",
+                message: "Verification does not match this action.",
+            });
+        if (record.context_json !== contextJSON)
+            throw new ForbiddenException({
+                code: "SECURITY_PROOF_CONTEXT_MISMATCH",
+                message: "Verification does not match this action's details. Please verify again.",
+            });
+        if (!record.unexpired)
+            throw new ForbiddenException({
+                code: "SECURITY_PROOF_EXPIRED",
+                message: "Security verification has expired. Please verify again.",
+            });
+        if (record.consumed_at)
+            throw new ForbiddenException({
+                code: "SECURITY_PROOF_CONSUMED",
+                message: "This verification has already been used. Please verify again.",
+            });
+        const method = (await this.factors.methods(auth.user.id, scope)).find((entry) => entry.method === record.method);
+        if (!method)
+            throw new ForbiddenException({
+                code: "SECURITY_PROOF_METHOD_MISMATCH",
+                message: "This verification method is not allowed for this action.",
+            });
+        if (!method.available)
+            throw new ForbiddenException({
+                code: "SECURITY_METHOD_UNAVAILABLE",
+                message: "This verification method is currently unavailable.",
+            });
+        // result只在actor/context/version/过期状态仍匹配时消费一次，竞态失败不能重复完成动作。
+        const result = await this.database.query(
+            "UPDATE auth_proofs SET consumed_at=now() WHERE proof_hash=$1 AND user_id=$2 AND session_id IS NOT DISTINCT FROM $3 AND scope=$4 AND context_json=$5 AND expires_at>now() AND consumed_at IS NULL AND access_token_id IS NOT DISTINCT FROM $6 AND user_auth_version=$7 RETURNING proof_hash",
+            [
+                digest(proof),
+                auth.user.id,
+                auth.credentialKind === "access_token" ? null : auth.sessionId,
+                scope,
+                contextJSON,
+                auth.accessTokenId ?? null,
+                auth.authVersion,
+            ],
+        );
+        if (result.rowCount !== 1)
+            throw new ForbiddenException({
+                code: "SECURITY_PROOF_CONSUMED",
+                message: "This verification has already been used. Please verify again.",
+            });
+        return auth;
+    }
+    /**
+     * 先确认身份，再决定 scope 是否属于 root 或本人操作。
+     * @param req 当前登录请求。
+     * @param scope 服务器认可的精确动作范围。
+     * @returns 当前可执行该动作的会话身份。
+     */
+    private async proofIdentity(req: Request, scope: string): Promise<AuthContext> {
+        if (!supportedScopes.has(scope)) throw new BadRequestException("Unsupported verification scope");
+        const identity = await this.requireUser(req);
+        if (scope.startsWith("access_token.") && identity.credentialKind === "access_token")
+            throw new ForbiddenException("A dashboard login session is required");
+        if (identity.credentialKind === "access_token") {
+            const required =
+                scope.startsWith("account.") || scope.startsWith("2fa.")
+                    ? "account_security:write"
+                    : scope === "channel.key.read"
+                      ? "channel:secret_view"
+                      : "user:write";
+            if (!identity.scopes?.includes(required)) throw new ForbiddenException("Access token scope is insufficient");
+        }
+        if (
+            !scope.startsWith("account.") &&
+            !scope.startsWith("2fa.") &&
+            !scope.startsWith("access_token.") &&
+            identity.user.role !== 100
+        )
+            throw new ForbiddenException("Root permission required");
+        if (scope === "account.delete" && identity.user.role === 100)
+            factorError("SECURITY_ACTION_FORBIDDEN", "You do not have permission to perform this action.", 403);
+        return identity;
+    }
+
+    /**
+     * 返回活跃本人会话，字段按 Go LoginSessionView 序列化且不含凭证摘要。
+     * @param req 当前管理会话。
+     * @returns 最多 100 条活跃会话。
+     */
+    async listSessions(req: Request) {
+        const identity = await this.requireBrowserUser(req);
+        const rows = await this.database.query(
+            "SELECT s.* FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.user_id=$1 AND NOT s.revoked AND s.expires_at>now() AND s.user_auth_version=u.auth_version ORDER BY s.last_active_at DESC LIMIT 100",
+            [identity.user.id],
+        );
+        return rows.rows.map((row) => {
+            const seconds = (value: unknown) =>
+                Math.floor((value instanceof Date ? value.getTime() : Date.parse(String(value))) / 1000);
+            return {
+                sid: String(row.id),
+                current: row.id === identity.sessionId,
+                login_method: String(row.login_method),
+                ip: String(row.ip),
+                user_agent: String(row.user_agent),
+                created_at: seconds(row.created_at),
+                last_active_at: seconds(row.last_active_at),
+                expires_at: seconds(row.expires_at),
+            };
+        });
+    }
+
+    /**
+     * 撤销指定本人会话；仅 Cookie 真正属于该 sid 时清除，避免旧标签页退出新登录。
+     * @param req 当前管理会话和可选刷新 Cookie。
+     * @param response 用于按需清 Cookie。
+     * @param sid 待撤销的非空会话标识。
+     * @returns 撤销的 sid 与是否为当前 Bearer 的会话。
+     */
+    async revokeSession(req: Request, response: Response, sid: string) {
+        const identity = await this.requireBrowserUser(req);
+        if (typeof sid !== "string" || !sid.trim() || sid.length > 128) throw new BadRequestException("Session id is required");
+        const row = await this.database.transaction(async (client) => {
+            const revoked = await client.query(
+                "UPDATE auth_sessions SET revoked=true WHERE id=$1 AND user_id=$2 AND NOT revoked RETURNING refresh_hash",
+                [sid, identity.user.id],
+            );
+            if (!revoked.rows[0]) throw new NotFoundException({ code: "AUTH_SESSION_NOT_FOUND", message: "Session not found" });
+            await client.query(
+                "INSERT INTO security_audit_events(user_id,event_key,params_json) VALUES($1,'user.session_revoke',$2)",
+                [identity.user.id, JSON.stringify({ sid })],
+            );
+            return revoked.rows[0];
+        });
+        const refresh = this.refreshCookie(req);
+        if (refresh && digest(refresh) === row.refresh_hash) this.clearCookies(response);
+        return { revoked_sid: sid, current: sid === identity.sessionId };
+    }
+
+    /** @param req 保留的本人会话；返回实际撤销其它活跃会话的数量。 */
+    async revokeOtherSessions(req: Request) {
+        const identity = await this.requireBrowserUser(req);
+        return this.database.transaction(async (client) => {
+            const result = await client.query(
+                "UPDATE auth_sessions SET revoked=true WHERE user_id=$1 AND id<>$2 AND NOT revoked AND expires_at>now()",
+                [identity.user.id, identity.sessionId],
+            );
+            await client.query(
+                "INSERT INTO security_audit_events(user_id,event_key,params_json) VALUES($1,'user.sessions_revoke_others',$2)",
+                [identity.user.id, JSON.stringify({ revoked_count: result.rowCount })],
+            );
+            return { revoked_count: result.rowCount };
+        });
+    }
+
+    /** @param response 待清理的浏览器响应；不修改其它账号或会话。 */
+    private clearCookies(response: Response): void {
+        response.clearCookie("new_api_refresh", {
+            httpOnly: true,
+            secure: this.secureCookies,
+            sameSite: "strict",
+            path: "/api/user/auth",
+        });
+        response.clearCookie("new_api_has_session", { secure: this.secureCookies, sameSite: "strict", path: "/" });
+        response.setHeader("Cache-Control", "no-store");
+    }
+
+    /**
+     * 锁定并重验敏感操作 actor，防止认证后撤销/改密竞态。
+     * @param client 当前事务；@param identity 已消费 proof 的身份。
+     * @returns 当前用户及原浏览器过期时间（PAT 无此字段）。
+     */
+    async assertSecurityActor(client: SqlTransaction, identity: AuthContext) {
+        const row =
+            identity.credentialKind === "access_token"
+                ? (
+                      await client.query(
+                          "SELECT u.* FROM users u JOIN user_access_tokens t ON t.user_id=u.id WHERE u.id=$1 AND t.id=$2 AND (t.expires_at=0 OR t.expires_at>extract(epoch FROM now())) AND u.auth_version=$3 AND t.scopes=$4::jsonb AND u.status=1 AND u.deleted_at IS NULL FOR UPDATE OF u,t",
+                          [identity.user.id, identity.accessTokenId, identity.authVersion, JSON.stringify(identity.scopes)],
+                      )
+                  ).rows[0]
+                : (
+                      await client.query(
+                          "SELECT u.*,s.expires_at AS session_expires_at FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=$1 AND s.id=$2 AND NOT s.revoked AND s.access_expires_at>now() AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version AND u.auth_version=$3 FOR UPDATE OF u,s",
+                          [identity.user.id, identity.sessionId, identity.authVersion],
+                      )
+                  ).rows[0];
+        if (!row) throw new UnauthorizedException("Authentication required");
+        return row;
+    }
+
+    /**
+     * 在同一事务中锁actor、执行凭证变更、推进版本并轮换当前浏览器会话；PAT只返回操作数据。
+     * @param req 当前真实请求；@param response Cookie出口；@param identity 已授权actor。
+     * @param event 服务器固定审计事件；@param action 服务端factor事务回调；@param rotate false仅用于pending setup，不失效当前会话。
+     * @returns 操作数据与按需签发的新AuthBundle，不把PAT变成浏览器凭证。
+     */
+    async mutateSecurity(
+        req: Request,
+        response: Response,
+        identity: AuthContext,
+        event: string,
+        action: (client: SqlTransaction, user: Record<string, unknown>) => Promise<Record<string, unknown>>,
+        rotate = true,
+    ) {
+        const changed = await this.database.transaction(async (client) => {
+            const user = await this.assertSecurityActor(client, identity);
+            const output = await action(client, user);
+            await client.query("INSERT INTO security_audit_events(user_id,event_key) VALUES($1,$2)", [identity.user.id, event]);
+            if (!rotate) return { output };
+            const updated = (
+                await client.query("UPDATE users SET auth_version=auth_version+1,updated_at=now() WHERE id=$1 RETURNING *", [
+                    identity.user.id,
+                ])
+            ).rows[0]!;
+            await client.query("UPDATE auth_sessions SET revoked=true WHERE user_id=$1", [identity.user.id]);
+            if (identity.credentialKind === "access_token") return { output };
+            return { output, issued: await this.issueSession(client, req, updated, user.session_expires_at as Date) };
+        });
+        if (!changed.issued) return changed.output;
+        this.writeCookies(response, changed.issued.refresh, changed.issued.bundle.session.expires_at);
+        return { ...changed.issued.bundle, ...changed.output };
+    }
+
+    /**
+     * 完成匿名五分钟登录flow的真实第二因子校验，原子消费flow后才签发会话。
+     * @param req 来源与节流信息；@param response 新Cookie出口；@param input flow_token及2fa code。
+     * @returns 完整登录AuthBundle；重放/过期/版本变化不会签发任何凭证。
+     */
+    async verifyLogin(req: Request, response: Response, input: Record<string, unknown>) {
+        this.checkOrigin(req);
+        if (
+            Object.keys(input).some((key) => !["flow_token", "method", "code"].includes(key)) ||
+            (input.method !== undefined && input.method !== "2fa")
+        )
+            throw new BadRequestException("Invalid verification request");
+        await this.critical.check(req);
+        const user = await this.factors.loginIdentity(input.flow_token);
+        await this.factors.verifyCode(Number(user.id), input.code);
+        const issued = await this.database.transaction(async (client) => {
+            const current = await this.factors.consumeLogin(client, String(input.flow_token), user.auth_version);
+            await client.query("UPDATE users SET last_login_at=$2 WHERE id=$1", [current.id, Math.floor(Date.now() / 1000)]);
+            return this.issueSession(client, req, current);
+        });
+        this.writeCookies(response, issued.refresh, issued.bundle.session.expires_at);
+        return issued.bundle;
+    }
+
+    /** @param req root与绑定目标proof；@param target 用户ID；锁内重验root身份并重置目标factor；Go允许root管理自身。 */
+    async adminDisableFactor(req: Request, target: number) {
+        await this.requireRoot(req);
+        const targetUser = (await this.database.query("SELECT id,role FROM users WHERE id=$1 AND deleted_at IS NULL", [target]))
+            .rows[0];
+        if (!targetUser) throw new NotFoundException("User not found");
+        const identity = await this.consumeProof(req, "admin.user.2fa.disable", { user_id: target });
+        await this.database.transaction(async (client) => {
+            const actor = await this.assertSecurityActor(client, identity);
+            if (Number(actor.role) !== 100) throw new ForbiddenException("Root permission required");
+            const locked = (
+                await client.query("SELECT id,role FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE", [target])
+            ).rows[0];
+            if (!locked) throw new NotFoundException("User not found");
+            await this.factors.disable(client, target);
+            await client.query("UPDATE users SET auth_version=auth_version+1 WHERE id=$1", [target]);
+            await client.query("UPDATE auth_sessions SET revoked=true WHERE user_id=$1", [target]);
+            await client.query(
+                "INSERT INTO security_audit_events(user_id,event_key,params_json) VALUES($1,'user.2fa_disable',$2)",
+                [identity.user.id, JSON.stringify({ target_user_id: target })],
+            );
+        });
+    }
+
+    /**
+     * 原子修改当前口令，消费绑定会话 proof，递增认证版本并轮换当前会话。
+     * @param req 本人 Bearer 和 account.password.change proof。
+     * @param response 提交成功后写入新刷新 Cookie。
+     * @param input 新口令、原口令及可选非敏感资料，不接受角色/额度字段。
+     * @returns 新 AuthBundle；邮件未配置时如有通知邮箱明确标记 warning。
+     */
+    async changeOwnPassword(req: Request, response: Response, input: Record<string, unknown>) {
+        const allowed = ["password", "original_password", "display_name", "username"];
+        if (Object.keys(input).some((key) => !allowed.includes(key)))
+            throw new BadRequestException("Unsupported password change field");
+        if (
+            typeof input.password !== "string" ||
+            [...input.password].length < 8 ||
+            [...input.password].length > 128 ||
+            typeof input.original_password !== "string" ||
+            [...input.original_password].length > 128
+        )
+            throw new BadRequestException({
+                code: "PASSWORD_POLICY_REJECTED",
+                message: "Password must contain between 8 and 128 characters.",
+            });
+        if (
+            input.username !== undefined &&
+            (typeof input.username !== "string" || !/^[A-Za-z0-9_.@-]{3,64}$/u.test(input.username))
+        )
+            throw new BadRequestException("Invalid username");
+        if (input.display_name !== undefined && (typeof input.display_name !== "string" || input.display_name.length > 128))
+            throw new BadRequestException("Invalid display name");
+        const identity = await this.consumeProof(req, "account.password.change", {});
+        const hash = await hashGoAccountPassword(input.password);
+        const issued = await this.database.transaction(async (client) => {
+            const row = await this.assertSecurityActor(client, identity);
+            if (!(await this.passwordMatches(String(input.original_password), String(row.password_hash))))
+                throw new BadRequestException({ code: "CURRENT_PASSWORD_INVALID", message: "Current password is incorrect." });
+            if (await this.passwordMatches(String(input.password), String(row.password_hash)))
+                throw new BadRequestException({
+                    code: "PASSWORD_POLICY_REJECTED",
+                    message: "New password must be different from current password",
+                });
+            const updated = (
+                await client.query(
+                    "UPDATE users SET password_hash=$2,auth_version=auth_version+1,username=$3,display_name=$4,updated_at=now() WHERE id=$1 RETURNING *",
+                    [identity.user.id, hash, input.username ?? row.username, input.display_name || row.display_name],
+                )
+            ).rows[0]!;
+            await client.query("UPDATE auth_sessions SET revoked=true WHERE user_id=$1", [identity.user.id]);
+            await client.query("INSERT INTO security_audit_events(user_id,event_key) VALUES($1,'user.password_change')", [
+                identity.user.id,
+            ]);
+            return identity.credentialKind === "access_token"
+                ? { user: this.serializeUser(updated) }
+                : this.issueSession(client, req, updated, row.session_expires_at as Date);
+        });
+        if ("user" in issued) return { has_password: true, notification_warning: Boolean(issued.user.email) };
+        this.writeCookies(response, issued.refresh, issued.bundle.session.expires_at);
+        return { ...issued.bundle, has_password: true, notification_warning: Boolean(issued.bundle.user.email) };
+    }
+
+    /**
+     * 普通账号经 account.delete proof 后软删除并失效所有会话及模型Key。
+     * @param req 本人的当前会话和单次 proof。
+     * @param response 成功后清理本人 Cookie。
+     * @returns 事务提交后完成；root 始终拒绝注销。
+     */
+    async deleteOwnAccount(req: Request, response: Response): Promise<void> {
+        const identity = await this.requireUser(req);
+        if (identity.user.role === 100)
+            throw new BadRequestException({
+                code: "ROOT_ACCOUNT_DELETE_FORBIDDEN",
+                message: "Cannot delete super administrator account",
+            });
+        await this.consumeProof(req, "account.delete", {});
+        await this.database.transaction(async (client) => {
+            // 事务内重验并锁定身份；不能让已被密码轮换撤销的旧会话完成注销。
+            await this.assertSecurityActor(client, identity);
+            const result = await client.query(
+                "UPDATE users SET deleted_at=now(),auth_version=auth_version+1 WHERE id=$1 AND role<>100 AND deleted_at IS NULL RETURNING id",
+                [identity.user.id],
+            );
+            if (!result.rows[0]) throw new ConflictException("Account security state changed");
+            await client.query("UPDATE auth_sessions SET revoked=true WHERE user_id=$1", [identity.user.id]);
+            await client.query("UPDATE api_keys SET deleted_at=now() WHERE user_id=$1 AND deleted_at IS NULL", [
+                identity.user.id,
+            ]);
+            await client.query("DELETE FROM user_access_tokens WHERE user_id=$1", [identity.user.id]);
+            await client.query("INSERT INTO security_audit_events(user_id,event_key) VALUES($1,'user.account_delete')", [
+                identity.user.id,
+            ]);
+        });
+        if (identity.credentialKind !== "access_token") this.clearCookies(response);
+    }
 }

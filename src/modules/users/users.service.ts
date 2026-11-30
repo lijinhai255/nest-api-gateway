@@ -8,6 +8,8 @@ import { UserEntity } from '../../infrastructure/database/entities/index.js';
 import { AuthService } from '../auth/auth.service.js';
 import { id, integer, object, pagination, string, unsupported, type Input } from '../../common/input.js';
 import type { GatewayUser } from '../auth/auth.types.js';
+import { ensureEmailAvailable, lockNormalizedEmail } from '../recovery/email-ownership.js';
+import { normalizeEmail } from '../recovery/recovery-policy.js';
 
 /** UserRecord 是管理用户页白名单，不暴露登录提示或权限内部结构。 */
 type UserRecord = Omit<GatewayUser, 'has_password' | 'permissions'>;
@@ -155,7 +157,8 @@ export class UsersService {
    * @throws 用户名重复 409，口令不合格 400，委派管理员 501，提权 400。
    */
   async create(req: Request, input: unknown): Promise<UserRecord> {
-    await this.auth.requireRoot(req);
+    // actor绑定当前root认证版本，密码派生/邮箱锁等待后仍须事务内重验。
+    const actor = await this.auth.requireRoot(req);
     // body 为已确认的普通对象；role 仅允许普通用户创建。
     const body = object(input);
     this.supportedFields(body);
@@ -166,13 +169,21 @@ export class UsersService {
     // username/displayName/email/remark 均来自有长度限制的表单字段。
     const username = this.username(body);
     const displayName = string(body, 'display_name', username, 128);
-    const email = string(body, 'email', '', 254);
+    const email = normalizeEmail(string(body, 'email', '', 50));
     const remark = string(body, 'remark', '', 1024);
     // passwordHash 只从实际非空口令派生，不创建无法登录的空口令账户。
     const passwordHash = await this.auth.hashPassword(string(body, 'password', undefined, 512));
     try {
-      const result = await this.database.query('INSERT INTO users(username,display_name,password_hash,email,remark) VALUES($1,$2,$3,$4,$5) RETURNING *', [username, displayName, passwordHash, email, remark]);
-      return this.present(result.rows[0]!);
+      return await this.database.transaction(async (client) => {
+        // 固定顺序邮箱→actor用户；与注册/绑定共享锁，禁止创建重复或已软删邮箱。
+        await lockNormalizedEmail(client, email); const currentActor = await this.auth.assertSecurityActor(client, actor);
+        if (Number(currentActor.role) !== 100) throw new ForbiddenException('Root permission required');
+        // 保留已有重复用户名409优先级；同一表单同时重复邮箱时不改成邮箱业务错误。
+        if ((await client.query('SELECT id FROM users WHERE username=$1 LIMIT 1', [username])).rows[0]) throw new ConflictException('Username already exists');
+        await ensureEmailAvailable(client, email);
+        const result = await client.query('INSERT INTO users(username,display_name,password_hash,email,remark) VALUES($1,$2,$3,$4,$5) RETURNING *', [username, displayName, passwordHash, email, remark]);
+        return this.present(result.rows[0]!);
+      });
     } catch (error) {
       if (typeof error === 'object' && error && 'code' in error && error.code === '23505') throw new ConflictException('Username already exists');
       throw error;
@@ -198,8 +209,12 @@ export class UsersService {
       passwordHash = await this.auth.hashPassword(string(body, 'password', undefined, 512));
       actor = await this.auth.consumeProof(req, 'admin.user.update', { user_id: userId });
     }
+    // newEmail只在显式修改邮箱时规范化；省略时保留锁定目标的原值，不覆盖并发变更。
+    const newEmail = body.email === undefined ? undefined : normalizeEmail(string(body, 'email', '', 50));
     try {
       return await this.database.transaction(async (client) => {
+        // 所有邮箱写入先取得新邮箱锁，再锁actor/目标，不能形成user→email反序。
+        if (newEmail !== undefined) await lockNormalizedEmail(client, newEmail);
         // 敏感proof消费后再次锁定actor，撤销/降权竞态不能重置他人凭证。
         const currentActor = await this.auth.assertSecurityActor(client, actor);
         if (Number(currentActor.role) !== 100) throw new ForbiddenException('Root permission required');
@@ -213,7 +228,8 @@ export class UsersService {
         // username/displayName/email/remark 在省略时沿用当前锁定记录。
         const username = this.username(body, String(row.username));
         const displayName = string(body, 'display_name', String(row.display_name), 128);
-        const email = string(body, 'email', String(row.email), 254);
+        const email = newEmail ?? String(row.email);
+        if (newEmail !== undefined) await ensureEmailAvailable(client, email, userId);
         const remark = string(body, 'remark', String(row.remark), 1024);
         const updated = await client.query('UPDATE users SET username=$2,display_name=$3,email=$4,remark=$5,password_hash=COALESCE($6,password_hash),auth_version=auth_version+CASE WHEN $6::text IS NULL THEN 0 ELSE 1 END,updated_at=now() WHERE id=$1 RETURNING *', [userId, username, displayName, email, remark, passwordHash ?? null]);
         if (passwordHash) await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1', [userId]);

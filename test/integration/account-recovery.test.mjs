@@ -37,7 +37,7 @@ test('registration verification and password recovery preserve Go contracts and 
   suite.beforeEach(async () => { await db.query('DELETE FROM auth_throttles'); captured.length = 0; deliveryFails = false; });
   await suite.test('missing provider fails real verification but reset remains non-enumerating', async () => {
    // 真实transport没有配置的独立边界已经单测，这里测试HTTP错误不得变成success。
-   deliveryFails = true; const sent = await request('/api/verification?email=owner@example.test'); assert.equal(sent.json.success, false); assert.ok(!JSON.stringify(sent).includes('do not disclose'));
+   deliveryFails = true; const sent = await request('/api/verification?email=owner@example.test'); assert.equal(sent.json.success, false); assert.equal(sent.status, 200, 'Go common.ApiError returns an HTTP200 business error'); assert.ok(!JSON.stringify(sent).includes('do not disclose'));
    assert.deepEqual((await request('/api/reset_password?email=missing@example.test')).json, { success: true, message: '' }); assert.equal(captured.length, 0);
   });
   await suite.test('registration switches and unsupported rewards fail explicitly', async () => {

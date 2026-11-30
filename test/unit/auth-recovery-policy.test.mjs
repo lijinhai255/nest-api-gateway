@@ -33,3 +33,11 @@ test('login setting is read on every attempt and missing setting remains enabled
  for (setting of ['true', undefined]) await assert.rejects(auth.login(req, {}, { username: 'fixture', password: 'fixture-password' }), (error) => error.getStatus?.() === 401);
  assert.equal(credentialQueries, 2);
 });
+/** Go持久选项只把字面true视为开启，导入的空值/旧非规范值不能使认证开关失效。 */
+test('persisted non-true Go login flags fail closed instead of enabling password login', async () => {
+ for (const value of ['', '0', '1', 'FALSE', 'yes']) {
+  let credentials = 0; const db = { query: async (sql) => { if (sql.includes('gateway_settings')) return { rows: [{ key: 'go.option.PasswordLoginEnabled', value: { ciphertext: value } }] }; credentials++; return { rows: [] }; } };
+  const auth = new AuthService(db, {}, { check: async () => undefined }, { decrypt: (text) => text });
+  await assert.rejects(auth.login({ headers: { origin: process.env.PUBLIC_ORIGIN } }, {}, { username: 'fixture', password: 'fixture-password' }), (error) => error.getStatus?.() === 200); assert.equal(credentials, 0);
+ }
+});
