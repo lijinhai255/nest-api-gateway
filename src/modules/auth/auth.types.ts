@@ -16,6 +16,12 @@ export interface GatewayUser {
   used_quota: number;
   /** 成功请求累计数量。 */
   request_count: number;
+  /** 已邀请用户数，对应 users.aff_count 的安全整数。 */
+  aff_count: number;
+  /** 当前可转入钱包的邀请额度，对应 users.aff_quota。 */
+  aff_quota: number;
+  /** 累计邀请额度，对应 users.aff_history_quota。 */
+  aff_history_quota: number;
   /** API 输出字段，对应 SQL group_name。 */
   group: string;
   /** 联系邮箱，不参与当前登录。 */

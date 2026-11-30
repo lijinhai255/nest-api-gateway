@@ -3,6 +3,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Request, Response } from 'express';
 import type { SqlTransaction } from '../../infrastructure/database/database.types.js';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
+import { readGoOptions } from '../../infrastructure/settings/go-options.js';
+import { SecretsService } from '../../common/secrets.service.js';
 import { authenticatePersonalToken } from '../security/access-token-auth.js';
 import { CriticalRateLimitService } from '../security/critical-rate-limit.service.js';
 import { factorError, TwoFactorService } from '../security/two-factor.service.js';
@@ -64,9 +66,10 @@ export class AuthService {
    * @param database 已完成迁移的数据库服务。
    * @param factors 真实TOTP、恢复码与flow服务。
    * @param critical Go配置的IP/用户关键请求固定窗。
+   * @param secrets 解密当前Go认证配置，不把选项明文发送给浏览器。
    * @throws PUBLIC_ORIGIN 缺失或不是标准 HTTP(S) origin 时阻止启动。
    */
-  constructor(private readonly database: DatabaseService, private readonly factors: TwoFactorService, private readonly critical: CriticalRateLimitService) {
+  constructor(private readonly database: DatabaseService, private readonly factors: TwoFactorService, private readonly critical: CriticalRateLimitService, private readonly secrets: SecretsService) {
     // configuredOrigin 来自环境，仅允许一个精确浏览器来源。
     const configuredOrigin = process.env.PUBLIC_ORIGIN;
     if (!configuredOrigin) throw new Error('PUBLIC_ORIGIN is required');
@@ -103,6 +106,7 @@ export class AuthService {
     return {
       id: integer('id'), username: String(row.username), display_name: String(row.display_name), role: integer('role'), status: integer('status'),
       quota: integer('quota'), used_quota: integer('used_quota'), request_count: integer('request_count'), group: String(row.group_name),
+      aff_count: integer('aff_count'), aff_quota: integer('aff_quota'), aff_history_quota: integer('aff_history_quota'),
       email: String(row.email ?? ''), remark: String(row.remark ?? ''), has_password: true,
       setting: JSON.stringify(setting), sidebar_modules: typeof setting.sidebar_modules === 'string' ? setting.sidebar_modules : '',
       permissions: { sidebar_settings: Number(row.role) !== 100, admin_permissions: Number(row.role) === 100 ? { channel: { read: true, operate: true, write: true, sensitive_write: true, secret_view: true }, audit: { read: true }, task_plugin: {} } : {} },
@@ -227,6 +231,9 @@ export class AuthService {
   async login(req: Request, response: Response, input: Record<string, unknown>) {
     this.checkOrigin(req);
     await this.critical.check(req);
+    // options只来自当前加密Go选项；关闭口令登录时不继续读取密码或签发会话。
+    const options = await readGoOptions(this.database, this.secrets);
+    if (options.PasswordLoginEnabled === 'false') factorError('PASSWORD_LOGIN_DISABLED', 'Password login has been disabled by administrator');
     if (typeof input.username !== 'string' || input.username.length > 64 || typeof input.password !== 'string' || [...input.password].length > 128) throw new BadRequestException('Invalid login request');
     // result/row 为用户名精确查询结果，尚不代表认证成功。
     const result = await this.database.query('SELECT * FROM users WHERE username=$1 AND deleted_at IS NULL', [input.username]);

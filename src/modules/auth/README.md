@@ -6,6 +6,8 @@
 
 会话校验、刷新和API Key JOIN均读取最新用户状态，并排除deleted_at非空记录。成功登录更新last_login_at。原有30天会话/10分钟access Bearer、刷新轮换与防重放、root口令step-up proof保持原实现；不会导入Go活跃会话或旧users.access_token。
 
+登录实时读取同一加密Go设置的 PasswordLoginEnabled（默认true）；false时返回Go业务失败，不查询密码或创建会话。登录与self用户白名单提供真实 aff_count/aff_quota/aff_history_quota 安全整数，钱包写入仍只由Billing负责。
+
 006-identity-parity.sql增量扩表，不修改已执行001迁移。导入映射：Go users.password→password_hash、group→group_name、Unix秒created_at→timestamptz、aff_history→aff_history_quota；setting原始JSON文本、deleted_at、last_login_at、auth_version、外部绑定ID与邀请统计保留。外部ID只是来源元数据，不代表OAuth绑定登录已实现。setting进入浏览器前移除Webhook/Gotify/Bark等通知连接凭证；数据库原始设置保留以备后续迁移。不要复制verification_code、旧面板access_token、Go会话或MFA秘密到浏览器。
 
 当前不是完整Go身份模块迁移。尚未实现：注册/邮件验证/找回密码、OAuth/OIDC及第三方绑定、Passkey/WebAuthn、Go会话和历史长期access_tokens迁移、完整多角色资源授权、通知投递与全部用户偏好执行。启用MFA的来源账户不得因此降级为仅密码登录，导入应先确认源MFA状态或保持账号不可登录，等待对应MFA来源映射及验证器。
