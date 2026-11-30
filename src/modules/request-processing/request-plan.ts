@@ -83,13 +83,13 @@ export class RequestPluginPlan {
  }
  /** @returns Go结果的克隆引用快照；字符串/请求值不会进入审计记录。 */
  result(): StageOutcome { this.outcome.body = this.state.body; this.outcome.headers = this.state.headers; if (this.reasoningApplied) this.outcome.reasoning_effort = this.state.effort; this.outcome.record = this.outcome.record.slice(0, 64); return structuredClone(this.outcome); }
- /** @param channel 已选渠道。 @returns 固定reply目标的独立有界会话，finish把聚合结果一次写回当前计划。 */
- replySession(channel?:RequestPluginInput['channel']):RequestReplySession {const targets=this.scope('reply',channel).map(entry=>{const call=this.context(entry,'reply',channel);return{instance:entry.instance,plugin:entry.plugin,context:call.context,keywords:call.keywords};});return new RequestReplySession(targets,this.engine,(summary)=>{this.outcome.steps.push(...summary.steps);this.outcome.record.push(...summary.record);if(summary.failed)this.outcome.failed=summary.failed;});}
+ /** @param channel 已选渠道。 @param signal 可选真实请求取消，关闭IPC但不改变原始usage事实。 @returns 固定reply目标的惰性有界IPC会话，finish聚合日志，close等待子进程退出。 */
+ replySession(channel?:RequestPluginInput['channel'],signal?:AbortSignal):RequestReplySession {const targets=this.scope('reply',channel).map(entry=>{const call=this.context(entry,'reply',channel);return{instance:entry.instance,plugin:entry.plugin,context:call.context,keywords:call.keywords};});return new RequestReplySession(targets,targets.length?this.engine.openSession(signal):this.engine,(summary)=>{this.outcome.steps.push(...summary.steps);this.outcome.record.push(...summary.record);if(summary.failed)this.outcome.failed=summary.failed;});}
  /**
   * 与真实Relay共享回复流水线的完整文本dryrun，保留Go返回形状。
   * @param text 完整回复文本。
   * @param channel 当前渠道。
   * @returns 固定***遮盖后的文本与真实停止；必需失败写入plan.failed。
   */
- async reply(text:string,channel?:RequestPluginInput['channel']):Promise<{text:string;stopped:Input|null}>{if(this.outcome.rejected||this.outcome.failed||this.rejectUnavailable('reply',channel))return{text:'',stopped:null};const session=this.replySession(channel);const result=await session.push([{index:0,text,final:true}],false);session.finish();return{text:result.stopped||result.failed?'':result.outputs.map(output=>output.text).join(''),stopped:result.stopped};}
+ async reply(text:string,channel?:RequestPluginInput['channel']):Promise<{text:string;stopped:Input|null}>{if(this.outcome.rejected||this.outcome.failed||this.rejectUnavailable('reply',channel))return{text:'',stopped:null};const session=this.replySession(channel);try{const result=await session.push([{index:0,text,final:true}],false);return{text:result.stopped||result.failed?'':result.outputs.map(output=>output.text).join(''),stopped:result.stopped};}finally{session.finish();await session.close();}}
 }

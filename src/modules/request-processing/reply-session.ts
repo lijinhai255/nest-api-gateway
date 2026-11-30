@@ -22,7 +22,7 @@ export class RequestReplySession {
  /** stopped/failed是整个答案的固定停止结果，不能继续释放文本。 */ private stopped:Input|null=null;private failed:Input|null=null;
  /** reported防止重复finish把同一检查重复写入日志。 */ private reported=false;
  /** @param targets 固定实例和安全上下文。 @param engine 真实隔离执行器，可由宿主以同接口提供有界IPC会话。 @param report 可选单次日志回调。 */
- constructor(targets:ReplyTarget[],private readonly engine:Pick<PluginEngineService,'execute'>,private readonly report?:(summary:ReplySummary)=>void){this.layers=targets.map(target=>({target,windows:new Map(),skipped:false,started:false,duration:0,step:{instance:target.instance.id,name:target.instance.name,plugin:target.instance.plugin,version:target.plugin.version,stage:'reply',action:'continue',effects:0,duration_ms:0},record:{plugin:target.instance.plugin,name:target.plugin.meta.name_i18n??{en:target.plugin.meta.name},stage:'reply'}}));}
+ constructor(targets:ReplyTarget[],private readonly engine:Pick<PluginEngineService,'execute'>&{close?:()=>Promise<void>},private readonly report?:(summary:ReplySummary)=>void){this.layers=targets.map(target=>({target,windows:new Map(),skipped:false,started:false,duration:0,step:{instance:target.instance.id,name:target.instance.name,plugin:target.instance.plugin,version:target.plugin.version,stage:'reply',action:'continue',effects:0,duration_ms:0},record:{plugin:target.instance.plugin,name:target.plugin.meta.name_i18n??{en:target.plugin.meta.name},stage:'reply'}}));}
  /** @returns 当前是否有实际适用reply实例；无实例的协议帧可以完全走原路径。 */
  get active():boolean{return this.layers.length>0;}
  /** @param index 客户端choice索引。 @returns 已送入首层检查的原上游UTF16单位，不是遮盖后长度。 */
@@ -71,6 +71,8 @@ export class RequestReplySession {
    return{outputs,stopped:null,failed:null};
   }catch{this.failed={instance:'',error:'Reply protocol or buffer limit failed'};return{outputs:[],stopped:null,failed:this.failed};}
  }
+ /** @returns 等待可选IPC宿主实际退出；一次性执行器或空计划无需额外资源。 */
+ async close():Promise<void>{await this.engine.close?.();}
  /** @returns 每实例聚合一次的去敏步骤和公共记录；多次调用返回同一逻辑快照，不重复report。 */
- finish():ReplySummary {const summary={steps:this.layers.filter(layer=>layer.started).map(layer=>layer.step),record:this.layers.filter(layer=>layer.started&&(Number(layer.record.masked)>0||layer.record.findings||layer.record.notice||layer.record.rejected||layer.record.unchecked)).map(layer=>{const record={...layer.record};if(!record.masked)delete record.masked;return record;}),stopped:this.stopped,failed:this.failed};if(!this.reported){this.reported=true;this.report?.(structuredClone(summary));}return structuredClone(summary);}
+ finish():ReplySummary {const summary={steps:this.layers.filter(layer=>layer.started).map(layer=>layer.step),record:this.layers.filter(layer=>layer.started&&(Number(layer.record.masked)>0||layer.record.findings||layer.record.notice||layer.record.rejected||layer.record.unchecked)).map(layer=>{const record={...layer.record};if(!record.masked)delete record.masked;return record;}),stopped:this.stopped,failed:this.failed};if(!this.reported){this.reported=true;this.report?.(structuredClone(summary));void this.close().catch(()=>undefined);}return structuredClone(summary);}
 }

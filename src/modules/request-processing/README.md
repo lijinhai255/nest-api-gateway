@@ -26,8 +26,10 @@
 
 ## 完整性与费用
 
-JSON已完整读取，或SSE已收到最终`[DONE]`、真实EOF及最新有效原始usage时，费用按未被插件修改的usage结算。之后reply stop/必需hook失败仍收费并阻止交付；中途停止立即取消上游，未知费用保持pending，不能因策略拒绝退款。晚内容使早usage候选失效；取消不能伪装成EOF。SSE单帧最多1MiB UTF8、总16MiB，回复队列/持有各最多2MiB、最多64个choice。每次hook仍使用独立子进程/QuickJS上下文；解释器持久IPC优化单独交付。
+JSON已完整读取，或SSE已收到最终`[DONE]`、真实EOF及最新有效原始usage时，费用按未被插件修改的usage结算。之后reply stop/必需hook失败仍收费并阻止交付；中途停止立即取消上游，未知费用保持pending，不能因策略拒绝退款。晚内容使早usage候选失效；取消不能伪装成EOF。SSE单帧最多1MiB UTF8、总16MiB，回复队列/持有各最多2MiB、最多64个choice。每次hook使用全新QuickJS runtime/context；同一回复惰性复用独立Node/WASM宿主，4槽共享容量、60秒回复总期限、5秒RPC及取消清理见`../plugins/runtime/README.md`。
 
 渠道保存request_plugins时先取Go选项事务锁再取渠道行锁，检查当前实例ID存在及输入边界；原Go允许以后删除已绑定实例，因此运行时缺失/disabled插件按Go跳过，不新增永久引用约束。enabled但本节点没有实现的适用宿主能力明确失败。
+
+非空finish_reason按Go立即把该choice交给final检查；若此时stop且尚未读取最终usage/DONE/EOF，则账务pending。无显式finish的输出仅在物理终态确认后final flush，此时策略stop仍按真实usage收费。
 
 价格表达式param读取validated raw JSON经early ingress后的独立快照，保留缺省stream/max_tokens和group字段存在性；header读取入场首值/trim。request/late/outbound/模型映射/native转换不修改这些事实，最终wire仍负责全部预算与模态校验。初始parseChat支持范围先验不扩大。

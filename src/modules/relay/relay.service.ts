@@ -115,7 +115,7 @@ export class RelayService {
     const egress = checkedStage(await plan.run('egress', prepared.body, pluginChannel));
     prepared = { ...prepared, body: egress.body };
     // replies只固定真实匹配实例，不在出站前执行回复hook；Config视图故障仍能在预留前发现。
-    const replies = plan.replySession(pluginChannel);
+    const replies = plan.replySession(pluginChannel,cancellation.signal);
     this.providers.preflightPrepared(prepared, egress.headers);
     const { promptBudget, outputBudget } = validateWireRequest(prepared, originalOutputBudget);
     // token预算仍覆盖最终wire，表达式事实单独固定Go early-ingress输入；持久快照不保存正文/认证头。
@@ -128,6 +128,7 @@ export class RelayService {
       await this.billing.finalize(reservation.requestId, 'failure', undefined, 0);
       await this.performance.recordPerformance(reservation.requestId, { outcome: 'ignored', group: identity.group }).catch(() => undefined);
       replies.finish();
+      await replies.close();
       await this.processing.record(reservation.requestId, plan).catch(() => undefined);
       return;
     }
@@ -231,6 +232,6 @@ export class RelayService {
       if (error instanceof UpstreamError && error.responseReceived) await this.channels.recordFailure(channel.id, error.status);
       if (!response.destroyed && (response.headersSent || streamStarted && error instanceof RequestPolicyError)) { if (!response.headersSent) response.status(200).set({ 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform' }); const detail = error instanceof RequestPolicyError ? { message: String((error.getResponse() as { message: string }).message), type: 'request_plugin_error', code: error.code } : { message: 'Upstream stream incomplete; see usage log for reservation state', type: 'gateway_error' }; response.end(`data: ${JSON.stringify({ error: detail })}\n\n`); }
       else if (!response.destroyed) { if (error instanceof RequestPolicyError) throw error; throw new HttpException(error instanceof UpstreamError && error.status === 504 ? 'Upstream request timed out' : 'Upstream request failed or usage could not be confirmed', error instanceof UpstreamError && error.status === 504 ? 504 : 502); }
-    } finally { replies.finish(); await this.processing.record(reservation.requestId,plan).catch(()=>undefined); }
+    } finally { replies.finish(); await replies.close(); await this.processing.record(reservation.requestId,plan).catch(()=>undefined); }
   }
 }
