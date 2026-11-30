@@ -8,7 +8,7 @@ export type GoSnapshot = Record<string, Record<string, unknown>[]>;
 /** Comparison 只报告表/字段名，不能包含来源凭证或口令派生值。 */
 export interface Comparison { /** 全部比较通过时为true。 */ ok: boolean; /** 脱敏差异定位。 */ differences: string[] }
 /** InsertTable 只允许编译期已知的迁移目标，源文件不能控制SQL标识符。 */
-type InsertTable = 'users' | 'channels' | 'api_keys' | 'usage_logs' | 'go_quota_data' | 'go_perf_metrics' | 'models' | 'vendors' | 'prefill_groups';
+type InsertTable = 'users' | 'channels' | 'api_keys' | 'usage_logs' | 'go_quota_data' | 'go_perf_metrics' | 'models' | 'vendors' | 'prefill_groups' | 'task_history';
 
 /**
  * 读取来源安全整数，拒绝JSON精度丢失，不做四舍五入或静默钳位。
@@ -131,7 +131,7 @@ export class GoSnapshotImporter {
     return this.database.transaction(async (client) => {
       await client.query('SELECT pg_advisory_xact_lock(739201002)');
       await client.query('LOCK TABLE users,channels,api_keys,usage_logs,gateway_settings IN EXCLUSIVE MODE');
-      for (const table of ['users', 'channels', 'api_keys', 'usage_logs', 'billing_ledger', 'auth_sessions', 'gateway_settings', 'go_source_rows', 'go_imports', 'go_quota_data', 'go_perf_metrics', 'models', 'vendors', 'prefill_groups']) {
+      for (const table of ['users', 'channels', 'api_keys', 'usage_logs', 'billing_ledger', 'auth_sessions', 'gateway_settings', 'go_source_rows', 'go_imports', 'go_quota_data', 'go_perf_metrics', 'models', 'vendors', 'prefill_groups', 'task_history']) {
         if (Number((await client.query(`SELECT count(*) AS count FROM ${table}`)).rows[0].count)) throw new Error('Go import requires an empty target database');
       }
       for (const row of source.users) await this.insert(client, 'users', this.userRow(row));
@@ -141,11 +141,12 @@ export class GoSnapshotImporter {
       for (const row of source.vendors ?? []) await this.insert(client, 'vendors', this.catalogRow('vendors', row));
       for (const row of source.models ?? []) await this.insert(client, 'models', this.catalogRow('models', row));
       for (const row of source.prefill_groups ?? []) await this.insert(client, 'prefill_groups', this.catalogRow('prefill_groups', row));
+      for (const row of source.tasks ?? []) await this.insert(client, 'task_history', this.taskRow(row));
       for (const row of source.options) await client.query('INSERT INTO gateway_settings(key,value) VALUES($1,$2::jsonb)', [`go.option.${text(row, 'key')}`, JSON.stringify({ ciphertext: this.secrets.encrypt(text(row, 'value')) })]);
       for (const row of source.quota_data) await this.insert(client, 'go_quota_data', this.quotaRow(row));
       for (const row of source.perf_metrics) await this.insert(client, 'go_perf_metrics', this.performanceRow(row));
       for (const [table, rows] of Object.entries(source)) for (let ordinal = 0; ordinal < rows.length; ordinal++) await client.query('INSERT INTO go_source_rows(source_table,ordinal,row_ciphertext) VALUES($1,$2,$3)', [table, ordinal, this.secrets.encrypt(JSON.stringify(rows[ordinal]))]);
-      for (const table of ['users', 'channels', 'api_keys', 'usage_logs', 'models', 'vendors', 'prefill_groups']) await client.query(`SELECT setval(pg_get_serial_sequence('${table}','id'),COALESCE((SELECT max(id) FROM ${table}),1),(SELECT count(*)>0 FROM ${table}))`);
+      for (const table of ['users', 'channels', 'api_keys', 'usage_logs', 'models', 'vendors', 'prefill_groups', 'task_history']) await client.query(`SELECT setval(pg_get_serial_sequence('${table}','id'),COALESCE((SELECT max(id) FROM ${table}),1),(SELECT count(*)>0 FROM ${table}))`);
       // comparison 在同一事务连接上读取刚导入的结果，不会漏掉未提交行。
       const comparison = await this.compare(client, source);
       if (!comparison.ok) throw new Error(`Go import verification failed: ${comparison.differences.join('; ')}`);
@@ -259,6 +260,21 @@ export class GoSnapshotImporter {
   }
 
   /**
+   * 转换原Go任务历史；私密状态重新加密，任何历史状态都不创建可执行job。
+   * @param source Go tasks行，JSONB保持原对象/标量结构。
+   * @returns 任务展示表目标字段，is_historical固定true。
+   */
+  private taskRow(source: Record<string, unknown>): Record<string, unknown> {
+    // row显式白名单映射，不将来源private_data复制到普通JSONB。
+    const row: Record<string, unknown> = { group_name: text(source, 'group', 'default'), is_historical: true };
+    for (const key of ['id', 'created_at', 'updated_at', 'user_id', 'channel_id', 'quota', 'submit_time', 'start_time', 'finish_time']) row[key] = number(source, key);
+    for (const key of ['task_id', 'platform', 'action', 'status', 'fail_reason', 'progress']) row[key] = text(source, key);
+    for (const key of ['properties', 'data']) row[key] = source[key] === undefined || source[key] === null ? null : JSON.stringify(source[key]);
+    row.private_data_ciphertext = source.private_data === undefined || source.private_data === null ? null : this.secrets.encrypt(JSON.stringify(source.private_data));
+    return row;
+  }
+
+  /**
    * 比较导入后的核心字段、ID集合、凭证和聚合金额，只返回差异字段。
    * @param client 同一事务或已初始化数据库的查询入口。
    * @param source 完整来源快照。
@@ -275,6 +291,7 @@ export class GoSnapshotImporter {
       ['tokens', 'api_keys', (row) => this.keyRow(row)], ['logs', 'usage_logs', (row) => this.logRow(row)],
       ['quota_data', 'go_quota_data', (row) => this.quotaRow(row)], ['perf_metrics', 'go_perf_metrics', (row) => this.performanceRow(row)],
       ['models', 'models', (row) => this.catalogRow('models', row)], ['vendors', 'vendors', (row) => this.catalogRow('vendors', row)], ['prefill_groups', 'prefill_groups', (row) => this.catalogRow('prefill_groups', row)],
+      ['tasks', 'task_history', (row) => this.taskRow(row)],
     ];
     for (const [sourceTable, table, mapper] of mappings) {
       // records 按业务ID关联，缺失和多余ID都算不一致。
@@ -290,9 +307,10 @@ export class GoSnapshotImporter {
           let equal: boolean;
           try {
             if (column === 'key_ciphertext') equal = this.secrets.decrypt(String(actual[column])) === original.key;
+            else if (column === 'private_data_ciphertext') equal = wanted === null ? actual[column] === null : canonical(JSON.parse(this.secrets.decrypt(String(actual[column])))) === canonical(original.private_data);
             else if (actual[column] instanceof Date) equal = typeof wanted === 'string' && (actual[column] as Date).toISOString() === new Date(wanted).toISOString();
             else if (typeof wanted === 'number') equal = actual[column] !== null && ['string', 'number', 'bigint'].includes(typeof actual[column]) && Number(actual[column]) === wanted;
-            else if (column === 'capabilities' || column === 'items') equal = canonical(actual[column]) === canonical(typeof wanted === 'string' ? JSON.parse(wanted) as unknown : wanted);
+            else if (['capabilities', 'items', 'properties', 'data'].includes(column)) equal = canonical(actual[column]) === canonical(typeof wanted === 'string' ? JSON.parse(wanted) as unknown : wanted);
             else equal = canonical(actual[column]) === canonical(wanted);
           } catch { equal = false; }
           if (!equal) differences.push(`${sourceTable}.${column}:${number(original, 'id')}`);
@@ -323,4 +341,26 @@ export class GoSnapshotImporter {
    * @returns 脱敏比较结果。
    */
   async verify(input: unknown): Promise<Comparison> { return this.compare(this.database, this.validate(input)); }
+
+  /**
+   * 为早期已复制且尚未有新任务的对照库补齐017任务展示表，不重新执行整体导入。
+   * @param input 必须与go_imports指纹完全相同的原始快照。
+   * @returns 实际补入数量；源核心表、额度和原始存档均保持不动。
+   * @throws 指纹不符、目标任务表非空或补入后核对不一致时整批回滚。
+   */
+  async hydrateTasks(input: unknown) {
+    const source = this.validate(input);
+    const fingerprint = createHash('sha256').update(JSON.stringify(source)).digest('hex');
+    return this.database.transaction(async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock(739201002)');
+      await client.query('LOCK TABLE task_history IN EXCLUSIVE MODE');
+      if (!(await client.query('SELECT 1 FROM go_imports WHERE fingerprint=$1', [fingerprint])).rowCount) throw new Error('Go import fingerprint does not match');
+      if (Number((await client.query('SELECT count(*) AS count FROM task_history')).rows[0].count)) throw new Error('Historical task hydration requires an empty target table');
+      for (const row of source.tasks ?? []) await this.insert(client, 'task_history', this.taskRow(row));
+      await client.query("SELECT setval(pg_get_serial_sequence('task_history','id'),COALESCE((SELECT max(id) FROM task_history),1),(SELECT count(*)>0 FROM task_history))");
+      const comparison = await this.compare(client, source);
+      if (!comparison.ok) throw new Error('Historical task hydration verification failed');
+      return { imported: source.tasks?.length ?? 0, comparison };
+    });
+  }
 }

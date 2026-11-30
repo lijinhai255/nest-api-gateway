@@ -5,7 +5,7 @@ let database;
 try {
   // command/file/target必须一起校验；URL/JSON错误也在同一脱敏异常范围中。
   const [command, file, target] = process.argv.slice(2);
-  if (!['import', 'verify'].includes(command) || !file || !target || !process.env.DATABASE_URL || !/^gateway_go_compare(?:_[a-zA-Z0-9_]+)?$/u.test(target) || new URL(process.env.DATABASE_URL).pathname !== `/${target}`) throw new Error('Invalid comparison database arguments');
+  if (!['import', 'verify', 'hydrate-tasks'].includes(command) || !file || !target || !process.env.DATABASE_URL || !/^gateway_go_compare(?:_[a-zA-Z0-9_]+)?$/u.test(target) || new URL(process.env.DATABASE_URL).pathname !== `/${target}`) throw new Error('Invalid comparison database arguments');
   // permissions限制原始文件为当前用户私有，错误时尚未加载数据库模块/建立连接。
   const permissions = await stat(file);
   if (!permissions.isFile() || permissions.mode & 0o077 || permissions.size > 100 * 1024 * 1024) throw new Error('Invalid private snapshot permissions or size');
@@ -17,7 +17,7 @@ try {
   database = new DatabaseService();
   await database.onModuleInit();
   const importer = new GoSnapshotImporter(database, new SecretsService());
-  const result = command === 'import' ? await importer.import(source) : await importer.verify(source);
+  const result = command === 'import' ? await importer.import(source) : command === 'hydrate-tasks' ? await importer.hydrateTasks(source) : await importer.verify(source);
   process.stdout.write(`${JSON.stringify(result)}\n`);
   if (result.ok === false) process.exitCode = 1;
 } catch {

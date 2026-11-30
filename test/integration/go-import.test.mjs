@@ -19,6 +19,7 @@ function snapshot() {
     options: [{ key: 'ModelRatio', value: '{"seed-lite":0.1}' }, { key: 'SmtpPassword', value: 'fixture-mail-secret' }],
     quota_data: [{ id: 39, user_id: 1, created_at: 1699999200, count: 3, quota: 56, token_used: 28, token_id: 13, channel_id: 5, username: 'go-root', model_name: 'seed-lite', use_group: 'seed-test', node_name: 'old-go-node', cache_read_tokens: 0, cache_creation_tokens: 0 }],
     perf_metrics: [{ id: 31, group: 'seed-test', bucket_ts: 1699999200, model_name: 'seed-lite', ttft_count: 1, ttft_sum_ms: 25, generation_ms: 1000, output_tokens: 7, request_count: 1, success_count: 1, total_latency_ms: 2000 }],
+    tasks: [{ id: 99, task_id: 'historical-task-fixture', platform: 'seed3d', created_at: 1700000001, updated_at: 1700000002, user_id: 1, group: 'seed-test', channel_id: 5, quota: 175000, action: 'generate', status: 'SUCCESS', fail_reason: '', submit_time: 1700000001, start_time: 1700000001, finish_time: 1700000002, progress: '100%', properties: { origin_model_name: 'seed3d' }, data: { result: 'https://fixture.invalid/result' }, private_data: { api_key: 'fixture-task-private-key', upstream_task_id: 'fixture-upstream-task' } }],
     user_sessions: [{ id: 'source-session', user_id: 1, access_token: 'fixture-old-session-secret' }],
     models: [{ id: 6, model_name: 'seed-lite', description: 'Source metadata', icon: 'VolcEngine', tags: 'source', capabilities: '["text"]', vendor_id: 2, endpoints: '{"openai":{"path":"/v1/chat/completions","method":"POST"}}', status: 1, sync_official: 0, name_rule: 0, created_time: 1700000001, updated_time: 1700000002, deleted_at: null }], vendors: [{ id: 2, name: 'VolcEngine', description: 'Source vendor', icon: 'VolcEngine', status: 1, created_time: 1700000001, updated_time: 1700000002, deleted_at: null }], prefill_groups: [], two_fas: [], passkey_credentials: [],
   };
@@ -63,6 +64,8 @@ test('Go snapshot imports into an empty independent schema without rebilling or 
       const model = (await database.query('SELECT * FROM models WHERE id=6')).rows[0];
       assert.ok(model, 'source metadata must be available to catalog rather than archived only');
       assert.equal(model.model_name, 'seed-lite'); assert.deepEqual(model.capabilities, ['text']); assert.equal(Number(model.vendor_id), 2);
+      const task = (await database.query('SELECT * FROM task_history WHERE id=99')).rows[0];
+      assert.ok(task, 'historical tasks must be queryable without submitting them again'); assert.equal(task.is_historical, true); assert.equal(task.status, 'SUCCESS'); assert.equal(Number(task.quota), 175000); assert.deepEqual(task.properties, source.tasks[0].properties); assert.equal(task.private_data_ciphertext.includes('fixture-task-private-key'), false); assert.deepEqual(JSON.parse(secrets.decrypt(task.private_data_ciphertext)), source.tasks[0].private_data);
     });
     await suite.test('source rows and options are encrypted, and verification detects changed amounts', async () => {
       const row = (await database.query("SELECT row_ciphertext FROM go_source_rows WHERE source_table='user_sessions'")).rows[0];
@@ -99,6 +102,17 @@ test('Go snapshot imports into an empty independent schema without rebilling or 
       assert.equal((await importer.verify(source)).ok, false);
       await database.query('INSERT INTO go_source_rows(source_table,ordinal,row_ciphertext) VALUES($1,$2,$3)', [archived.source_table, archived.ordinal, archived.row_ciphertext]);
       assert.deepEqual(await importer.verify(source), { ok: true, differences: [] });
+    });
+    await suite.test('an earlier isolated copy can materialize historical tasks without rebilling or overwriting rows', async () => {
+      await database.query('DELETE FROM task_history');
+      const originalQuota = (await database.query('SELECT quota FROM users WHERE id=1')).rows[0].quota;
+      const hydrated = await importer.hydrateTasks(source);
+      assert.equal(hydrated.imported, 1); assert.equal(hydrated.comparison.ok, true);
+      assert.equal((await database.query('SELECT quota FROM users WHERE id=1')).rows[0].quota, originalQuota);
+      assert.equal(Number((await database.query('SELECT count(*) AS count FROM billing_ledger')).rows[0].count), 0);
+      await assert.rejects(importer.hydrateTasks(source), /empty/iu);
+      const changed = structuredClone(source); changed.tasks[0].quota++;
+      await assert.rejects(importer.hydrateTasks(changed), /fingerprint/iu);
     });
     await suite.test('nonempty targets refuse reimport and next sequence values exceed preserved IDs', async () => {
       await assert.rejects(importer.import(source), /empty|nonempty/iu);
