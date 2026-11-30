@@ -143,7 +143,7 @@ export class AuthService {
    * @param req 当前 Cookie 写入/消费请求。
    * @throws Origin 不匹配，包括字符串 null 时返回 403。
    */
-  private checkOrigin(req: Request): void {
+  checkOrigin(req: Request): void {
     if (req.headers.origin !== undefined && req.headers.origin !== this.publicOrigin) throw new ForbiddenException('Origin is not allowed');
   }
 
