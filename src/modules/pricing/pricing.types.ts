@@ -9,11 +9,13 @@ export interface PricingUsage {
   /** 输入/输出/总token由上游实报；总量省略时按前两项求和。 */
   prompt_tokens: number; completion_tokens: number; total_tokens?: number;
   /** 输入细分；不存在的分类代表上游未使用该分类，不替代缺失的总用量。 */
-  prompt_tokens_details?: { cached_tokens?: number; cache_creation_tokens?: number; cached_creation_tokens?:number; cache_write_tokens?:number; cache_creation_input_tokens?:number; cache_write_tokens_details?:{ttl_30m_tokens?:number;ttl_12h_tokens?:number}; cache_creation_tokens_12h?: number; image_tokens?: number; audio_tokens?: number; cached_tokens_details?: {text_tokens?:number;image_tokens?:number;audio_tokens?:number} };
+  prompt_tokens_details?: { text_tokens?:number; cached_tokens?: number; cache_creation_tokens?: number; cached_creation_tokens?:number; cache_write_tokens?:number; cache_creation_input_tokens?:number; cache_write_tokens_details?:{ttl_30m_tokens?:number;ttl_12h_tokens?:number}; cache_creation_tokens_12h?: number; image_tokens?: number; audio_tokens?: number; cached_tokens_details?: {text_tokens?:number;image_tokens?:number;audio_tokens?:number} };
   /** 输出分类；reasoning包含在completion中，不另行重复收费。 */
-  completion_tokens_details?: {reasoning_tokens?:number;image_tokens?:number;audio_tokens?:number};
+  completion_tokens_details?: {text_tokens?:number;accepted_prediction_tokens?:number;rejected_prediction_tokens?:number;reasoning_tokens?:number;image_tokens?:number;audio_tokens?:number};
   /** Anthropic输入不包含缓存，此处保存原生缓存读写计数。 */
   cache_read_input_tokens?: number; cache_creation_input_tokens?: number;
+  /** Go标准化后的Claude TTL别名，与原生cache_creation分类二选一读取。 */
+  claude_cache_creation_5_m_tokens?:number;claude_cache_creation_1_h_tokens?:number;
   /** Anthropic写缓存TTL的真实分类；未分配余量按5分钟计价。 */
   cache_creation?: {ephemeral_5m_input_tokens?:number;ephemeral_1h_input_tokens?:number};
   /** 省略为OpenAI总量语义；anthropic表示输入总量排除缓存。 */

@@ -57,6 +57,7 @@ test('expression rounding, native OpenAI cache-write aliases and frozen request 
   assert.equal(engine.chargePrice(expr('p * 0.1'),{prompt_tokens:1,completion_tokens:0}).quota,0);
   const cache={prompt_tokens:100,completion_tokens:0,prompt_tokens_details:{cached_tokens:10,cache_write_tokens:40,cache_creation_input_tokens:30,cache_write_tokens_details:{ttl_30m_tokens:20,ttl_12h_tokens:20}}};
   assert.equal(engine.chargePrice(expr('p * 2'),cache).quota,120);
+  assert.ok(engine.quotePrice(expr('p * 2'),{promptTokens:100,maxOutputTokens:0}).amount>=120);
   assert.equal(engine.chargePrice(expr('p * 2 + cc * 1'),cache).quota,90);
   const price=expr('tier("request", fixed(0.01)) * (header(" X-Priority ") == "high" ? 2 : 1)');
   const quote=engine.quotePrice(price,{promptTokens:10,maxOutputTokens:1,request:{headers:{' X-Priority ':' high '}}});
@@ -78,4 +79,16 @@ test('original Go Claude quota golden counts remain exact',()=>{
     [{cache_creation_input_tokens:100,cache_creation:{ephemeral_5m_input_tokens:100}},313],
     [{cache_read_input_tokens:100},25],[{},0],
   ])assert.equal(engine.chargePrice(price,{prompt_tokens:0,completion_tokens:0,usage_semantic:'anthropic',...usage}).quota,expected);
+});
+test('usage sanitizer drops unknown secrets and fractional vendor costs while keeping known counters',()=>{
+  const raw={prompt_tokens:10,completion_tokens:2,total_tokens:12,cost:.00014,api_key:'unknown-secret-marker-43',completion_tokens_details:{reasoning_tokens:1,accepted_prediction_tokens:2,private_key:'unknown-secret-marker-43'},prompt_tokens_details:{cached_tokens:1,vendor_extra:{credential:'unknown-secret-marker-43'}}};
+  const sanitized=engine.validatedUsage(raw);
+  assert.deepEqual(sanitized,{prompt_tokens:10,completion_tokens:2,total_tokens:12,completion_tokens_details:{reasoning_tokens:1,accepted_prediction_tokens:2},prompt_tokens_details:{cached_tokens:1}});
+  assert.ok(!JSON.stringify(sanitized).includes('unknown-secret-marker-43'));
+  assert.throws(()=>engine.validatedUsage({...raw,prompt_tokens_details:{cached_tokens:'1'}}));
+});
+test('Go int32 charges saturate but strict pre-consume budgets reject overflow',()=>{
+  const price=engine.snapshotFromOptions(base({ModelPrice:{fixture:1e20}}),'fixture');
+  assert.equal(engine.chargePrice(price,{prompt_tokens:0,completion_tokens:0}).quota,2147483647);
+  assert.throws(()=>engine.quotePrice(price,{promptTokens:1,maxOutputTokens:1}));
 });

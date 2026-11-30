@@ -21,10 +21,11 @@ export function decimal(value:number|string):Decimal {
 export function add(a:Decimal,b:Decimal):Decimal{return{n:a.n*b.d+b.n*a.d,d:a.d*b.d};}
 /** @param a 第一倍率。 @param b 第二倍率。 @returns 精确积。 */
 export function multiply(a:Decimal,b:Decimal):Decimal{return{n:a.n*b.n,d:a.d*b.d};}
-/** @param value 非负金额。 @param ceil 预算为true向上取整，结算默认Go半入。 @returns Go单请求int32饱和整数。 */
+/** @param value 非负金额。 @param ceil 预算为true向上取整且溢出拒绝，结算默认Go半入/饱和。 @returns Go单请求int32整数。 */
 export function quota(value:Decimal,ceil=false):number {
   if(value.n<0n)throw new Error('Negative quota');
   // rounded 实现非负半入，先保持BigInt避免安全整数边界损失。
   const rounded=ceil?(value.n+value.d-1n)/value.d:(value.n*2n+value.d)/(value.d*2n);
+  if(ceil&&rounded>BigInt(MAX_REQUEST_QUOTA))throw new Error('Request pricing budget exceeds the Go quota limit');
   return Number(rounded>BigInt(MAX_REQUEST_QUOTA)?BigInt(MAX_REQUEST_QUOTA):rounded);
 }

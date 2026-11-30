@@ -2,7 +2,7 @@
 
 此模块从 Nest 自有库的加密 `go.option.*` 选项读取价格，不连接原 Go 数据库。`PricingService.describe` 与配置编辑器共用有效价格规则；`snapshot` 冻结组倍率、模型倍率及版本；Relay 必须把 `quote` 返回的 **snapshot** 写入账本，不能使用绑定上下文之前的快照。
 
-原版 `ModelRatio`、`CompletionRatio`、缓存读写、Claude 1h / OpenAI 12h、`ModelPrice`、组间倍率和显式免费值均保留。旧倍率使用 BigInt 十进制计算及半入舍入；单请求上限沿用 Go int32 饱和边界。表达式使用有界解析器和解释器，禁止执行 JavaScript，预算以区间覆盖分支和内部最大值，不能安全界定时出站前拒绝。请求/时间函数只绑定所需标量，不把完整消息、Cookie 或认证头保存进价格快照。未知用量与无界公式不能作为零费用处理。
+原版 `ModelRatio`、`CompletionRatio`、缓存读写、Claude 1h / OpenAI 12h、`ModelPrice`、组间倍率和显式免费值均保留。旧倍率使用 BigInt 十进制计算及半入舍入；单请求结算上限沿用 Go int32 饱和边界，预留预算超出上限直接拒绝。表达式使用有界解析器和解释器，禁止执行 JavaScript，预算以区间覆盖分支和内部最大值，不能安全界定时出站前拒绝。请求/时间函数只绑定所需标量，不把完整消息、Cookie 或认证头保存进价格快照。未知用量与无界公式不能作为零费用处理。`validatedUsage`只保留明确白名单的计数字段，未知厂商cost/字符串/对象不进入账本与日志。
 
 `GET/PATCH /api/option/model_pricing`、`GET /issues`、`POST /preview`、`POST /convert` 均需 root 管理会话。PATCH 通过设置全局事务锁及逐模型 SHA256 CAS 原子替换完整草稿；冲突返回 409，整批回滚。预览/转换不保存、不请求厂商。显式 `{}` 与缺失选项不同，缺失选项使用原版静态默认。导入 Go 后未定价模型按 SelfUseModeEnabled 决定是否使用 37.5 倍率；关闭时拒绝，不回退预览测试价。
 

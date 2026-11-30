@@ -11,6 +11,10 @@ export const LedgerEntity = new EntitySchema<Record<string, unknown>>({ name: 'B
   id: bigintColumn({ primary: true, generated: 'increment' }), request_id: { type: 'uuid', unique: true }, user_id: bigintColumn(),
   key_id: bigintColumn({ nullable: true }), channel_id: bigintColumn(), model_name: { type: 'text' }, state: { type: 'text' },
   reserved: bigintColumn(), quota: bigintColumn({ default: 0 }), input_rate: { type: 'integer' }, output_rate: { type: 'integer' },
+  /** 预留时冻结的Go十进制定价及上下文，不因后续配置更新改变在途结算。 */
+  price_snapshot: { type: 'jsonb', nullable: true },
+  /** 实际出站组与完整上游计数，供对账及后续分类计费使用。 */
+  group_name: { type: 'text', default: 'default' }, usage: { type: 'jsonb', nullable: true },
   is_stream: { type: 'boolean' }, created_at: { type: 'timestamptz', default: () => 'now()' }, finalized_at: { type: 'timestamptz', nullable: true },
 }, relations: { user: { type: 'many-to-one', target: 'GatewayUser', joinColumn: { name: 'user_id' }, nullable: false, onDelete: 'NO ACTION', cascade: false } } });
 

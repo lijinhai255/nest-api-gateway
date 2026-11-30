@@ -71,7 +71,8 @@ export function expressionBudget(snapshot:PriceSnapshot,input:QuoteInput):{amoun
     if(node.kind==='literal')return typeof node.value==='number'?range(node.value):node.value;
     if(node.kind==='variable'){
       if(node.name==='image_count')return range(1);
-      return range(0,['c','ao','img_o'].includes(node.name)?input.maxOutputTokens:node.name==='cc'?input.promptTokens*3:input.promptTokens);
+      // p也可能包含未单独定价的缓存TTL权重；Claude合并读/写/1h后最多3.6倍输入上界。
+      return range(0,['c','ao','img_o'].includes(node.name)?input.maxOutputTokens:node.name==='p'?input.promptTokens*4:['cc','len'].includes(node.name)?input.promptTokens*3:input.promptTokens);
     }
     if(node.kind==='conditional'){
       const condition=scalar(evaluate(node.condition));

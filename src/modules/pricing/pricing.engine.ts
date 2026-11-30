@@ -18,29 +18,33 @@ function count(value:unknown,maximum=MAX_TOKENS):number{if(typeof value!=='numbe
  */
 export function validatedUsage(input:unknown):PricingUsage {
   if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('Incomplete upstream usage');
-  // serialized 限制元数据体积，visitor限制深度和字段数，避免上游资源放大。
+  // serialized/measure仅限制输入体积与结构，不把未知厂商cost等字段当token计数校验。
   const serialized=JSON.stringify(input);if(Buffer.byteLength(serialized)>65536)throw new Error('Oversized usage metadata');
   let fields=0;
-  /** @param value 嵌套计数。 @param depth 当前层数。 @returns 完成深度/数值验证。 */
-  const visit=(value:unknown,depth:number):void=>{
+  /** @param value 待遍历JSON。 @param depth 当前深度。 @returns 仅做资源边界检查，不保留未知字段。 */
+  const measure=(value:unknown,depth:number):void=>{
     if(depth>6||++fields>256)throw new Error('Oversized usage metadata');
-    if(typeof value==='number'){count(value,MAX_TOKENS*2);return;}
-    if(typeof value==='string'){if(value.length>64)throw new Error('Invalid usage metadata');return;}
-    if(value===null||typeof value==='boolean')return;
-    if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid usage metadata');
-    for(const nested of Object.values(value))visit(nested,depth+1);
+    if(value&&typeof value==='object')for(const nested of Object.values(value))measure(nested,depth+1);
   };
-  visit(input,0);
-  const usage=JSON.parse(serialized)as PricingUsage;
-  count(usage.prompt_tokens);count(usage.completion_tokens);
-  if(usage.usage_semantic!==undefined&&!['openai','anthropic'].includes(usage.usage_semantic))throw new Error('Invalid usage semantic');
-  // details 中的已知字段必须为数值，不能用字符串规避计费分类。
-  for(const details of [usage.prompt_tokens_details,usage.completion_tokens_details,usage.cache_creation])if(details!==undefined){
-    if(!details||typeof details!=='object'||Array.isArray(details))throw new Error('Invalid usage details');
-    for(const [name,value]of Object.entries(details))if(name==='cached_tokens_details'||name==='cache_write_tokens_details'){if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid usage details');for(const nested of Object.values(value))count(nested);}else count(value);
-  }
-  for(const value of [usage.cache_read_input_tokens,usage.cache_creation_input_tokens])if(value!==undefined)count(value);
-  if(usage.total_tokens!==undefined)count(usage.total_tokens,MAX_TOKENS*2);
+  measure(input,0);
+  const source=input as Record<string,unknown>;
+  /** @param value 已知details对象。 @param keys 允许的数值计数。 @param nested 允许的下一层分类。 @returns 仅含安全已知字段的克隆。 */
+  const counters=(value:unknown,keys:string[],nested:Record<string,string[]>={}):Record<string,unknown>=>{
+    if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid usage details');
+    const original=value as Record<string,unknown>,clean:Record<string,unknown>={};
+    for(const key of keys)if(Object.hasOwn(original,key)&&original[key]!==undefined)clean[key]=count(original[key]);
+    for(const[key,children]of Object.entries(nested))if(Object.hasOwn(original,key)&&original[key]!==undefined)clean[key]=counters(original[key],children);
+    return clean;
+  };
+  // usage白名单之外的secret、cost、任意嵌套vendor对象全部丢弃，不进入账本或日志。
+  const usage:PricingUsage={prompt_tokens:count(Object.hasOwn(source,'prompt_tokens')?source.prompt_tokens:undefined),completion_tokens:count(Object.hasOwn(source,'completion_tokens')?source.completion_tokens:undefined)};
+  if(Object.hasOwn(source,'total_tokens')&&source.total_tokens!==undefined)usage.total_tokens=count(source.total_tokens,MAX_TOKENS*2);
+  for(const key of ['cache_read_input_tokens','cache_creation_input_tokens','claude_cache_creation_5_m_tokens','claude_cache_creation_1_h_tokens']as const)if(Object.hasOwn(source,key)&&source[key]!==undefined)usage[key]=count(source[key]);
+  if(Object.hasOwn(source,'usage_semantic')&&source.usage_semantic!==undefined){if(source.usage_semantic!=='openai'&&source.usage_semantic!=='anthropic')throw new Error('Invalid usage semantic');usage.usage_semantic=source.usage_semantic;}
+  if(Object.hasOwn(source,'prompt_tokens_details')&&source.prompt_tokens_details!==undefined)usage.prompt_tokens_details=counters(source.prompt_tokens_details,['cached_tokens','cache_creation_tokens','cached_creation_tokens','cache_write_tokens','cache_creation_input_tokens','cache_creation_tokens_12h','text_tokens','image_tokens','audio_tokens'],{cached_tokens_details:['text_tokens','image_tokens','audio_tokens'],cache_write_tokens_details:['ttl_30m_tokens','ttl_12h_tokens']});
+  if(Object.hasOwn(source,'completion_tokens_details')&&source.completion_tokens_details!==undefined)usage.completion_tokens_details=counters(source.completion_tokens_details,['text_tokens','reasoning_tokens','image_tokens','audio_tokens','accepted_prediction_tokens','rejected_prediction_tokens']);
+  if(Object.hasOwn(source,'cache_creation')&&source.cache_creation!==undefined)usage.cache_creation=counters(source.cache_creation,['ephemeral_5m_input_tokens','ephemeral_1h_input_tokens']);
+
   return usage;
 }
 /** @param options 全部解密Go选项。 @param model 对外模型。 @param group 实际路由组。 @param userGroup 用户所属组。 @param legacy 未导入Go配置时显式预览价格。 @returns 冻结后的精确计价快照。 */
@@ -74,7 +78,7 @@ function weighted(amount:number,rate:string):Decimal{return multiply(decimal(amo
 function expressionTokens(snapshot:PriceSnapshot,usage:PricingUsage):Partial<Record<TokenVariable,number>> {
   const compiled=compileBillingExpression(snapshot.expression??'');if(compiled.status!=='ready')throw new Error('Invalid billing expression');
   const used=compiled.variables,details=usage.prompt_tokens_details??{},output=usage.completion_tokens_details??{},anthropic=usage.usage_semantic==='anthropic';
-  const cr=usage.cache_read_input_tokens??details.cached_tokens??0,totalCreation=usage.cache_creation_input_tokens??Math.max(details.cache_creation_tokens??0,details.cached_creation_tokens??0,details.cache_write_tokens??0,details.cache_creation_input_tokens??0),cc1h=usage.cache_creation?.ephemeral_1h_input_tokens??0,cc12h=Math.min(details.cache_creation_tokens_12h??details.cache_write_tokens_details?.ttl_12h_tokens??0,totalCreation) ;
+  const cr=usage.cache_read_input_tokens??details.cached_tokens??0,totalCreation=usage.cache_creation_input_tokens??Math.max(details.cache_creation_tokens??0,details.cached_creation_tokens??0,details.cache_write_tokens??0,details.cache_creation_input_tokens??0),cc1h=usage.cache_creation?.ephemeral_1h_input_tokens??usage.claude_cache_creation_1_h_tokens??0,cc12h=Math.min(details.cache_creation_tokens_12h??details.cache_write_tokens_details?.ttl_12h_tokens??0,totalCreation) ;
   const tokens:Partial<Record<TokenVariable,number>>={p:usage.prompt_tokens,c:usage.completion_tokens,len:usage.prompt_tokens+(anthropic?cr+totalCreation:0),cr,cc:Math.max(0,totalCreation-(anthropic?cc1h:cc12h)),cc1h,cc12h,img:details.image_tokens??0,img_cr:details.cached_tokens_details?.image_tokens??0,img_o:output.image_tokens??0,ai:details.audio_tokens??0,ao:output.audio_tokens??0};
   // 缓存图像同时包含在缓存总量与图像总量；只在上游分类一致时拆出交集。
   if(used.has('img_cr')&&!anthropic){
@@ -120,7 +124,7 @@ export function chargePrice(snapshot:PriceSnapshot,input:PricingUsage):{quota:nu
     metadata={billing_mode:'tiered_expr',matched_tier:result.matchedTier,expression_cost:result.cost};
     // Go表达式结算直接半入，不套用旧倍率的最小1额度规则。
   }else{
-    const anthropic=usage.usage_semantic==='anthropic',cached=usage.cache_read_input_tokens??details.cached_tokens??0,creation=usage.cache_creation_input_tokens??Math.max(details.cache_creation_tokens??0,details.cached_creation_tokens??0,details.cache_write_tokens??0,details.cache_creation_input_tokens??0),oneHour=usage.cache_creation?.ephemeral_1h_input_tokens??0,longWrite=Math.min(details.cache_creation_tokens_12h??details.cache_write_tokens_details?.ttl_12h_tokens??0,creation),image=details.image_tokens??0,audio=details.audio_tokens??0;
+    const anthropic=usage.usage_semantic==='anthropic',cached=usage.cache_read_input_tokens??details.cached_tokens??0,creation=usage.cache_creation_input_tokens??Math.max(details.cache_creation_tokens??0,details.cached_creation_tokens??0,details.cache_write_tokens??0,details.cache_creation_input_tokens??0),oneHour=usage.cache_creation?.ephemeral_1h_input_tokens??usage.claude_cache_creation_1_h_tokens??0,longWrite=Math.min(details.cache_creation_tokens_12h??details.cache_write_tokens_details?.ttl_12h_tokens??0,creation),image=details.image_tokens??0,audio=details.audio_tokens??0;
     if(oneHour>creation||longWrite>creation||(!anthropic&&(cached>usage.prompt_tokens||creation>usage.prompt_tokens))||image>usage.prompt_tokens||audio>usage.prompt_tokens||(output.audio_tokens??0)>usage.completion_tokens)throw new Error('Inconsistent upstream usage');
     const base=Math.max(0,usage.prompt_tokens-(anthropic?0:cached+creation)-image-audio),outputAudio=output.audio_tokens??0;
     let tokens=add(weighted(base,'1'),weighted(cached,snapshot.cacheRatio));
@@ -143,11 +147,12 @@ export function chargePrice(snapshot:PriceSnapshot,input:PricingUsage):{quota:nu
 export function quotePrice(snapshot:PriceSnapshot,input:QuoteInput):{amount:number;snapshot:PriceSnapshot} {
   count(input.promptTokens);count(input.maxOutputTokens);
   if(snapshot.mode==='expression')return expressionBudget(snapshot,input);
-  if(snapshot.mode==='fixed')return{amount:chargePrice(snapshot,{prompt_tokens:0,completion_tokens:0}).quota,snapshot};
+  if(snapshot.mode==='fixed')return{amount:quota(multiply(multiply(decimal(snapshot.modelPrice??''),decimal(500000)),decimal(snapshot.groupRatio)),true),snapshot};
   if(snapshot.mode==='legacy')return{amount:quota(add(weighted(input.promptTokens,String(snapshot.legacyInputRate)),weighted(input.maxOutputTokens,String(snapshot.legacyOutputRate))),true),snapshot};
   // 读缓存、写缓存可重叠；各输入分类独立取上界，不把暂时的缓存折扣误当预算上限。
-  const inputMultiplier=Math.max(1,Number(snapshot.cacheRatio))+2*Number(snapshot.createCacheRatio)+Math.max(1,Number(snapshot.imageRatio))+Math.max(1,Number(snapshot.audioRatio));
-  const outputMultiplier=Math.max(Number(snapshot.completionRatio),Number(snapshot.audioRatio)*Number(snapshot.audioCompletionRatio),1);
-  const cost=multiply(multiply(add(weighted(input.promptTokens,String(inputMultiplier)),weighted(input.maxOutputTokens,String(outputMultiplier))),decimal(snapshot.modelRatio)),decimal(snapshot.groupRatio));
+  const inputMultiplier=add(add(add(decimal(Math.max(1,Number(snapshot.cacheRatio))),multiply(decimal(snapshot.createCacheRatio),decimal(2))),decimal(Math.max(1,Number(snapshot.imageRatio)))),decimal(Math.max(1,Number(snapshot.audioRatio))));
+  const outputs=[decimal(snapshot.completionRatio),multiply(decimal(snapshot.audioRatio),decimal(snapshot.audioCompletionRatio)),decimal(1)];
+  const outputMultiplier=outputs.reduce((highest,value)=>value.n*highest.d>highest.n*value.d?value:highest);
+  const cost=multiply(multiply(add(multiply(decimal(input.promptTokens),inputMultiplier),multiply(decimal(input.maxOutputTokens),outputMultiplier)),decimal(snapshot.modelRatio)),decimal(snapshot.groupRatio));
   const amount=quota(cost,true);return{amount:cost.n>0n?Math.max(1,amount):0,snapshot};
 }
