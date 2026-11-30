@@ -87,15 +87,16 @@ test('password registration and administrator creation atomically use account cr
       assert.equal((await db.query('SELECT count(*) FROM wallet_transactions WHERE creation_id=$1', [receipt.id])).rows[0].count, '1');
     });
 
-    await suite.test('invalid and deleted codes remain nonfatal; default token remains explicit 501 before creation', async () => {
+    await suite.test('invalid and deleted codes remain nonfatal; unsupported automatic default token remains 501', async () => {
       await configure({ 'payment_setting.compliance_confirmed': 'false' });
       const result = await post('/api/user/register', { username: 'unknown-ref', password, aff_code: 'bad-code' });
       assert.equal(result.body.success, true);
       const user = (await db.query("SELECT inviter_id,quota FROM users WHERE username='unknown-ref'")).rows[0];
       assert.deepEqual(user, { inviter_id: '0', quota: '11' });
+      await configure({ DefaultUseAutoGroup: 'true' });
       process.env.GENERATE_DEFAULT_TOKEN = 'true';
       try { assert.equal((await post('/api/user/register', { username: 'default-key-blocked', password })).status, 501); }
-      finally { process.env.GENERATE_DEFAULT_TOKEN = 'false'; }
+      finally { process.env.GENERATE_DEFAULT_TOKEN = 'false'; await configure({ DefaultUseAutoGroup: 'false' }); }
       assert.equal((await db.query("SELECT count(*) FROM users WHERE username='default-key-blocked'")).rows[0].count, '0');
       assert.equal((await db.query('SELECT count(*) FROM api_keys')).rows[0].count, '0');
     });

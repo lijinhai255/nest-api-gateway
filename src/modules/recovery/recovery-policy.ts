@@ -1,4 +1,5 @@
 import { HttpException, NotImplementedException } from '@nestjs/common';
+import { defaultRegistrationTokenSupported } from './default-registration-token.js';
 
 /** defaultDomains来自Go common/constants.go，只在未保存域名清单时使用。 */
 const defaultDomains = 'gmail.com,163.com,126.com,qq.com,outlook.com,hotmail.com,icloud.com,yahoo.com,foxmail.com';
@@ -27,16 +28,17 @@ export function validateAccountEmail(input: unknown, options: Record<string, str
 /**
  * 判断本轮注册的真实开关和未装配副作用；不直接授予额度或创建API Key。
  * @param options 当前加密Go选项；注册/口令注册缺省true、邮箱验证缺省false。
- * @param generateDefaultToken Go环境GENERATE_DEFAULT_TOKEN的解析结果，当前未装配默认Key生成时true明确拒绝。
+ * @param generateDefaultToken Go环境GENERATE_DEFAULT_TOKEN的解析结果。
  * @param allowBillingRewards 默认false保留未装配调用的501；仅同事务已接Billing的注册入口显式传true。
+ * @param allowDefaultToken 默认false保留未装配调用的501；真实同事务默认Key宿主接入后才显式true。
  * @returns 邮箱验证是否必须执行；其余客户端role/status/quota不得作为注册权限。
  * @throws 禁止注册为Go业务失败；未接Billing的非零奖励、默认Token、未装配Turnstile为501，不能静默忽略。
  */
-export function registrationPolicy(options: Record<string, string>, generateDefaultToken: boolean, allowBillingRewards = false): { verifyEmail: boolean } {
+export function registrationPolicy(options: Record<string, string>, generateDefaultToken: boolean, allowBillingRewards = false, allowDefaultToken = false): { verifyEmail: boolean } {
  if ((options.RegisterEnabled ?? 'true') !== 'true') recoveryError('REGISTRATION_DISABLED', 'New user registration has been disabled by administrator');
  if ((options.PasswordRegisterEnabled ?? 'true') !== 'true') recoveryError('PASSWORD_REGISTRATION_DISABLED', 'Password registration has been disabled by administrator, please use third-party account verification');
  if (!allowBillingRewards) for (const key of ['QuotaForNewUser', 'QuotaForInviter', 'QuotaForInvitee']) if (options[key] !== undefined && !/^0+$/u.test(options[key])) throw new NotImplementedException('Registration quota rewards require the Billing registration integration');
- if (generateDefaultToken) throw new NotImplementedException('Automatic registration API keys are not implemented');
+ if (generateDefaultToken && (!allowDefaultToken || !defaultRegistrationTokenSupported(options, true))) throw new NotImplementedException('Automatic default-token group routing is not implemented for this registration');
  if (options.TurnstileCheckEnabled === 'true') throw new NotImplementedException('Registration Turnstile verification is not implemented');
  return { verifyEmail: options.EmailVerificationEnabled === 'true' };
 }

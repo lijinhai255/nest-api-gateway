@@ -11,6 +11,7 @@ import { CriticalRateLimitService } from '../security/critical-rate-limit.servic
 import { normalizeEmail, recoveryError, registrationPolicy, validateAccountEmail } from './recovery-policy.js';
 import { ensureEmailAvailable, lockNormalizedEmail } from './email-ownership.js';
 import { BillingService } from '../billing/billing.service.js';
+import { issueDefaultRegistrationToken } from './default-registration-token.js';
 
 /** @param input 模板中的标题或URL；@returns HTML文本/属性安全字符串，邮件模板不得拼接原始用户文本。 */
 function escapeHtml(input: string): string { return input.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;'); }
@@ -55,13 +56,13 @@ export class RecoveryService {
   const body = object(input); const username = typeof body.username === 'string' ? body.username.trim() : ''; const password = body.password;
   if (!username || [...username].length > 20 || /[\x00-\x1f\x7f]/u.test(username) || typeof password !== 'string') recoveryError('INVALID_PARAMETERS', 'Invalid parameters');
   // options/policy先拒绝不支持副作用，避免先创建用户再发现奖励或默认Token无法执行。
-  const options = await readGoOptions(this.database, this.secrets); const generateDefault = ['1', 'true', 'TRUE', 'True', 't', 'T'].includes(process.env.GENERATE_DEFAULT_TOKEN ?? 'false'); const policy = registrationPolicy(options, generateDefault, true);
+  const options = await readGoOptions(this.database, this.secrets); const generateDefault = ['1', 'true', 'TRUE', 'True', 't', 'T'].includes(process.env.GENERATE_DEFAULT_TOKEN ?? 'false'); const policy = registrationPolicy(options, generateDefault, true, true);
   const email = policy.verifyEmail ? validateAccountEmail(body.email, options) : ''; const code = typeof body.verification_code === 'string' ? body.verification_code : '';
   if (policy.verifyEmail && !code) recoveryError('EMAIL_VERIFICATION_REQUIRED', 'Email verification is enabled, please enter email address and verification code');
   const passwordHash = await this.auth.hashPassword(password);
   await this.database.transaction(async (client) => {
    // 设置锁在邮箱锁之前；等待期间管理员关闭注册或启用奖励必须以当前值重新判断。
-   await this.billing.readAccountCreationPolicy(client, this.secrets); const current = registrationPolicy(await readGoOptions(client, this.secrets), generateDefault, true); if (current.verifyEmail !== policy.verifyEmail) recoveryError('REGISTRATION_POLICY_CHANGED', 'Registration settings changed. Please try again.');
+   await this.billing.readAccountCreationPolicy(client, this.secrets); const current = registrationPolicy(await readGoOptions(client, this.secrets), generateDefault, true, true); if (current.verifyEmail !== policy.verifyEmail) recoveryError('REGISTRATION_POLICY_CHANGED', 'Registration settings changed. Please try again.');
    await lockNormalizedEmail(client, email);
    if (email) { const verification = (await client.query("SELECT * FROM account_verifications WHERE purpose='email_verification' AND email=$1 AND code_hash=$2 AND expires_at>now() AND consumed_at IS NULL FOR UPDATE", [email, this.codeHash('email_verification', email, code)])).rows[0]; if (!verification) recoveryError('EMAIL_VERIFICATION_INVALID', 'Verification code is incorrect or has expired'); await ensureEmailAvailable(client, email); }
    if ((await client.query('SELECT id FROM users WHERE username=$1 LIMIT 1', [username])).rows[0]) recoveryError('USERNAME_TAKEN', 'Username already exists or has been deleted');
@@ -69,7 +70,10 @@ export class RecoveryService {
    const inviter = typeof body.aff_code === 'string' && body.aff_code ? (await client.query('SELECT id FROM users WHERE aff_code=$1 AND deleted_at IS NULL ORDER BY id LIMIT 1 FOR UPDATE', [body.aff_code])).rows[0] : undefined;
    // created只包含刚插入主键，quota始终0；所有正额度及aff_count变化由Billing在本事务完成。
    const created = (await client.query('INSERT INTO users(username,password_hash,display_name,email,role,status,quota,aff_code,inviter_id,setting) VALUES($1,$2,$1,$3,1,1,0,$4,$5,$6) RETURNING id', [username, passwordHash, email, randomBytes(3).toString('hex').slice(0, 4), inviter?.id ?? 0, '{}'])).rows[0]!;
-   await this.billing.applyAccountCreationCredits({ creationId: randomUUID(), userId: Number(created.id), entrypoint: 'password_signup', inviterId: inviter ? Number(inviter.id) : undefined }, client, this.secrets);
+   // creationId同时关联资金收据与可选默认Key；不把Key余额作为钱包奖励。
+   const creationId = randomUUID(), userId = Number(created.id);
+   await this.billing.applyAccountCreationCredits({ creationId, userId, entrypoint: 'password_signup', inviterId: inviter ? Number(inviter.id) : undefined }, client, this.secrets);
+   if (generateDefault) await issueDefaultRegistrationToken(this.database, client, this.secrets, { creationId, userId, enabled: true, acceptLanguage: req.get('Accept-Language') ?? '' });
    if (email) await client.query("UPDATE account_verifications SET consumed_at=now() WHERE purpose='email_verification' AND email=$1", [email]);
   });
  }
