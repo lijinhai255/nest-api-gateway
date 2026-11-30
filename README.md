@@ -16,7 +16,7 @@ NestJS 12 / TypeORM 1.1.3 / TypeScript ESM / Node.js 24 实现的 AI 网关兼�
 | 设置 | 加密持久化通用选项、秘密不读回、CAS、原Go公开内容与弱缓存、导航访问策略、真实渠道自动禁用开关；专用root会话支付声明 |
 | 钱包 | 有符号钱包、管理员精确加减/覆盖与原子journal；兑换/推广转入可部分抵债、退款结算保留负数；在线支付待实现 |
 | 目录 | 模型/厂商/预填组CRUD、搜索、引用关系、元数据同步预览/选择应用；按可用组过滤 |
-| API Key | 48字符Go凭证与Nest凭证、所有者隔离、期限/模型/分组与额度；IP白名单、可计费模型pin；自动分组及只读额度查询待补齐 |
+| API Key | 48字符Go凭证与Nest凭证、所有者隔离、期限/模型/分组与额度；IP白名单、可计费模型pin；专用只读Key用量/日志与可控owner额度；自动分组待补齐 |
 | 调用 | `/v1/models`、OpenAI纯文本普通/SSE聊天、前端Playground；真实取消、有效usage终态和测量 |
 | 持久化 | TypeORM唯一DataSource、显式EntitySchema与QueryRunner事务；SQL内容校验迁移、禁止synchronize |
 | 账务 | Go倍率/按次/表达式与缓存细分、不可变价格快照、零价请求；预留/结算/退款/未知保留，可信任务终态对账 |
@@ -26,7 +26,7 @@ NestJS 12 / TypeORM 1.1.3 / TypeScript ESM / Node.js 24 实现的 AI 网关兼�
 | 导出 | 与Go列表共享筛选/身份投影，逐行NDJSON、完成标记、每用户PG锁、只读cursor、背压/中断与故障清理 |
 | 文档 | 实际控制器生成的Swagger与OpenAPI；路由审计区分路径存在和业务验收 |
 
-**全量迁移仍在进行，本分支尚不能替换Go全部业务。** 完整委派权限、Auto分组/跨组重试、用户额度查询、自定义模型黑名单RE2、OAuth/Passkey、在线支付/订阅、其他厂商、多模态/Responses/Realtime、其余插件宿主及审计/清理等仍按[总计划](docs/superpowers/plans/2026-11-30-go-nest-full-parity.md)推进。不支持的分支明确失败，不将下载/编译过的插件冒充可执行厂商。独立Worker默认只初始化；显式 `TASK_WORKER_ENABLED=true` 才消费新任务，历史导入不会生成job或重新执行。通用Compose用 `--profile worker` 启用。
+**全量迁移仍在进行，本分支尚不能替换Go全部业务。** 完整委派权限、Auto分组/跨组重试、自定义模型黑名单RE2、OAuth/Passkey、在线支付/订阅、其他厂商、多模态/Responses/Realtime、其余插件宿主及审计/清理等仍按[总计划](docs/superpowers/plans/2026-11-30-go-nest-full-parity.md)推进。不支持的分支明确失败，不将下载/编译过的插件冒充可执行厂商。独立Worker默认只初始化；显式 `TASK_WORKER_ENABLED=true` 才消费新任务，历史导入不会生成job或重新执行。通用Compose用 `--profile worker` 启用。
 
 实际Go快照在独立对照库中保留2用户、5渠道、13令牌、356日志、13历史任务、39用量聚合和31性能桶；所有38张源表另加密存档。注册与邀请奖励在代码中已接入Billing原子收据；密码注册可按服务端开关签发一次性初始Key，auto宿主缺失时仍明确拒绝对应组合。API Key已执行原Go IP白名单、具体组可计费选择器和默认模型CRUD/精确锁定；首次Root按Go固定100M，已有Root不补发，初始化模式与marker同事务。历史导入不重发。原Go库、旧Nest库均保留，导入不重扣款、不激活原会话。线上部署进度和验证范围见[迁移基线](docs/compatibility/baseline.md)。
 
@@ -45,7 +45,7 @@ src/
   modules/
     auth/ security/            登录、会话、PAT、TOTP与单次proof
     recovery/ notifications/   注册、邮箱验证/变更、恢复与邮件传输
-    users/ api-keys/            用户与模型API Key
+    users/ api-keys/ key-usage/ 用户、模型API Key与专用只读用量
     channels/ providers/       渠道路由与厂商协议适配
     models/ catalog/ pricing/  模型目录、元数据与计价
     billing/ wallet/ redemptions/ 统一资金入口、钱包与兑换

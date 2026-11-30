@@ -231,3 +231,8 @@ a2ce704提供首次固定100M/Root User/加密模式/持久marker同事务；旧
 85d1bfb金融规则与生产根实体/共享日志投影/免费预耗设置已冻结6f9a8f63。216单测、16静态契约通过，394项PG/HTTP整轮393通过后修正仅测试的旧type1计数；相关15项、5启动烟测及fresh编译通过。新人工额度走精确BigInt和原子journal，展示/操作审计按原Go提交后best effort；负钱包充值可部分抵债，退款保留负值。新免费准入受冻结设置控制，有限Key额度耗尽仍独立拒绝。已随5c1267b部署，真实复制库金额字段逐字不变、历史bootstrap0/marker1、Worker和原Go健康；不代表管理员全部CRUD/在线支付完成。
 
 动态注册5未知已分类并做隔离Go运行时核对（11项），不以注册清单代替处理器验收。用户/委派后续按独立U0–U5计划，Go没有restore，不把enable伪称恢复。026 GitHub和专用Key usage/log仍为独立后续片。
+
+
+### 专用Key usage/log完成生产装配
+
+55371b2实现原Go readonly状态/IP/owner边界与CT限流/CORS、精确int64 JSON预算、allow_user_quota_query真才公开signed wallet、最新1000条普通日志。生产App装配及null/标量日志map修正已RED→GREEN：218单测/89项关联PG，Root35项后最终18项历史/导出/生产根与5烟测通过；不将Key只读权限用于推理。自动组/跨组重试及完整管理策略仍待后续。

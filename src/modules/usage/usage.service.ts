@@ -34,7 +34,9 @@ function visibleOther(value: string, role: number): string {
   const parser = JSON.parse as (text: string, reviver: (key: string, value: unknown, context: { source?: string }) => unknown) => Record<string, unknown>;
   const raw = (JSON as unknown as { rawJSON(value: string): unknown }).rawJSON;
   const fields = parser(value, (_key, item, context) => typeof item === 'number' && context.source ? raw(context.source) : item);
-  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) throw new Error('Invalid log metadata');
+  // Go map[string]RawMessage接受JSON null为nil map；原文应和Key日志出口一致保留。
+  if (fields === null) return value;
+  if (typeof fields !== 'object' || Array.isArray(fields) || !value.trimStart().startsWith('{')) throw new Error('Invalid log metadata');
   // changed避免无改动时重新格式化Go保存的原始字符串。
   let changed = false;
   if (role < 10) {

@@ -2,7 +2,7 @@
 
 来源是固定Go基线 `router/api-router.go:310–316,370–372`、`middleware/auth.go:459–535`、`controller/token.go:293–360`、`controller/log.go:185–203`、`model/log.go:141–173` 和 `model/log_other.go:229–280`。此模块不调用Go服务或真实厂商，不写财务数据，不使用管理会话作为Key权限。
 
-Root最终显式导入 `KeyUsageModule`；本域无SQL、无App装配变更。仅本模块两条路径启用与Go相同的CORS和CT/IP关键限流：OPTIONS在限流/认证之前204，GET先计IP桶再认证。两个接口共享既有PG CT桶，429保留Retry-After。响应禁止缓存。
+生产App已显式导入 `KeyUsageModule`；本域无SQL、无App装配变更。仅本模块两条路径启用与Go相同的CORS和CT/IP关键限流：OPTIONS在限流/认证之前204，GET先计IP桶再认证。两个接口共享既有PG CT桶，429保留Retry-After。响应禁止缓存。
 
 GET `/api/usage/token/` 返回特殊 `{code:true,message:'ok',data}`，data包含object=`token_usage`、name、total_granted、total_used、total_available、unlimited_quota、原CSV映射model_limits、model_limits_enabled、expires_at。expires_at是秒，-1映射0。remain和used各自安全，但相加合法Go int64可能超过JS安全范围；用Node24 JSON.rawJSON保留精确JSON number词法，不报假错误、不改成字符串。CSV空整体为{}，非空原项保留空白、空项和__proto__/constructor模型名。只有Key当前allow_user_quota_query=true才附user_quota `{total_available,total_used}`，wallet保留有符号值，不输出其它owner资料。
 
