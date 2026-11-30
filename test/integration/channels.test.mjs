@@ -94,7 +94,7 @@ test('channels enforce root access, encrypted persistence and working upstream r
       assert.equal(response.body.data.total, 1);
       assert.equal(response.body.data.items[0].id, channelId);
       assert.equal((await request('/api/channel?status=disabled')).body.data.total, 0);
-      assert.equal((await request('/api/channel/default_base_urls')).body.data['1'], 'https://api.openai.com/v1');
+      assert.equal((await request('/api/channel/default_base_urls')).body.data['1'], 'https://api.openai.com');
       assert.ok((await request('/api/channel/models')).body.data.some((model) => model.id === 'public-model'));
       assert.deepEqual((await request('/api/channel/models_enabled')).body.data, ['public-model', 'second']);
     });
@@ -121,10 +121,13 @@ test('channels enforce root access, encrypted persistence and working upstream r
       await channels.recordFailure(channelId, 429);
       assert.equal((await channels.get(channelId)).status, 1);
       await channels.recordFailure(channelId, 401);
-      assert.equal((await channels.get(channelId)).status, 2);
+      assert.equal((await channels.get(channelId)).status, 3);
       await channels.update(channelId, { remark: 'Keep automatic disable while editing metadata' });
-      assert.equal((await channels.get(channelId)).status, 2);
+      assert.equal((await channels.get(channelId)).status, 3);
       await assert.rejects(channels.select('public-model', 'default'), (error) => error.getStatus() === 503);
+      await channels.setStatus(channelId, 1);
+      await channels.setStatus(channelId, 2);
+      assert.equal((await channels.get(channelId)).status, 2);
       await channels.setStatus(channelId, 1);
       await channels.update(channelId, { auto_ban: 0 });
       await channels.recordFailure(channelId, 403);
@@ -159,7 +162,7 @@ test('channels enforce root access, encrypted persistence and working upstream r
       await request(`/api/channel/${secondId}`, { method: 'DELETE' });
     });
     await suite.test('unsupported security configuration fails explicitly and CRUD deletes', async () => {
-      for (const extra of [{ type: 2 }, { group: 'paid' }, { header_override: '{"Authorization":"x"}' }, { param_override: '{"model":"x"}' }, { setting: '{"proxy":"http://example.com"}' }, { setting: '{"tls_insecure_skip_verify":true}' }]) {
+      for (const extra of [{ type: 2 }, { header_override: '{"Authorization":"x"}' }, { param_override: '{"model":"x"}' }, { setting: '{"proxy":"http://example.com"}' }, { setting: '{"tls_insecure_skip_verify":true}' }]) {
         const response = await request('/api/channel', { method: 'POST', body: { mode: 'single', channel: { ...channel, ...extra } } });
         assert.equal(response.status, 501, JSON.stringify(response.body));
       }

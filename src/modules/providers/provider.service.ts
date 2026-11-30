@@ -1,34 +1,29 @@
 import { Injectable } from '@nestjs/common';
+import { UpstreamError } from './provider.errors.js';
+import { applyChannelOptions, protocolBaseUrl } from './provider.options.js';
+import { geminiRequest, geminiCompletion, geminiStream, readNativeJson } from './adapters/gemini/gemini.adapter.js';
+export { UpstreamError } from './provider.errors.js';
 
 /** 数据库渠道提供的上游配置，仅用于服务端出站请求。 */
 export interface ProviderChannel {
+  /** Go渠道类型：1 OpenAI、24 Gemini、26 Zhipu v4、45 VolcEngine；省略兼容旧OpenAI调用。 */
+  type?: number;
+  /** 渠道可服务分组，仅用于路由/诊断，不发给厂商。 */
+  groups?: string[];
+  /** 渠道系统提示词、思考展示等设置，来源为服务器持久配置。 */
+  setting?: Record<string, unknown>;
+  /** 厂商特有设置，保留Go配置并按已实现能力解释。 */
+  settings?: Record<string, unknown>;
+  /** root配置的生成参数覆盖；不允许改写模型/消息/最大预算。 */
+  param_override?: Record<string, unknown>;
+  /** OpenAI渠道服务端组织标识，不读取客户端请求头。 */
+  openai_organization?: string;
   /** 管理员配置的上游 API 前缀，可包含 /v1；请求前校验主机白名单。 */
   base_url: string;
   /** 服务端保存的上游密钥，仅写入出站 Authorization 请求头。 */
   key: string;
   /** 对外模型名到上游模型名的映射；未配置的模型原样发送。 */
   model_mapping?: Record<string, string>;
-}
-
-/** 上游错误使用固定文案，避免将 URL、响应正文和密钥带给调用方。 */
-export class UpstreamError extends Error {
-  /** 上游 HTTP 状态，网络错误为 502，超时为 504。 */
-  readonly status: number;
-  /** true 表示已收到明确 HTTP 失败响应；false 表示网络结果不确定，计费不得假定未消耗。 */
-  readonly responseReceived: boolean;
-
-  /**
-   * 创建可安全反馈给 Relay 的错误。
-   * @param status 上游状态或网关生成的网络错误状态。
-   * @param responseReceived 是否收到明确的 HTTP 失败响应；默认 false，表示出站结果不确定。
-   * @returns 新建的去敏错误。
-   */
-  constructor(status: number, responseReceived = false) {
-    super(status === 504 ? 'Upstream request timed out' : 'Upstream request failed');
-    this.name = 'UpstreamError';
-    this.status = status;
-    this.responseReceived = responseReceived;
-  }
 }
 
 /**
@@ -46,7 +41,7 @@ export function validateBaseUrl(baseUrl: string): string {
     throw new Error('Invalid upstream base URL');
   }
   // allowedHosts 来自部署配置；省略时仅开放 OpenAI，空白配置不会开放任意主机。
-  const allowedHosts = (process.env.CHANNEL_ALLOWED_HOSTS ?? 'api.openai.com')
+  const allowedHosts = (process.env.CHANNEL_ALLOWED_HOSTS ?? 'api.openai.com,generativelanguage.googleapis.com,open.bigmodel.cn,api.z.ai,api.kimi.com,ark.cn-beijing.volces.com')
     .split(',').map((host) => host.trim().toLowerCase()).filter(Boolean);
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password
     || baseUrl.includes('?') || baseUrl.includes('#') || !parsed.hostname
@@ -68,19 +63,27 @@ export class ProviderService {
    * @throws UpstreamError 上游失败、网络失败或超时；请求只执行一次。
    */
   async complete(channel: ProviderChannel, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
-    // payload 是独立的上游请求副本，避免覆盖 Relay 后续用于计费的公开模型名。
-    const payload = { ...body };
-    if (typeof body.model === 'string' && channel.model_mapping
-      && Object.hasOwn(channel.model_mapping, body.model)) {
-      payload.model = channel.model_mapping[body.model];
+    // payload 先执行Go导入的参数操作/模型映射/系统指令，原始输入保持不变。
+    const payload = applyChannelOptions(channel, body);
+    if (channel.type === 24) {
+      // model 只允许作为单个URL段，不能借模型名改变上游路径或查询。
+      const model = String(payload.model).replace(/^models\//u, '');
+      const response = await this.request(channel, '/models/' + encodeURIComponent(model) + (payload.stream === true ? ':streamGenerateContent?alt=sse' : ':generateContent'), signal, geminiRequest(payload));
+      return payload.stream === true ? geminiStream(response, model, channel.setting?.thinking_to_content === true) : geminiCompletion(response, model, channel.setting?.thinking_to_content === true);
     }
-    if (body.stream === true) {
-      // options 只保留对象字段，并强制上游发送流结束时的 usage。
-      const options = typeof body.stream_options === 'object' && body.stream_options !== null
-        && !Array.isArray(body.stream_options) ? body.stream_options : {};
+    if (channel.type === 26) {
+      if (typeof payload.top_p === 'number' && payload.top_p >= 1) payload.top_p = 0.99;
+      if (typeof payload.stop === 'string') payload.stop = [payload.stop];
+      if (payload.max_completion_tokens !== undefined) { payload.max_tokens = payload.max_completion_tokens; delete payload.max_completion_tokens; }
+      delete payload.stream_options;
+    } else if (payload.stream === true) {
+      // options 保留已验证对象字段，并强制兼容厂商发送最终usage。
+      const options = typeof payload.stream_options === 'object' && payload.stream_options !== null && !Array.isArray(payload.stream_options) ? payload.stream_options : {};
       payload.stream_options = { ...options, include_usage: true };
     }
-    return this.request(channel, '/chat/completions', signal, payload);
+    // Volc的bot模型使用独立bots路径，其余兼容API保留chat/completions。
+    const endpoint = channel.type === 45 && typeof payload.model === 'string' && payload.model.startsWith('bot') && !protocolBaseUrl(channel).endsWith('/api/coding/v3') ? '/bots/chat/completions' : '/chat/completions';
+    return this.request(channel, endpoint, signal, payload);
   }
 
   /**
@@ -91,43 +94,28 @@ export class ProviderService {
    * @throws UpstreamError 响应超限、协议非法、网络失败或超时。
    */
   async listModels(channel: ProviderChannel, signal?: AbortSignal): Promise<string[]> {
-    // response 的 body 延续 request 创建的取消和超时信号。
-    const response = await this.request(channel, '/models', signal);
-    // reader 按块读取而不是 response.json，防止超大模型列表耗尽内存。
-    const reader = response.body?.getReader();
-    if (!reader) throw new UpstreamError(502);
-    // chunks 和 total 保存不超过 2 MiB 的响应数据及已累计字节数。
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    try {
-      while (true) {
-        // chunk 是本次网络读取结果；done 为 true 表示完整响应结束。
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        total += chunk.value.byteLength;
-        if (total > 2 * 1024 * 1024) {
-          await reader.cancel();
-          throw new UpstreamError(502);
+    // ids 按首次出现顺序去重；每页和总模型数均有界，拒绝分页循环。
+    const ids = new Set<string>();
+    const pages = new Set<string>();
+    let pageToken = '';
+    for (let page = 0; page < 10; page++) {
+      const suffix = pageToken ? '/models?pageToken=' + encodeURIComponent(pageToken) : '/models';
+      const document = await readNativeJson(await this.request(channel, suffix, signal));
+      const entries = channel.type === 24 ? document.models : document.data;
+      if (!Array.isArray(entries) || entries.length > 10000) throw new UpstreamError(502);
+      for (const entry of entries) {
+        const value = entry && typeof entry === 'object' ? channel.type === 24 ? entry.name : entry.id : undefined;
+        if (typeof value === 'string' && value.trim() && value.length <= 263) {
+          const id = channel.type === 24 ? value.replace(/^models\//u, '') : value;
+          if (id.length <= 256) ids.add(id);
         }
-        chunks.push(chunk.value);
       }
-      // document 是受字节上限保护的 OpenAI 模型响应；严格要求 data 数组。
-      const document: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      if (typeof document !== 'object' || document === null || !('data' in document)
-        || !Array.isArray(document.data) || document.data.length > 10_000) throw new UpstreamError(502);
-      // ids 依据原始完整 ID 去重，忽略非字符串、空白及超过 256 字符的条目。
-      const ids = new Set<string>();
-      for (const entry of document.data) {
-        if (typeof entry === 'object' && entry !== null && typeof entry.id === 'string'
-          && entry.id.trim() && entry.id.length <= 256) ids.add(entry.id);
-      }
-      return [...ids];
-    } catch (error) {
-      if (error instanceof UpstreamError) throw error;
-      throw new UpstreamError(error instanceof Error && error.name === 'TimeoutError' ? 504 : 502);
-    } finally {
-      reader.releaseLock();
+      if (ids.size > 10000) throw new UpstreamError(502);
+      if (channel.type !== 24 || !document.nextPageToken) return [...ids];
+      if (typeof document.nextPageToken !== 'string' || document.nextPageToken.length > 2048 || pages.has(document.nextPageToken)) throw new UpstreamError(502);
+      pageToken = document.nextPageToken; pages.add(pageToken);
     }
+    throw new UpstreamError(502);
   }
 
   /**
@@ -141,7 +129,7 @@ export class ProviderService {
    */
   private async request(channel: ProviderChannel, path: string, signal?: AbortSignal, body?: Record<string, unknown>): Promise<Response> {
     // baseUrl 只来自经过精确主机校验的渠道配置。
-    const baseUrl = validateBaseUrl(channel.base_url);
+    const baseUrl = validateBaseUrl(protocolBaseUrl(channel));
     // configuredTimeout 以毫秒读取部署参数，非法值回退到 60 秒。
     const configuredTimeout = Number(process.env.UPSTREAM_TIMEOUT_MS ?? 60_000);
     // timeout 使用 Node 原生信号，无需手动定时器且持续覆盖流式响应读取。
@@ -153,7 +141,7 @@ export class ProviderService {
       // response 仅使用这里构造的 Authorization/Content-Type，绝不转发管理请求头与 Cookie。
       const response = await fetch(`${baseUrl}${path}`, {
         method: body ? 'POST' : 'GET',
-        headers: { Authorization: `Bearer ${channel.key}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { ...(channel.type === 24 ? { 'x-goog-api-key': channel.key } : { Authorization: `Bearer ${channel.key}` }), ...((channel.type === 1 || channel.type === undefined) && channel.openai_organization ? { 'OpenAI-Organization': channel.openai_organization } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
         ...(body ? { body: JSON.stringify(body) } : {}),
         redirect: 'error',
         signal: combined,

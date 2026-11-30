@@ -1,5 +1,8 @@
 import { BadGatewayException, BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { performance } from 'node:perf_hooks';
+import { channelConfigured, editableChannel, parseChannelInput, settingsSupported } from './channel.input.js';
+import { validateParameterOverrides } from '../providers/provider.options.js';
+import { chooseChannel } from './channel-selection.js';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
 import { ChannelEntity } from '../../infrastructure/database/entities/index.js';
 import { SecretsService } from '../../common/secrets.service.js';
@@ -10,9 +13,13 @@ import { ProviderService, validateBaseUrl, type ProviderChannel } from '../provi
 type ChannelRow = Record<string, unknown> & {
   /** 参数 SQL 返回 BIGINT 文本，实体 Repository 返回已验证的安全整数。 */
   id: string | number;
+  /** 已适配的Go厂商类型。 */
+  type: number;
+  /** 可服务的一个或多个Go分组。 */
+  group_names: string[];
   /** 管理员显示名称，不参与上游鉴权。 */
   name: string;
-  /** 1 启用，0 手动禁用，2 上游鉴权失败自动禁用；路由只读取启用记录。 */
+  /** 1启用，2手动禁用，3上游鉴权失败自动禁用；路由只读取启用记录。 */
   status: number;
   /** 经过主机白名单校验的上游地址。 */
   base_url: string;
@@ -23,30 +30,6 @@ type ChannelRow = Record<string, unknown> & {
   /** 已验证的模型映射、备注等非凭证元数据。 */
   payload: Input;
 };
-
-/**
- * 将 JSON 字符串配置解析为对象，空文本/null 视为空配置。
- * @param value 来自前端配置字段的 JSON 文本。
- * @returns 可校验的配置对象。
- * @throws BadRequestException 配置并非合法 JSON 对象时返回 400。
- */
-function jsonObject(value: unknown): Input {
-  if (value === undefined || value === null || value === '') return {};
-  if (typeof value !== 'string' || value.length > 32_768) throw new BadRequestException('Invalid channel JSON configuration');
-  try { return object(JSON.parse(value)); } catch { throw new BadRequestException('Invalid channel JSON configuration'); }
-}
-
-/**
- * 判断可选配置是否表达实际能力需求；空对象/空数组/false/0 均为默认关闭。
- * @param value 来自前端的单个可选字段。
- * @returns true 表示客户端要求启用非空配置，必须支持或明确拒绝。
- */
-function configured(value: unknown): boolean {
-  if (value === undefined || value === null || value === '' || value === false || value === 0) return false;
-  if (Array.isArray(value)) return value.length > 0;
-  if (typeof value === 'object') return Object.keys(value).length > 0;
-  return true;
-}
 
 /** 渠道管理与确定性路由；不管理用户权限、额度或模型价格。 */
 @Injectable()
@@ -81,68 +64,14 @@ export class ChannelService {
     // payload 只包含 validate 明确挑选过的非凭证字段，仍逐字段输出以避免未来扩表泄密。
     const payload = row.payload;
     return {
-      id: Number(row.id), type: 1, key: '********', name: row.name, status: row.status, base_url: row.base_url,
-      models: row.models.join(','), group: 'default', priority: Number(row.priority), weight: 0,
+      id: Number(row.id), type: Number(row.type), key: '********', name: row.name, status: row.status, base_url: row.base_url,
+      models: row.models.join(','), group: row.group_names.join(','), priority: row.priority === null ? null : Number(row.priority), weight: Number(payload.weight ?? 0),
       created_time: Number(row.created_time), test_time: Number(row.test_time), response_time: Number(row.response_time),
-      balance: 0, balance_updated_time: Number(row.balance_updated_time), balance_detail: null, used_quota: 0,
-      openai_organization: '', test_model: payload.test_model ?? '', model_mapping: JSON.stringify(payload.model_mapping ?? {}),
-      status_code_mapping: '', auto_ban: payload.auto_ban ?? 1, tag: payload.tag ?? '', remark: payload.remark ?? '',
-      other: '', other_info: '', setting: '{}', settings: '{}', param_override: '', header_override: '', max_input_tokens: 0,
-      channel_info: { is_multi_key: false, multi_key_size: 0, multi_key_polling_index: 0, multi_key_mode: 'random' },
-    };
-  }
-
-  /**
-   * 校验前端渠道配置，拒绝当前不能执行的安全/厂商能力。
-   * @param input 创建或更新的前端对象，更新调用前已与旧白名单字段合并。
-   * @param existingKey 更新时可复用的旧密文；创建时省略，密钥必填。
-   * @param preserveAutomaticStatus 更新未提交 status 且旧值为 2 时允许保留自动禁用状态；默认 false。
-   * @returns 仅含可持久化字段的规范化对象；不会包含输入原文。
-   * @throws BadRequestException 输入非法；NotImplementedException 请求未支持能力。
-   */
-  private validate(input: Input, existingKey?: string, preserveAutomaticStatus = false) {
-    if (integer(input.type, 1, 1, 1000) !== 1) unsupported('Only OpenAI-compatible channel type 1 is supported');
-    if (string(input, 'group', 'default') !== 'default') unsupported('Only the default group is supported');
-    // allowed 只列出当前前端提交字段；未知非空字段不会被静默忽略。
-    const allowed = new Set(['id', 'type', 'name', 'status', 'base_url', 'key', 'models', 'group', 'priority', 'weight', 'model_mapping', 'test_model', 'tag', 'remark', 'auto_ban', 'setting', 'settings', 'other', 'other_info', 'openai_organization', 'status_code_mapping', 'param_override', 'header_override', 'max_input_tokens']);
-    for (const [field, value] of Object.entries(input)) {
-      if (!allowed.has(field) && configured(value)) unsupported(`Channel option ${field} is not supported`);
-    }
-    for (const field of ['openai_organization', 'other', 'other_info', 'weight', 'max_input_tokens']) {
-      if (configured(input[field])) unsupported(`Channel option ${field} is not supported`);
-    }
-    for (const field of ['param_override', 'header_override', 'status_code_mapping']) {
-      if (Object.keys(jsonObject(input[field])).length) unsupported(`Channel option ${field} is not supported`);
-    }
-    for (const field of ['setting', 'settings']) {
-      // options 仅接受默认关闭值；任何已开启代理/TLS跳过/插件/转换等设置都返回 501。
-      const options = jsonObject(input[field]);
-      for (const [option, value] of Object.entries(options)) if (configured(value)) unsupported(`Channel option ${option} is not supported`);
-    }
-    // baseUrl 为空时使用 OpenAI 官方默认前缀；配置仍须通过部署者的白名单。
-    let baseUrl: string;
-    try { baseUrl = validateBaseUrl(string({ base_url: input.base_url ?? '' }, 'base_url', '', 2048) || 'https://api.openai.com/v1'); }
-    catch { throw new BadRequestException('Invalid channel base URL or host not allowed'); }
-    // models 按逗号拆分并去重；不允许空白、过长或含换行的公开模型名。
-    const models = [...new Set(string(input, 'models', undefined, 32_768).split(',').map((model) => model.trim()))];
-    if (!models.length || models.length > 1000 || models.some((model) => !model || model.length > 256 || /[\r\n]/u.test(model))) throw new BadRequestException('Invalid channel models');
-    // mapping 的键和值都是单个模型 ID；禁止原型键，避免原型污染或隐藏映射。
-    const mapping = jsonObject(input.model_mapping);
-    for (const [publicModel, upstreamModel] of Object.entries(mapping)) {
-      if (!publicModel.trim() || publicModel.length > 256 || ['__proto__', 'prototype', 'constructor'].includes(publicModel)
-        || typeof upstreamModel !== 'string' || !upstreamModel.trim() || upstreamModel.length > 256) throw new BadRequestException('Invalid model mapping');
-    }
-    // key 来自创建/编辑表单；编辑时空值或固定掩码保留旧密文，绝不存入 payload。
-    const key = string({ key: input.key ?? '' }, 'key', '', 16_384);
-    if (/[\r\n]/u.test(key)) unsupported('Multi-key channels are not supported');
-    if ((!key.trim() || key === '********') && !existingKey) throw new BadRequestException('Channel key is required');
-    return {
-      name: string(input, 'name', undefined, 128), base_url: baseUrl, models,
-      status: integer(input.status, 1, 0, preserveAutomaticStatus ? 2 : 1), priority: integer(input.priority ?? undefined, 0, -2_147_483_648, 2_147_483_647),
-      key_ciphertext: !key.trim() || key === '********' ? existingKey! : this.secrets.encrypt(key),
-      payload: { model_mapping: mapping, test_model: string({ test_model: input.test_model ?? '' }, 'test_model', '', 256),
-        tag: string({ tag: input.tag ?? '' }, 'tag', '', 128), remark: string({ remark: input.remark ?? '' }, 'remark', '', 4096),
-        auto_ban: integer(input.auto_ban ?? undefined, 1, 0, 1) },
+      balance: Number(payload.balance ?? 0), balance_updated_time: Number(row.balance_updated_time), balance_detail: payload.balance_detail ?? null, used_quota: Number(payload.used_quota ?? 0),
+      openai_organization: payload.openai_organization ?? '', test_model: payload.test_model ?? '', model_mapping: JSON.stringify(payload.model_mapping ?? {}),
+      status_code_mapping: JSON.stringify(payload.status_code_mapping ?? {}), auto_ban: payload.auto_ban ?? 1, tag: payload.tag ?? '', remark: payload.remark ?? '',
+      other: payload.other ?? '', other_info: payload.other_info ?? '', setting: JSON.stringify(payload.setting ?? {}), settings: JSON.stringify(payload.settings ?? {}), param_override: JSON.stringify(payload.param_override ?? {}), header_override: JSON.stringify(payload.header_override ?? {}), max_input_tokens: Number(payload.max_input_tokens ?? 0),
+      channel_info: payload.channel_info ?? { is_multi_key: false, multi_key_size: 0, multi_key_polling_index: 0, multi_key_mode: 'random' },
     };
   }
 
@@ -153,11 +82,11 @@ export class ChannelService {
    * @throws 不支持批量/多密钥模式时返回 501，输入无效时返回 400。
    */
   async create(body: Input): Promise<{ ids: number[] }> {
-    if (body.mode !== 'single' || configured(body.multi_key_mode) || configured(body.batch_add_set_key_prefix_2_name)) unsupported('Only single-key, single-channel creation is supported');
+    if (body.mode !== 'single' || channelConfigured(body.multi_key_mode) || channelConfigured(body.batch_add_set_key_prefix_2_name)) unsupported('Only single-key, single-channel creation is supported');
     // channel 来自 HTTP body，先做严格字段校验再执行单次 INSERT。
-    const channel = this.validate(object(body.channel));
+    const channel = parseChannelInput(object(body.channel), this.secrets);
     // result 仅返回新主键，原请求正文不会进入数据库。
-    const result = await this.database.query('INSERT INTO channels(name,status,base_url,models,priority,key_ciphertext,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) RETURNING id', [channel.name, channel.status, channel.base_url, channel.models, channel.priority, channel.key_ciphertext, JSON.stringify(channel.payload)]);
+    const result = await this.database.query('INSERT INTO channels(type,name,status,base_url,models,group_names,priority,key_ciphertext,payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) RETURNING id', [channel.type, channel.name, channel.status, channel.base_url, channel.models, channel.group_names, channel.priority, channel.key_ciphertext, JSON.stringify(channel.payload)]);
     return { ids: [Number(result.rows[0]!.id)] };
   }
 
@@ -182,10 +111,9 @@ export class ChannelService {
       const old = result.rows[0];
       if (!old) throw new NotFoundException('Channel not found');
       // merged 只合并可编辑字段；统计/健康字段不从客户端接受。
-      const merged = { type: 1, name: old.name, status: old.status, base_url: old.base_url, models: old.models.join(','), group: 'default', priority: Number(old.priority),
-        model_mapping: JSON.stringify(old.payload.model_mapping ?? {}), test_model: old.payload.test_model, tag: old.payload.tag, remark: old.payload.remark, auto_ban: old.payload.auto_ban, ...input };
-      const channel = this.validate(merged, old.key_ciphertext, old.status === 2 && input.status === undefined);
-      await client.query('UPDATE channels SET name=$2,status=$3,base_url=$4,models=$5,priority=$6,key_ciphertext=$7,payload=$8::jsonb WHERE id=$1', [channelId, channel.name, channel.status, channel.base_url, channel.models, channel.priority, channel.key_ciphertext, JSON.stringify(channel.payload)]);
+      const merged = { ...editableChannel(old), ...input };
+      const channel = parseChannelInput(merged, this.secrets, old.key_ciphertext, old.status === 3 && input.status === undefined);
+      await client.query('UPDATE channels SET type=$2,name=$3,status=$4,base_url=$5,models=$6,group_names=$7,priority=$8,key_ciphertext=$9,payload=$10::jsonb WHERE id=$1', [channelId, channel.type, channel.name, channel.status, channel.base_url, channel.models, channel.group_names, channel.priority, channel.key_ciphertext, JSON.stringify({ ...old.payload, ...channel.payload })]);
       // updated 使用事务内新记录，响应不会混入并发写入的数据。
       const updated = await client.query<ChannelRow>('SELECT * FROM channels WHERE id=$1', [channelId]);
       return this.serialize(updated.rows[0]!);
@@ -195,25 +123,25 @@ export class ChannelService {
   /**
    * 持久化启用状态；后续 select 每次查询数据库，禁用立即生效。
    * @param channelId 已校验主键。
-   * @param status 0 禁用或 1 启用。
+   * @param status Go的2手动禁用或1启用，旧0作为2的兼容别名。
    * @returns true 表示记录已更新。
    */
   async setStatus(channelId: number, status: unknown): Promise<boolean> {
     // result 用受影响行数区分不存在的渠道。
-    const result = await this.database.query('UPDATE channels SET status=$2 WHERE id=$1 RETURNING id', [channelId, integer(status, -1, 0, 1)]);
+    const result = await this.database.query('UPDATE channels SET status=$2 WHERE id=$1 RETURNING id', [channelId, status === 0 ? 2 : integer(status, -1, 1, 2)]);
     if (!result.rowCount) throw new NotFoundException('Channel not found');
     return true;
   }
 
   /**
-   * 记录已确认的上游鉴权失败；仅开启 auto_ban 的启用渠道自动设为状态 2。
+   * 记录已确认的上游鉴权失败；仅开启auto_ban的启用渠道设为Go自动禁用状态3。
    * @param channelId 本次实际调用的渠道主键。
    * @param upstreamStatus 明确收到的上游 HTTP 状态；仅 401/403 触发自动禁用。
    * @returns 状态更新完成；网络未知、429、5xx、已禁用或已删除渠道均不改变状态。
    */
   async recordFailure(channelId: number, upstreamStatus: number): Promise<void> {
     if (upstreamStatus !== 401 && upstreamStatus !== 403) return;
-    await this.database.query("UPDATE channels SET status=2 WHERE id=$1 AND status=1 AND payload->>'auto_ban'='1'", [channelId]);
+    await this.database.query("UPDATE channels SET status=3,payload=payload||jsonb_build_object('other_info',jsonb_build_object('status_reason','Upstream authentication failure','status_time',$2::bigint)::text) WHERE id=$1 AND status=1 AND payload->>'auto_ban'='1'", [channelId, Math.floor(Date.now() / 1000)]);
   }
 
   /**
@@ -238,30 +166,46 @@ export class ChannelService {
     const paging = pagination(query);
     const params: unknown[] = [];
     const where: string[] = [];
-    if (query.tag_mode === 'true') unsupported('Tag grouping is not supported');
+    if (Object.values(query).some(value => typeof value !== 'string')) throw new BadRequestException('Invalid channel filter');
+    if (query.tag) { params.push(query.tag); where.push(`payload->>'tag'=$${params.length}`); }
     if (query.status) {
       // status 兼容前端 enabled/disabled 与数字字符串，其他值不隐式放宽筛选。
-      if (query.status === 'disabled') where.push('status<>1');
+      if (query.status === 'disabled' || query.status === '0') where.push('status<>1');
       else {
-        const status = ({ enabled: 1, '1': 1, '0': 0, '2': 2 } as Record<string, number>)[query.status];
+        const status = ({ enabled: 1, '1': 1, '2': 2, '3': 3 } as Record<string, number>)[query.status];
         if (status === undefined) throw new BadRequestException('Invalid channel status filter');
         params.push(status); where.push(`status=$${params.length}`);
       }
     }
-    if (query.type) { params.push(Number(query.type)); where.push(`type=$${params.length}`); }
+    if (query.type && query.type !== '-1') {
+      if (!/^\d+$/u.test(query.type)) throw new BadRequestException('Invalid channel type filter');
+      params.push(integer(Number(query.type), 0, 0, 1000)); where.push(`type=$${params.length}`);
+    }
     if (query.group) { params.push(query.group); where.push(`$${params.length}=ANY(group_names)`); }
     if (query.model) { params.push(query.model); where.push(`$${params.length}=ANY(models)`); }
-    if (query.keyword) { params.push(`%${query.keyword.slice(0, 256)}%`); where.push(`(name ILIKE $${params.length} OR id::text=$${params.length})`); }
+    if (query.keyword) { params.push(`%${query.keyword.slice(0, 256)}%`); where.push(`(name ILIKE $${params.length} OR id::text ILIKE $${params.length})`); }
     // condition 只由固定片段组成；排序字段通过白名单映射，禁止 SQL 字符串注入。
     const condition = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const sorts: Record<string, string> = { id: 'id', name: 'name', priority: 'priority', response_time: 'response_time', test_time: 'test_time' };
-    const sort = query.sort_by ? sorts[query.sort_by] : query.id_sort === 'true' ? 'id' : 'priority';
+    const sorts: Record<string, string> = { id: 'id', name: 'name', priority: 'COALESCE(priority,0)', weight: "COALESCE((payload->>'weight')::bigint,0)", response_time: 'response_time', test_time: 'test_time' };
+    const sort = query.sort_by ? sorts[query.sort_by] : query.id_sort === 'true' ? 'id' : 'COALESCE(priority,0)';
     if (!sort || (query.sort_order && !['asc', 'desc'].includes(query.sort_order))) throw new BadRequestException('Invalid channel sort');
     const direction = query.sort_order === 'asc' ? 'ASC' : 'DESC';
+    if (query.tag_mode === 'true') {
+      // Go标签模式按标签分页，再返回这些标签下全部渠道；无标签记录不进入标签页。
+      const tagCondition = `${condition}${condition ? ' AND' : 'WHERE'} COALESCE(payload->>'tag','')<>''`;
+      const total = await this.database.query(`SELECT count(DISTINCT payload->>'tag')::int AS total FROM channels ${tagCondition}`, params);
+      const selected = await this.database.query(`SELECT DISTINCT payload->>'tag' AS tag FROM channels ${tagCondition} ORDER BY tag LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, paging.page_size, paging.offset]);
+      const tags = selected.rows.map(row => row.tag);
+      const rows = await this.database.query<ChannelRow>(`SELECT * FROM channels ${tagCondition} AND payload->>'tag'=ANY($${params.length + 1}::text[]) ORDER BY payload->>'tag',${sort} ${direction},id ASC LIMIT 10001`, [...params, tags]);
+      if (rows.rows.length > 10000) throw new BadRequestException('Tag page contains too many channels');
+      const counts = await this.database.query(`SELECT type,count(*)::int AS count FROM channels ${condition} GROUP BY type`, params);
+      return { items: rows.rows.map(row => this.serialize(row)), total: total.rows[0]!.total, page: paging.page, page_size: paging.page_size, type_counts: Object.fromEntries(counts.rows.map(row => [String(row.type), row.count])) };
+    }
     // total 与 rows 使用同一筛选条件，不向查询结果输出密钥。
     const total = await this.database.query(`SELECT count(*)::int AS total FROM channels ${condition}`, params);
     const rows = await this.database.query<ChannelRow>(`SELECT * FROM channels ${condition} ORDER BY ${sort} ${direction},id ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, paging.page_size, paging.offset]);
-    return { items: rows.rows.map((row) => this.serialize(row)), total: total.rows[0]!.total, page: paging.page, page_size: paging.page_size, type_counts: { '1': total.rows[0]!.total } };
+    const counts = await this.database.query(`SELECT type,count(*)::int AS count FROM channels ${condition} GROUP BY type`, params);
+    return { items: rows.rows.map((row) => this.serialize(row)), total: total.rows[0]!.total, page: paging.page, page_size: paging.page_size, type_counts: Object.fromEntries(counts.rows.map(row => [String(row.type), row.count])) };
   }
 
   /**
@@ -277,21 +221,27 @@ export class ChannelService {
    * @returns Relay/Provider 可用的服务端配置。
    */
   private providerChannel(row: ChannelRow): ProviderChannel & { id: number; name: string } {
-    return { id: Number(row.id), name: row.name, base_url: row.base_url, key: this.secrets.decrypt(row.key_ciphertext), model_mapping: row.payload.model_mapping as Record<string, string> | undefined };
+    // 导入也可能绕过表单校验；在Relay预留之前拒绝无法执行的配置，而非出站后静默忽略。
+    settingsSupported(object(row.payload.setting ?? {}), object(row.payload.settings ?? {}), Number(row.type));
+    validateParameterOverrides(row.payload.param_override as Input | undefined, Number(row.type));
+    if (Object.keys(object(row.payload.header_override ?? {})).length) unsupported('Channel header overrides are not supported');
+    if (Object.keys(object(row.payload.status_code_mapping ?? {})).length) unsupported('Channel status code mapping is not supported');
+    return { id: Number(row.id), name: row.name, type: Number(row.type), groups: [...row.group_names], base_url: row.base_url, key: this.secrets.decrypt(row.key_ciphertext), model_mapping: row.payload.model_mapping as Record<string, string> | undefined, setting: row.payload.setting as Input | undefined, settings: row.payload.settings as Input | undefined, param_override: row.payload.param_override as Input | undefined, openai_organization: String(row.payload.openai_organization ?? '') };
   }
 
   /**
-   * 选择启用、支持模型和分组的渠道；按优先级倒序、ID 正序确定性路由。
+   * 选择启用、支持模型和分组的最高优先级层，按Go权重规则抽签。
    * @param model 调用方请求的公开模型名。
    * @param group 当前调用身份允许的分组。
    * @returns 只含渠道身份与出站配置的对象。
    * @throws ServiceUnavailableException 无可用渠道时返回 503，不尝试其他分组。
    */
-  async select(model: string, group: string): Promise<ProviderChannel & { id: number; name: string }> {
+  async select(model: string, group = 'default'): Promise<ProviderChannel & { id: number; name: string }> {
     // result 每次直接读取启用状态，不缓存已禁用的渠道。
-    const result = await this.database.query<ChannelRow>('SELECT * FROM channels WHERE status=1 AND $1=ANY(models) AND $2=ANY(group_names) ORDER BY priority DESC,id ASC LIMIT 1', [model, group]);
+    const result = await this.database.query<ChannelRow>('SELECT * FROM channels WHERE status=1 AND $1=ANY(models) AND $2=ANY(group_names) AND COALESCE(priority,0)=(SELECT max(COALESCE(priority,0)) FROM channels WHERE status=1 AND $1=ANY(models) AND $2=ANY(group_names)) ORDER BY id ASC LIMIT 10001', [model, group]);
     if (!result.rows[0]) throw new ServiceUnavailableException('No enabled channel supports this model and group');
-    return this.providerChannel(result.rows[0]);
+    if (result.rows.length > 10000) throw new ServiceUnavailableException('Channel candidate limit exceeded');
+    return this.providerChannel(chooseChannel(result.rows));
   }
 
   /**
@@ -315,6 +265,22 @@ export class ChannelService {
     // channel 必须存在；404 不被转换为上游失败。
     const channel = this.providerChannel(await this.row(channelId));
     try { return await this.provider.listModels(channel); }
+    catch { throw new BadGatewayException('Upstream model discovery failed'); }
+  }
+
+  /**
+   * 查询未保存渠道的实际模型；可在root授权下复用已有渠道凭证。
+   * @param input 草稿类型/地址/密钥，或用于复用密钥的channel_id。
+   * @returns 真实模型列表，不保存草稿且不返回凭证。
+   * @throws 输入非法400，未知渠道404，未支持能力501，上游失败502。
+   */
+  async fetchDraftModels(input: Input): Promise<string[]> {
+    // old 只按明确ID查询；空草稿key可以复用服务端密文，仍重新校验目标host。
+    const old = input.channel_id === undefined ? undefined : await this.row(integer(input.channel_id, 0, 1));
+    const candidate = parseChannelInput({ type: input.type ?? old?.type ?? 1, name: 'Model discovery draft', models: 'discovery', group: 'default', base_url: input.base_url ?? old?.base_url,
+      key: input.key ?? '', header_override: input.header_override, setting: JSON.stringify({ proxy: input.proxy ?? '' }),
+      ...((input.task_plugin_key || input.advanced_custom) ? { task_plugin_key: input.task_plugin_key, advanced_custom: input.advanced_custom } : {}) }, this.secrets, old?.key_ciphertext);
+    try { return await this.provider.listModels({ type: candidate.type, base_url: candidate.base_url, key: this.secrets.decrypt(candidate.key_ciphertext) }); }
     catch { throw new BadGatewayException('Upstream model discovery failed'); }
   }
 
