@@ -1,3 +1,5 @@
+import {readOnlyKeyAuthorization}from'./api-keys.readonly.js';
+import type{ReadOnlyKeyView}from'../key-usage/key-usage.types.js';
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, UnauthorizedException, NotImplementedException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -179,7 +181,7 @@ export class ApiKeysService {
       // key为256位CSPRNG，凭证摘要与密文之外没有明文存储；所有策略已在同事务锁下通过。
       const key = randomBytes(32).toString('base64url');
       // created只保存凭证散列/密文及已验证策略，序列化后仅返回掩码。
-      const created = await client.query('INSERT INTO api_keys(user_id,name,key_hash,key_ciphertext,status,remain_quota,unlimited_quota,expired_time,created_time,model_limits_enabled,model_limits,group_name,allow_ips,default_model) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *', [ownerId, policy.name, keyHash(`sk-${key}`), this.secrets.encrypt(key), policy.status ?? 1, policy.remain_quota, policy.unlimited_quota, policy.expired_time, Math.floor(Date.now() / 1000), policy.model_limits_enabled, policy.model_limits, policy.group, policy.allow_ips ?? '', model]);
+      const created = await client.query('INSERT INTO api_keys(user_id,name,key_hash,key_ciphertext,status,remain_quota,unlimited_quota,expired_time,created_time,model_limits_enabled,model_limits,group_name,allow_ips,default_model,allow_user_quota_query) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *', [ownerId, policy.name, keyHash(`sk-${key}`), this.secrets.encrypt(key), policy.status ?? 1, policy.remain_quota, policy.unlimited_quota, policy.expired_time, Math.floor(Date.now() / 1000), policy.model_limits_enabled, policy.model_limits, policy.group, policy.allow_ips ?? '', model,policy.allow_user_quota_query??false]);
       return this.serialize(created.rows[0]);
     });
   }
@@ -199,7 +201,6 @@ export class ApiKeysService {
       const current = await this.currentPolicyOwner(client, ownerId, actor);
       const existing = (await client.query('SELECT * FROM api_keys WHERE deleted_at IS NULL AND id=$1 AND user_id=$2 FOR UPDATE', [keyId, ownerId])).rows[0];
       if (!existing) throw new NotFoundException('Token not found');
-      if (policy.allow_user_quota_query && !existing.allow_user_quota_query) throw new NotImplementedException('Enabling user quota queries is not implemented');
       // options固定配置；model遗漏时保留；changed与Go权限变更触发条件一致。
       const options = await readGoOptions(client, this.secrets);
       const model = policy.default_model ?? String(existing.default_model ?? '');
@@ -269,7 +270,7 @@ export class ApiKeysService {
    * @throws ForbiddenException IP未授权/无法解析、模型违反默认pin或允许集合时抛出 403。
    */
   async authenticate(req: Request, model: string, flavor:'normal'|'discovery'|'readonly'='normal'): Promise<ApiKeyIdentity> {
-    const authorization = req.headers.authorization;
+    const authorization = flavor==='readonly'?`Bearer ${readOnlyKeyAuthorization(req.headers.authorization).key}`:req.headers.authorization;
     if (!authorization || !/^Bearer sk-(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9]{48})$/u.test(authorization)) throw new UnauthorizedException('Invalid API key');
     // 使用 JOIN 和显式别名，避免令牌 id/status/used_quota 覆盖用户白名单字段。
     const result = await this.database.query('SELECT u.*,k.id AS api_key_id,k.name AS api_key_name,k.group_name AS api_key_group,k.model_limits_enabled AS api_key_limits_enabled,k.model_limits AS api_key_limits,k.allow_ips AS api_key_ips,k.default_model AS api_key_default_model,k.auto_groups AS api_key_auto_groups,k.status AS api_key_status,k.expired_time AS api_key_expiry,k.remain_quota AS api_key_remaining,k.unlimited_quota AS api_key_unlimited FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.key_hash=$1 AND k.deleted_at IS NULL AND u.deleted_at IS NULL', [keyHash(authorization.slice(7))]);
@@ -317,6 +318,23 @@ export class ApiKeysService {
     this.assertModel(identity, model);
     return identity;
   }
+  /**
+   * 专用ReadOnly认证后读取最小白名单预算，不向宿主返回密码/密文/完整user身份。
+   * @param req 真实请求，来源IP不从请求体或任意header覆盖。
+   * @returns 已授权Key预算；只有当前flag真才附signed owner wallet。
+   * @throws 状态、owner、IP无效拒绝；过期/耗尽不写状态，DB坏整数不舍入。
+   */
+  async readOnlyView(req:Request):Promise<ReadOnlyKeyView>{
+    const authorization=readOnlyKeyAuthorization(req.headers.authorization);
+    const identity=await this.authenticate(req,'','readonly');
+    const row=(await this.database.query(`SELECT k.id,k.user_id,k.name,k.remain_quota,k.used_quota,k.unlimited_quota,k.expired_time,k.model_limits,k.model_limits_enabled,k.allow_user_quota_query,k.allow_ips,u.quota AS user_quota,u.used_quota AS user_used_quota FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.id=$1 AND k.user_id=$2 AND k.status<>2 AND k.deleted_at IS NULL AND u.status=1 AND u.deleted_at IS NULL`,[identity.keyId,identity.user.id])).rows[0];
+    if(!row)throw new UnauthorizedException('Invalid API key');
+    if(!keyIpAllowed(String(row.allow_ips??''),req.ip))throw new ForbiddenException('IP address is not allowed by API key');
+    /** @param field 已确认PG白名单整数。 @returns 安全数值，不改变任何额度。 */
+    const number=(field:string):number=>{const value=Number(row[field]);if(!Number.isSafeInteger(value))throw new Error('Invalid stored key usage integer');return value;};
+    return{keyId:number('id'),ownerId:number('user_id'),name:String(row.name),remainQuota:number('remain_quota'),usedQuota:number('used_quota'),unlimitedQuota:Boolean(row.unlimited_quota),expiredTime:number('expired_time'),modelLimits:String(row.model_limits),modelLimitsEnabled:Boolean(row.model_limits_enabled),authorization:{bearer:authorization.bearer,exact:authorization.exact},...(row.allow_user_quota_query?{userQuota:{total_available:number('user_quota'),total_used:number('user_used_quota')}}:{})};
+  }
+
   /**
    * 对需要新选渠道的确切模型复现Go default_model pin与原模型集合限制。
    * @param identity 已通过IP/状态/期限/组检查的入场Key身份。

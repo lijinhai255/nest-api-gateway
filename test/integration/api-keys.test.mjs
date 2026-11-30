@@ -143,7 +143,7 @@ test('API key management and relay authentication are isolated by owner and cred
     });
     await suite.test('strict inputs reject mass assignment unsafe values and unsupported security policies', async () => {
       for (const field of [{ used_quota: 2 }, { user_id: Number(second.id) }, { key_hash: 'override' }, { remain_quota: Number.MAX_SAFE_INTEGER + 1 }, { remain_quota: -1 }, { unlimited_quota: 'false' }, { name: 'x'.repeat(257) }, { model_limits_enabled: 'true' }]) assert.equal((await request('/api/token', { method: 'POST', token: root.access_token, body: { ...form, ...field } })).status, 400);
-      for (const field of [{ group: 'auto' }, { auto_groups: ['default'] }, { cross_group_retry: true }, { allow_user_quota_query: true }]) assert.equal((await request('/api/token', { method: 'POST', token: root.access_token, body: { ...form, ...field } })).status, 501);
+      for (const field of [{ group: 'auto' }, { auto_groups: ['default'] }, { cross_group_retry: true }]) assert.equal((await request('/api/token', { method: 'POST', token: root.access_token, body: { ...form, ...field } })).status, 501);
       assert.equal((await request('/api/token?status_only=true', { method: 'PUT', token: root.access_token, body: { id: keyId, status: 3 } })).status, 400);
       assert.equal((await request('/api/token?status_only=true', { method: 'PUT', token: root.access_token, body: { id: keyId, status: 2, used_quota: 999 } })).status, 400);
     });

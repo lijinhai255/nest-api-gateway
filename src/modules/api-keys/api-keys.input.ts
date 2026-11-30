@@ -21,7 +21,7 @@ export interface KeyPolicy {
   allow_ips?: string;
   /** 具体组模型锁定；非空写入需当前启用/有计费配置/允许的模型，更新遗漏保留，空串清空。 */
   default_model?: string;
-  /** 更新时可保留来源允许查询用户额度的标志，不自动提供该查询接口。 */
+  /** 明确授权专用Key usage读本人钱包；创建省略false，更新省略保留原值。 */
   allow_user_quota_query?: boolean;
   /** 只允许 1 启用或 2 禁用；普通更新省略时保持现有状态。 */
   status?: number;
@@ -69,12 +69,11 @@ export function keyPolicy(input: unknown, updating = false): KeyPolicy {
   if (group === 'auto') unsupported('Automatic group routing is not implemented');
   if (Array.isArray(autoGroups) && autoGroups.length) unsupported('Explicit automatic groups are not implemented');
   if (boolean(body, 'cross_group_retry')) unsupported('Cross-group retries are not implemented');
-  if (boolean(body, 'allow_user_quota_query') && !updating) unsupported('User quota queries through API keys are not implemented');
   const modelLimitsEnabled = boolean(body, 'model_limits_enabled');
   const models = [...new Set(string(body, 'model_limits', '', 65536).split(',').map((model) => model.trim()).filter(Boolean))];
   if (models.length > 256 || models.some((model) => model.length > 256)) throw new BadRequestException('Invalid model_limits');
   if (modelLimitsEnabled && !models.length) throw new BadRequestException('Enabled model limits must name at least one model');
-  return { name, group, allow_ips: allowIPs, ...(!updating || body.default_model !== undefined ? { default_model: defaultModel } : {}), ...(updating && body.allow_user_quota_query !== undefined ? { allow_user_quota_query: boolean(body, 'allow_user_quota_query') } : {}), remain_quota: integer(body.remain_quota), expired_time: integer(body.expired_time, -1, -1), unlimited_quota: boolean(body, 'unlimited_quota'), model_limits_enabled: modelLimitsEnabled, model_limits: models.join(','), status: updating && body.status === undefined ? undefined : integer(body.status, 1, 1, 2) };
+  return { name, group, allow_ips: allowIPs, ...(!updating || body.default_model !== undefined ? { default_model: defaultModel } : {}), ...(!updating || body.allow_user_quota_query !== undefined ? { allow_user_quota_query: boolean(body, 'allow_user_quota_query') } : {}), remain_quota: integer(body.remain_quota), expired_time: integer(body.expired_time, -1, -1), unlimited_quota: boolean(body, 'unlimited_quota'), model_limits_enabled: modelLimitsEnabled, model_limits: models.join(','), status: updating && body.status === undefined ? undefined : integer(body.status, 1, 1, 2) };
 }
 
 /**

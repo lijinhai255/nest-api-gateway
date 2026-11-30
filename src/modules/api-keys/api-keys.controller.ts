@@ -112,7 +112,7 @@ const policySchema: SchemaObject = {
             description: "Comma-separated model names with Go finite alias and routing fallbacks; not arbitrary globs",
         },
         allow_ips: { type: "string", maxLength: 8192, description: "Newline-delimited IP/CIDR rules; empty means unrestricted; invalid nonempty entries never match" },
-        allow_user_quota_query: { type: "boolean", enum: [false] },
+        allow_user_quota_query: { type: "boolean", default:false, description:"Permit this key to read the owner wallet through /api/usage/token/" },
     },
 };
 /** 批量请求最多 100 个唯一正整数 ID，整批拥有才执行。 */
@@ -288,7 +288,7 @@ export class ApiKeysController {
                         default_model: { type: "string", maxLength: 256, description: "Omit to preserve; empty clears; changed model and narrowed permissions revalidate billable options" },
                         allow_user_quota_query: {
                             type: "boolean",
-                            description: "Existing imported value may be preserved or disabled",
+                            description: "Permit owner wallet queries; omit to preserve, false disables",
                         },
                     },
                 },

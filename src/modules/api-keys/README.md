@@ -14,7 +14,7 @@
 
 支持 name(1–256字符)、status(1/2)、非负安全整数 remain_quota、expired_time(-1永久或安全整数秒)、unlimited_quota、CSV模型限制和具体组。省略/空组继承当前用户组；具体组按实时UserUsableGroups、特殊增删、用户所属组与倍率策略授权，root角色不绕过。前端默认 auto_groups=[]/null、cross_group_retry=false、default_model=''、allow_ips=''、allow_user_quota_query=false 兼容。IP限制和可计费default_model支持CRUD：非空pin必须属于当前具体组、启用渠道、Go计费配置和模型限制的交集；更新遗漏pin保留、空串清除，改变组或模型限制时重验保留pin。不合法pin沿用Go HTTP200/`success:false`业务失败，不能只看HTTP状态。写入按设置锁→当前actor/用户锁→本人Key→渠道共享锁重验，禁用用户/撤销会话、改组或并发禁用渠道不得沿用入场旧快照；不改用户钱包或消费计数。
 
-Auto分组、跨组重试、启用用户余额查询、新项目发现端点仍未实现：前两者与新启用查询明确501。导入allow_user_quota_query原值可保留或关闭。模型限制复现Go有限别名/显式修饰符及legacy reasoning路由归一，default_model本身始终exact。自定义thinking blacklist中的`re:`条目目前缺少有界Go RE2执行器；只有需要归一fallback且触及该配置时明确501，exact命中不受影响，不在Node执行无界用户正则。类型非法和只读字段（user_id、used_quota、key_hash等）400，不能借表单批量赋值修改。
+Auto分组、跨组重试、新项目发现端点仍未实现：前两者明确501。allow_user_quota_query支持strict boolean创建/修改；创建省略false，更新省略保留，仅由KeyUsageModule专用接口解释。模型限制复现Go有限别名/显式修饰符及legacy reasoning路由归一，default_model本身始终exact。自定义thinking blacklist中的`re:`条目目前缺少有界Go RE2执行器；只有需要归一fallback且触及该配置时明确501，exact命中不受影响，不在Node执行无界用户正则。类型非法和只读字段（user_id、used_quota、key_hash等）400，不能借表单批量赋值修改。
 
 OpenAPI 声明请求/响应字段及 session Bearer。安全边界参考 [OWASP REST Security](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html)（管理端与 API Key 区分、秘密不暴露）、[Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)（逐请求 owner 校验、默认拒绝）。验证使用 `test/integration/api-keys.test.mjs` 的随机 PostgreSQL schema 与隔离构建目录，绝不使用 public 表作 fixtures。
 
@@ -27,4 +27,4 @@ IP清洗/匹配复现Go `model/token.go:GetIpLimits` 与 `common/ip.go:IsIpInCID
 具体组/可计费pin专属验证：`test/unit/api-key-project-policy.test.mjs`、`test/integration/api-key-project-policy.test.mjs`。真实HTTP/PG覆盖价格存在性、组继承/撤权、选择器与SDK列表别名、精确pin、权限缩小、用户/组/渠道行锁竞态；所有上游均为样本，不发真实付费请求。
 
 
-025补齐普通TokenAuth：模型列表、既有任务GET/native status及无签名产物请求同样要求status=1、expiry=-1或expiry>=当前整秒，以及unlimited或remain_quota>0。到期/耗尽普通认证采用条件UPDATE标记3/4，失败标记不放行；discovery同条件拒绝但不写状态。authenticate第三内部参数readonly仅供原Go专用只读合同，允许3/4和过期，但仍拒显式禁用、已删除或禁用owner及未授权IP；现有模型/任务路由全部保持默认normal，不将GET一概放宽。签名产物capability使用独立route/owner校验，不被Key额度规则误伤。该helper不宣称尚未注册的/api/usage/token或/api/log/token已实现。
+025补齐普通TokenAuth：模型列表、既有任务GET/native status及无签名产物请求同样要求status=1、expiry=-1或expiry>=当前整秒，以及unlimited或remain_quota>0。到期/耗尽普通认证采用条件UPDATE标记3/4，失败标记不放行；discovery同条件拒绝但不写状态。authenticate第三内部参数readonly仅供原Go专用只读合同，允许3/4和过期，但仍拒显式禁用、已删除或禁用owner及未授权IP；现有模型/任务路由全部保持默认normal，不将GET一概放宽。签名产物capability使用独立route/owner校验，不被Key额度规则误伤。KeyUsageModule提供/api/usage/token/及/api/log/token专用闭环，最终由根模块显式装配；普通模型/任务入口不使用readonly。
