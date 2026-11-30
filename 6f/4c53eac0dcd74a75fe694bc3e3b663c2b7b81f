@@ -1,0 +1,23 @@
+test/integration/auth-role-priority.test.mjs
+  s_e6eaad37b04dd0::t_8412c65f34dc17 1-36
+src/modules/auth/auth.service.ts
+  s_e6eaad37b04dd0::t_19f626178fd932 16,550,554-555,559,569,594
+src/modules/security/access-token-auth.ts
+  s_e6eaad37b04dd0::t_9d6e1a5958b53b 8-17,23,26-27,33-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6f4c53eac0dcd74a75fe694bc3e3b663c2b7b81f",
+  "prompts": {},
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
