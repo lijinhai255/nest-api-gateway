@@ -3,6 +3,7 @@ import {
     ConflictException,
     ForbiddenException,
     Injectable,
+    Logger,
     NotFoundException,
     UnauthorizedException,
     type OnModuleInit,
@@ -17,7 +18,7 @@ import { assertMinimumRole, authenticatePersonalToken } from "../security/access
 import { CriticalRateLimitService } from "../security/critical-rate-limit.service.js";
 import { factorError, TwoFactorService } from "../security/two-factor.service.js";
 import { normalizeScopeNames } from "../security/access-token-policy.js";
-import type { AuthBundle, AuthContext, GatewayUser } from "./auth.types.js";
+import type { AuthBundle, AuthContext, GatewayUser, SecurityActorIdentity } from "./auth.types.js";
 import { verifyAccountPassword, hashGoAccountPassword } from "./account-password.js";
 import { normalizeEmail } from "../recovery/recovery-policy.js";
 import { BillingService } from "../billing/billing.service.js";
@@ -27,10 +28,14 @@ import { lockGithubSubjects, migrateGithubIdentity } from "../oauth/github-ident
 import { AccountMailService } from "../notifications/account-mail.service.js";
 import { AuditWriterService, auditActorFacts, auditRequestFacts, type AuditRequestFacts } from "../audit-storage/audit-writer.service.js";
 import { captureSecurityAudit, loginAuditEvent, securityAuditEvent, securityAuditFailure, type SecurityAuditFacts, type AuthAuditAction } from "./auth-audit.js";
+import {AccountLifecycleService} from '../account-lifecycle/account-lifecycle.service.js';
+import {AccountLifecycleBusinessError} from '../account-lifecycle/account-lifecycle.policy.js';
 import { AuthorizationService } from "../authorization/authorization.service.js";
 
 /** accessLifetime 是访问凭证有效期，单位秒。 */
 const accessLifetime = 600;
+/** 只记录兼容审计故障固定消息，不输出账户/凭证/driver原文。 */
+const authAuditLogger=new Logger('AuthService');
 /** sessionLifetime 是登录会话最长有效期，单位秒。 */
 const sessionLifetime = 30 * 24 * 60 * 60;
 /** supportedScopes 只枚举当前业务实际消费的 proof 范围。 */
@@ -133,6 +138,7 @@ export class AuthService implements OnModuleInit {
      * @param mail 共享唯一账号邮件服务，绑定/迁移提交后才发送通知。
      * @param authorization 无进程权限缓存的当前规则读取器，公开投影不取得策略锁。
      * @param audit 独立DB-only GoAudit writer；业务提交后await一次best-effort，不反向影响业务。
+     * @param lifecycle 无Auth反向依赖的统一删除内核；只在proof后执行同池生命周期。
      * @throws PUBLIC_ORIGIN 缺失或不是标准 HTTP(S) origin 时阻止启动。
      */
     constructor(
@@ -144,6 +150,7 @@ export class AuthService implements OnModuleInit {
         private readonly mail: AccountMailService,
         private readonly authorization: AuthorizationService,
         private readonly audit: AuditWriterService,
+        private readonly lifecycle:AccountLifecycleService,
     ) {
         // configuredOrigin 来自环境，仅允许一个精确浏览器来源。
         const configuredOrigin = process.env.PUBLIC_ORIGIN;
@@ -484,23 +491,20 @@ export class AuthService implements OnModuleInit {
         // refresh 是 Cookie 明文，只用于摘要查询和本次轮换，不写日志。
         const refresh = this.refreshCookie(req);
         if (!refresh) throw new UnauthorizedException("Authentication required");
-        // issued 仅在撤销旧会话和创建新会话都提交后返回。
-        const issued = await this.database.transaction(async (client) => {
-            // result 使用行锁保证同一 refresh 仅能成功轮换一次。
-            const result = await client.query(
-                "SELECT u.*,s.id AS session_id,s.expires_at,s.login_method AS session_login_method FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.refresh_hash=$1 AND NOT s.revoked AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL AND s.user_auth_version=u.auth_version FOR UPDATE OF s",
-                [digest(refresh)],
-            );
-            const row = result.rows[0];
-            if (!row) throw new UnauthorizedException("Authentication required");
-            if (req.headers["x-auth-session"] !== undefined && req.headers["x-auth-session"] !== row.session_id)
-                throw new ConflictException({
-                    success: false,
-                    code: "AUTH_SESSION_MISMATCH",
-                    message: "Authentication session changed",
-                });
-            await client.query("UPDATE auth_sessions SET revoked=true WHERE id=$1", [row.session_id]);
-            return this.issueSession(client, req, row, row.expires_at as Date);
+        // preview只定位owner，不授予刷新；先锁当前user，再锁旧session，避免与删除user→session反序。
+        const preview=(await this.database.query('SELECT user_id FROM auth_sessions WHERE refresh_hash=$1',[digest(refresh)])).rows[0];
+        if(!preview)throw new UnauthorizedException("Authentication required");
+        const issued=await this.database.transaction(async client=>{
+            const user=(await client.query('SELECT * FROM users WHERE id=$1 AND status=1 AND deleted_at IS NULL FOR UPDATE',[preview.user_id])).rows[0];
+            if(!user)throw new UnauthorizedException("Authentication required");
+            const session=(await client.query('SELECT * FROM auth_sessions WHERE refresh_hash=$1 AND user_id=$2 AND NOT revoked AND expires_at>clock_timestamp() AND user_auth_version=$3 FOR UPDATE',[digest(refresh),user.id,user.auth_version])).rows[0];
+            if(!session)throw new UnauthorizedException("Authentication required");
+            // WHERE可能在行锁等待前求值，锁后实时时钟再验绝对期限；access过期仍可合法refresh。
+            if((await client.query('SELECT 1 FROM auth_sessions WHERE id=$1 AND expires_at>clock_timestamp()',[session.id])).rowCount!==1)throw new UnauthorizedException("Authentication required");
+            if(req.headers['x-auth-session']!==undefined&&req.headers['x-auth-session']!==session.id)throw new ConflictException({success:false,code:'AUTH_SESSION_MISMATCH',message:'Authentication session changed'});
+            const revoked=await client.query('UPDATE auth_sessions SET revoked=true WHERE id=$1 RETURNING id',[session.id]);
+            if(revoked.rowCount!==1)throw new Error('Refresh session was not revoked');
+            return this.issueSession(client,req,{...user,session_login_method:session.login_method},session.expires_at as Date);
         });
         this.writeCookies(response, issued.refresh, issued.bundle.session.expires_at);
         return issued.bundle;
@@ -653,8 +657,12 @@ export class AuthService implements OnModuleInit {
         // proof 为高熵单次凭证，expiresAt 是一分钟有效期。
         const proof = randomBytes(32).toString("base64url");
         const expiresAt = Math.floor(Date.now() / 1000) + 60;
-        await this.database.query(
-            "INSERT INTO auth_proofs(proof_hash,user_id,session_id,scope,context_json,expires_at,access_token_id,user_auth_version,method) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        await this.database.transaction(async client=>{
+            // 不在因素验证期间持user锁；但最终INSERT必须在当前user/原credential重验之后。
+            const current=await this.assertSecurityActor(client,auth);
+            this.assertProofRole(Number(current.role),input.scope as string);
+            const inserted=await client.query(
+            "INSERT INTO auth_proofs(proof_hash,user_id,session_id,scope,context_json,expires_at,access_token_id,user_auth_version,method) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING proof_hash",
             [
                 digest(proof),
                 auth.user.id,
@@ -667,6 +675,8 @@ export class AuthService implements OnModuleInit {
                 input.method,
             ],
         );
+            if(inserted.rowCount!==1||inserted.rows.length!==1||inserted.rows[0]?.proof_hash!==digest(proof))throw new Error('Security proof was not persisted');
+        });
         await this.recordSecurityAudit(auditFacts, "user.security_verify", {method: input.method, scope: input.scope});
         return { proof_token: proof, expires_at: expiresAt, method: input.method, scope: input.scope };
     }
@@ -781,16 +791,21 @@ export class AuthService implements OnModuleInit {
                       : "user:write";
             if (!identity.scopes?.includes(required)) throw new ForbiddenException("Access token scope is insufficient");
         }
+        this.assertProofRole(identity.user.role,scope);
+        return identity;
+    }
+
+    /** @param role 已由服务器验证的当前系统角色。 @param scope 原支持的精确proof范围。 @returns 原Go角色前置要求通过；不查矩阵或新增PAT动态scope。 */
+    private assertProofRole(role:number,scope:string):void{
         if (
             !scope.startsWith("account.") &&
             !scope.startsWith("2fa.") &&
             !scope.startsWith("access_token.") &&
-            (scope.startsWith("admin.user.") ? identity.user.role < 10 : identity.user.role !== 100)
+            (scope.startsWith("admin.user.") ? role < 10 : role !== 100)
         )
             throw new ForbiddenException("Root permission required");
-        if (scope === "account.delete" && identity.user.role === 100)
+        if (scope === "account.delete" && role === 100)
             factorError("SECURITY_ACTION_FORBIDDEN", "You do not have permission to perform this action.", 403);
-        return identity;
     }
 
     /**
@@ -831,6 +846,8 @@ export class AuthService implements OnModuleInit {
         const identity = await this.requireBrowserUser(req);
         if (typeof sid !== "string" || !sid.trim() || sid.length > 128) throw new BadRequestException("Session id is required");
         const row = await this.database.transaction(async (client) => {
+            // user/原credential先行，随后session写及兼容审计FK不会与生命周期user→session形成环。
+            await this.assertSecurityActor(client,identity);
             const revoked = await client.query(
                 "UPDATE auth_sessions SET revoked=true WHERE id=$1 AND user_id=$2 AND NOT revoked RETURNING refresh_hash",
                 [sid, identity.user.id],
@@ -851,6 +868,8 @@ export class AuthService implements OnModuleInit {
     async revokeOtherSessions(req: Request) {
         const identity = await this.requireBrowserUser(req);
         return this.database.transaction(async (client) => {
+            // 与指定sid撤销同序：先锁当前owner/原credential，再修改其它会话及其审计。
+            await this.assertSecurityActor(client,identity);
             const result = await client.query(
                 "UPDATE auth_sessions SET revoked=true WHERE user_id=$1 AND id<>$2 AND NOT revoked AND expires_at>now()",
                 [identity.user.id, identity.sessionId],
@@ -881,7 +900,7 @@ export class AuthService implements OnModuleInit {
      * @returns 当前用户及原浏览器过期时间/login_method（PAT 无此字段）；不创建用户或资金。
      * @throws 当前状态/认证版本/scope/凭证失效或锁等待后已到期时401，调用事务不得继续敏感副作用。
      */
-    async assertSecurityActor(client: SqlTransaction, identity: AuthContext) {
+    async assertSecurityActor(client: SqlTransaction, identity: SecurityActorIdentity) {
         // personalToken固定凭证类型；userId/credentialId为原用户及session/PAT主键，首次await前冻结供两次SQL一致使用。
         const personalToken = identity.credentialKind === "access_token";
         const userId = identity.user.id, credentialId = personalToken ? identity.accessTokenId : identity.sessionId;
@@ -1156,7 +1175,7 @@ export class AuthService implements OnModuleInit {
     }
 
     /**
-     * 普通账号经 account.delete proof 后软删除并失效所有会话及模型Key。
+     * 普通账号经 account.delete proof 后软删除并撤会话/PAT；模型Key完整保留但owner认证失效。
      * @param req 本人的当前会话和单次 proof。
      * @param response 成功后清理本人 Cookie。
      * @returns 事务提交后完成；root 始终拒绝注销。
@@ -1166,34 +1185,19 @@ export class AuthService implements OnModuleInit {
         const identity = await this.requireUser(req);
         const auditFacts = {...captureSecurityAudit(req,identity,"/api/user/self"),request:requestFacts};
         try {
-        if (identity.user.role === 100)
-            throw new BadRequestException({
-                code: "ROOT_ACCOUNT_DELETE_FORBIDDEN",
-                message: "Cannot delete super administrator account",
-            });
-        await this.consumeProof(req, "account.delete", {});
-        const revoked = await this.database.transaction(async (client) => {
-            // 事务内重验并锁定身份；不能让已被密码轮换撤销的旧会话完成注销。
-            await this.assertSecurityActor(client, identity);
-            const result = await client.query(
-                "UPDATE users SET deleted_at=now(),auth_version=auth_version+1 WHERE id=$1 AND role<>100 AND deleted_at IS NULL RETURNING id",
-                [identity.user.id],
-            );
-            if (!result.rows[0]) throw new ConflictException("Account security state changed");
-            await client.query("UPDATE auth_sessions SET revoked=true WHERE user_id=$1", [identity.user.id]);
-            await client.query("UPDATE api_keys SET deleted_at=now() WHERE user_id=$1 AND deleted_at IS NULL", [
-                identity.user.id,
-            ]);
-            const deletedTokens = await client.query("DELETE FROM user_access_tokens WHERE user_id=$1 RETURNING id", [identity.user.id]);
-            await client.query("INSERT INTO security_audit_events(user_id,event_key) VALUES($1,'user.account_delete')", [
-                identity.user.id,
-            ]);
-            return deletedTokens.rowCount;
-        });
-        await this.recordSecurityAudit(auditFacts,"user.account_delete",{success:true,revoked_access_tokens:revoked});
-        if (identity.credentialKind !== "access_token") this.clearCookies(response);
+        // proof方法先决定Root SECURITY_ACTION_FORBIDDEN/403；不能用Core业务错误提前覆盖。
+        const authorized=await this.consumeProof(req,"account.delete",{});
+        const deleted=await this.lifecycle.execute({entry:'self',targetId:authorized.user.id,identity:authorized},(client,frozen)=>this.assertSecurityActor(client,frozen));
+        // 生命周期已经提交，兼容审计故障不得把真实注销报成可重试失败。
+        try{
+            const recorded=await this.database.query("INSERT INTO security_audit_events(user_id,event_key)VALUES($1,'user.account_delete') RETURNING id",[identity.user.id]);
+            if(recorded.rowCount!==1||recorded.rows.length!==1)throw new Error('Account deletion audit was not stored');
+        }catch{authAuditLogger.warn('Account deletion compatibility audit could not be stored');}
+        await this.recordSecurityAudit(auditFacts,"user.account_delete",{success:true,revoked_access_tokens:deleted.revokedAccessTokens});
+        // Go成功后无条件清现有refresh Cookie，PAT仅收到expired cookie，绝不mint浏览器身份。
+        this.clearCookies(response);
         } catch(error) {
-            const failure = securityAuditFailure(error);
+            const failure:{status:number;code?:string}=error instanceof AccountLifecycleBusinessError?{status:200}:securityAuditFailure(error);
             await this.recordSecurityAudit(auditFacts,"user.account_delete",{success:false,...(failure.code?{code:failure.code}:{})},failure.status);
             throw error;
         }

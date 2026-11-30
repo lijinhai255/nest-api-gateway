@@ -265,7 +265,7 @@ export class GithubOAuthService {
             if (!Number.isSafeInteger(id) || id < 1)
                 throw new Error('User sequence limit exceeded');
             const username = attempt === 0 && Buffer.byteLength(profile.login) <= 20 ? profile.login : `github_${id}`;
-            user = (await tx.query("INSERT INTO users(id,username,password_hash,display_name,email,role,status,quota,aff_code,inviter_id,setting)VALUES($1,$2,'',$3,$4,1,1,0,$5,$6,$7)ON CONFLICT(username)DO NOTHING RETURNING *", [id, username, profile.displayName || profile.login || 'GitHub User', email, affiliateCode, inviter?.id ?? 0, preferences])).rows[0];
+            user = (await tx.query("INSERT INTO users(id,username,password_hash,display_name,email,role,status,quota,aff_code,inviter_id,setting)VALUES($1,$2,'',$3,$4,1,1,0,$5,$6,$7)ON CONFLICT(username) WHERE purged_at IS NULL DO NOTHING RETURNING *", [id, username, profile.displayName || profile.login || 'GitHub User', email, affiliateCode, inviter?.id ?? 0, preferences])).rows[0];
         }
         if (!user)
             oauthError('OAUTH_USERNAME_UNAVAILABLE', 'Unable to allocate an available username');
@@ -278,7 +278,7 @@ export class GithubOAuthService {
         return { user: createdUser, facts: { method: 'github' } as PrimaryLoginFacts, migrated: false, expectedNewPreferences: preferences };
     }
     /** @param tx 当前provider锁事务。 @param id 唯一owner。 @returns 活跃且锁定用户，软删/禁用不重建。 */
-    private async activeUser(tx: SqlTransaction, id: number) { const user = (await tx.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [id])).rows[0]; if (!user || user.deleted_at)
+    private async activeUser(tx: SqlTransaction, id: number) { const user = (await tx.query('SELECT * FROM users WHERE id=$1 AND purged_at IS NULL FOR UPDATE', [id])).rows[0]; if (!user || user.deleted_at)
         oauthError('OAUTH_USER_DELETED', 'User has been deleted'); if (user.status !== 1)
         oauthError('OAUTH_USER_DISABLED', 'User has been banned'); return user; }
     /**

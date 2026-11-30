@@ -126,12 +126,19 @@ test('aborts outbound requests on client disconnect or timeout', { skip: !adapte
   delete process.env.UPSTREAM_TIMEOUT_MS;
 });
 
-test('keeps timeout and client cancellation active after SSE response headers', { skip: !adapter.ProviderService }, async () => {
-  process.env.UPSTREAM_TIMEOUT_MS = '50';
+test('keeps timeout and client cancellation active after SSE response headers', { skip: !adapter.ProviderService, timeout: 5000 }, async context => {
+  // previous恢复原预算；timeout在真实HTTP响应头到达后触发，避免CPU调度把用例变成握手超时。
+  const previous=process.env.UPSTREAM_TIMEOUT_MS,timeout=new AbortController();
+  const clock=context.mock.method(AbortSignal,'timeout',milliseconds=>{assert.equal(milliseconds,50);return timeout.signal;});
   const service = new adapter.ProviderService();
-  const response = await service.complete({ base_url: `${baseUrl}/streamslow`, key: 'fixture' }, { model: 'test', stream: true });
-  await assert.rejects(response.text());
-  delete process.env.UPSTREAM_TIMEOUT_MS;
+  try{
+    process.env.UPSTREAM_TIMEOUT_MS='50';
+    const response=await service.complete({base_url:`${baseUrl}/streamslow`,key:'fixture'},{model:'test',stream:true});
+    assert.equal(response.status,200);
+    // reading已开始消费真实未结束SSE；这里只控制超时信号，fetch/流/取消均用实际实现。
+    const reading=response.text();timeout.abort(new DOMException('Synthetic deadline elapsed','TimeoutError'));
+    await assert.rejects(reading);
+  }finally{clock.mock.restore();if(previous===undefined)delete process.env.UPSTREAM_TIMEOUT_MS;else process.env.UPSTREAM_TIMEOUT_MS=previous;}
   const controller = new AbortController();
   const cancelledResponse = await service.complete({ base_url: `${baseUrl}/streamslow`, key: 'fixture' }, { model: 'test', stream: true }, controller.signal);
   controller.abort();

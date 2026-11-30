@@ -26,7 +26,8 @@ export class TaskHistoryService {
   for (const [field, operator] of [['start_timestamp', '>='], ['end_timestamp', '<=']]) if (/^-?\d+$/u.test(query[field] ?? '') && Number.isSafeInteger(Number(query[field])) && Number(query[field]) !== 0) bind(`t.submit_time${operator}`, Number(query[field]));
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const count = Number((await this.database.query(`SELECT count(*)::text AS count FROM task_history t ${clause}`, params)).rows[0]!.count);
-  const rows = (await this.database.query(`SELECT t.*,u.username FROM task_history t LEFT JOIN users u ON u.id=t.user_id ${clause} ORDER BY t.id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, page.page_size, page.offset])).rows;
+  // rows保留删除前任务；Go按scoped用户缓存补名，软删除及金融空壳均不能再补用户名。
+  const rows = (await this.database.query(`SELECT t.*,u.username FROM task_history t LEFT JOIN users u ON u.id=t.user_id AND u.deleted_at IS NULL ${clause} ORDER BY t.id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, page.page_size, page.offset])).rows;
   return { page: page.page, page_size: page.page_size, total: count, items: rows.map((row) => this.project(row, self ? 1 : viewer.role, !self)) };
  }
  /** @param row 来源任务和用户名。 @param role 实际视图角色。 @param fillUser 是否管理端用户名。 @returns Go TaskDto白名单，绝不包含key/完整private_data/data。 */

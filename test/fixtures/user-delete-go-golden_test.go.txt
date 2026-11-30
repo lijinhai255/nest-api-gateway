@@ -1,0 +1,73 @@
+package controller
+
+import (
+ "encoding/json"
+ "fmt"
+ "net/http/httptest"
+ "os"
+ "strconv"
+ "strings"
+ "testing"
+
+ "github.com/QuantumNous/new-api/common"
+ "github.com/QuantumNous/new-api/i18n"
+ "github.com/QuantumNous/new-api/model"
+ "github.com/QuantumNous/new-api/service"
+ "github.com/gin-gonic/gin"
+ "github.com/glebarez/sqlite"
+ "github.com/stretchr/testify/require"
+ "gorm.io/gorm"
+ "gorm.io/gorm/logger"
+)
+
+// TestU4DeleteGolden仅调用固定原生产函数、SQLite与无listen Gin recorder；不连接外部服务。
+func TestU4DeleteGolden(t *testing.T) {
+ require.Nil(t,model.DB);require.Nil(t,model.LOG_DB)
+ common.RedisEnabled=false;common.MemoryCacheEnabled=false;common.PasswordLoginEnabled=true;common.SessionSecret="u4-synthetic-only-session-secret-32characters"
+ common.SetDatabaseTypes(common.DatabaseTypeSQLite,common.DatabaseTypeSQLite);gin.SetMode(gin.TestMode);require.NoError(t,i18n.Init())
+ db,err:=gorm.Open(sqlite.Open(":memory:"),&gorm.Config{Logger:logger.Default.LogMode(logger.Silent)});require.NoError(t,err)
+ sqlDB,err:=db.DB();require.NoError(t,err);sqlDB.SetMaxOpenConns(1);defer sqlDB.Close()
+ model.DB=db;model.LOG_DB=db;defer func(){model.DB=nil;model.LOG_DB=nil}()
+ require.NoError(t,db.AutoMigrate(&model.User{},&model.UserSession{},&model.UserAccessToken{},&model.AuthFlow{},&model.TwoFA{},&model.TwoFABackupCode{},&model.PasskeyCredential{},&model.UserOAuthBinding{},&model.ExternalIdentityClaim{},&model.Token{},&model.AuditLog{}))
+ results:=[]map[string]any{}
+ newUser:=func(name string,role int)*model.User{u:=&model.User{Username:name,Password:"synthetic-password-hash",Role:role,Status:1,Group:"default",AuthVersion:1,AffCode:name,Quota:321};require.NoError(t,db.Create(u).Error);return u}
+ t.Run("model-repeat-soft",func(t *testing.T){
+  u:=newUser("u4-model",1);require.NoError(t,db.Create(&model.UserAccessToken{UserId:u.Id,TokenHash:strings.Repeat("a",64),Name:"fixture"}).Error)
+  firstCount,err:=u.Delete();require.NoError(t,err);var a model.User;require.NoError(t,db.Unscoped().First(&a,u.Id).Error)
+  firstDeletedAt:=a.DeletedAt
+  secondCount,err:=a.Delete();require.NoError(t,err);var b model.User;require.NoError(t,db.Unscoped().First(&b,u.Id).Error)
+  require.EqualValues(t,2,a.AuthVersion);require.EqualValues(t,3,b.AuthVersion);require.True(t,a.DeletedAt.Valid);require.True(t,firstDeletedAt.Time.Equal(b.DeletedAt.Time));require.Equal(t,321,b.Quota)
+  require.EqualValues(t,1,firstCount);require.Zero(t,secondCount)
+  results=append(results,map[string]any{"case":"model-repeat-soft","versions":[]int64{a.AuthVersion,b.AuthVersion},"deleted_at_same":firstDeletedAt.Time.Equal(b.DeletedAt.Time),"pat_deleted_counts":[]int64{firstCount,secondCount},"quota":b.Quota})
+ })
+ operator:=newUser("u4-root",100)
+ bundle,err:=service.CreateLoginSession(operator.Id,"password","127.0.0.1","u4-golden");require.NoError(t,err)
+ identity,err:=service.ParseAccessToken(bundle.AccessToken);require.NoError(t,err)
+ request:=func(method,path,body,proof string,target int,handler gin.HandlerFunc)*httptest.ResponseRecorder{
+  recorder:=httptest.NewRecorder();c,_:=gin.CreateTestContext(recorder);c.Request=httptest.NewRequest(method,path,strings.NewReader(body));c.Request.Header.Set("Content-Type","application/json");if proof!=""{c.Request.Header.Set("X-Security-Proof",proof)}
+  c.Set("id",identity.UserID);c.Set("role",100);c.Set("username","u4-root");c.Set("session_id",identity.SessionID);c.Set("auth_version",identity.UserAuthVersion);c.Set("session_version",identity.SessionVersion)
+  c.Params=gin.Params{{Key:"id",Value:strconv.Itoa(target)}};handler(c);return recorder
+ }
+ t.Run("manage-repeat-soft",func(t *testing.T){
+  u:=newUser("u4-manage",1);_,err:=u.Delete();require.NoError(t,err);var a model.User;require.NoError(t,db.Unscoped().First(&a,u.Id).Error)
+  binding,err:=service.BindVerificationOperation(service.VerificationOperation{Scope:service.VerificationScopeAdminUserDelete,Context:json.RawMessage(fmt.Sprintf(`{"user_id":%d}`,u.Id))});require.NoError(t,err)
+  proof,_,err:=service.IssueSecurityProof(identity,service.VerificationMethodPassword,binding);require.NoError(t,err)
+  response:=request("POST","/api/user/manage",fmt.Sprintf(`{"id":%d,"action":"delete"}`,u.Id),proof,u.Id,ManageUser)
+  var body map[string]any;require.NoError(t,json.Unmarshal(response.Body.Bytes(),&body));require.Equal(t,200,response.Code);require.Equal(t,true,body["success"])
+  var b model.User;require.NoError(t,db.Unscoped().First(&b,u.Id).Error);require.EqualValues(t,3,b.AuthVersion);require.True(t,a.DeletedAt.Time.Equal(b.DeletedAt.Time));require.Equal(t,321,b.Quota)
+  results=append(results,map[string]any{"case":"manage-repeat-soft","http_status":response.Code,"body":body,"versions":[]int64{a.AuthVersion,b.AuthVersion},"deleted_at_same":a.DeletedAt.Time.Equal(b.DeletedAt.Time)})
+ })
+ t.Run("hard-http-soft-target-before-proof",func(t *testing.T){
+  u:=newUser("u4-scoped",1);_,err:=u.Delete();require.NoError(t,err)
+  response:=request("DELETE","/api/user/"+strconv.Itoa(u.Id),"","",u.Id,DeleteUser)
+  var body map[string]any;require.NoError(t,json.Unmarshal(response.Body.Bytes(),&body));require.Equal(t,200,response.Code);require.Equal(t,false,body["success"]);require.NotEqual(t,"SECURITY_PROOF_REQUIRED",body["code"])
+  var count int64;require.NoError(t,db.Unscoped().Model(&model.User{}).Where("id=?",u.Id).Count(&count).Error);require.EqualValues(t,1,count)
+  results=append(results,map[string]any{"case":"hard-http-soft-target-before-proof","http_status":response.Code,"body":body,"user_still_present":count==1})
+ })
+ t.Run("hard-http-active-target-requires-proof",func(t *testing.T){
+  u:=newUser("u4-active",1);response:=request("DELETE","/api/user/"+strconv.Itoa(u.Id),"","",u.Id,DeleteUser)
+  var body map[string]any;require.NoError(t,json.Unmarshal(response.Body.Bytes(),&body));require.Equal(t,403,response.Code);require.Equal(t,"SECURITY_PROOF_REQUIRED",body["code"])
+  results=append(results,map[string]any{"case":"hard-http-active-target-requires-proof","http_status":response.Code,"body":body})
+ })
+ raw,err:=json.MarshalIndent(map[string]any{"source":"f7561205e2b0da1ce72b885cd917b8baf07ffac0","boundary":"actual model.Delete, actual ManageUser and DeleteUser; Gin direct context not router; SQLite synthetic only; no listener/main/network","cases":results},"","  ");require.NoError(t,err);require.NoError(t,os.WriteFile("/audit/output/delete-golden.json",append(raw,'\n'),0600))
+}

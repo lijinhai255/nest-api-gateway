@@ -23,13 +23,13 @@ export class KeyUsageService{
  /** @param req 仅当前Key决定token_id，忽略查询参数伪造的owner/分页/Key。 @returns 最近1000条Go普通日志与1..n展示ID，Root owner也不提升投影。 */
  async logs(req:Request){
   const key=await this.keys.readOnlyView(req);
-  // 名字快照沿用已实现live/historical语义；manual_ref空名也不能回退后改的身份。
+  // 名字快照沿用live/historical语义；金融空壳不能提供名字，manual_ref空名不回退身份。
   const frozen="l.is_historical OR l.source_username<>'' OR l.manual_adjustment_id IS NOT NULL";
   const rows=(await this.database.query(`SELECT l.user_id,l.created_at,l.type,l.content,l.model_name,l.quota,l.prompt_tokens,l.completion_tokens,l.use_time,l.is_stream,l.channel,l.token_id,l.group_name,l.ip,l.upstream_request_id,l.other,
    CASE WHEN ${frozen} THEN l.source_username ELSE COALESCE(u.username,'') END AS username,
    CASE WHEN ${frozen} THEN l.source_token_name ELSE COALESCE(k.name,'') END AS token_name,
    CASE WHEN l.is_historical OR l.manual_adjustment_id IS NOT NULL THEN l.source_request_id ELSE COALESCE(l.request_id::text,'') END AS request_id
-   FROM usage_logs l LEFT JOIN users u ON u.id=l.user_id LEFT JOIN api_keys k ON k.id=l.token_id WHERE l.token_id=$1 ORDER BY l.id DESC LIMIT 1000`,[key.keyId])).rows;
+   FROM usage_logs l LEFT JOIN users u ON u.id=l.user_id AND u.purged_at IS NULL LEFT JOIN api_keys k ON k.id=l.token_id AND k.purged_at IS NULL WHERE l.token_id=$1 ORDER BY l.id DESC LIMIT 1000`,[key.keyId])).rows;
   return{success:true,message:'',data:rows.map((row,index)=>tokenLog(row,index+1))};
  }
 }

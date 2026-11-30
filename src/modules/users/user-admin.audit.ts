@@ -13,8 +13,9 @@ export interface UserManagementActor {
 /** 仅业务成功提交后的白名单事实，不接受原请求对象。 */
 export interface UserManagementAudit {
   /** 首次requireAdmin冻结的actor。 */ actor:Readonly<UserManagementActor>;
-  /** 服务器固定动作。 */ action:'user.create'|'user.update'|'user.manage';
-  /** manage已提交的精确动作；不从原body延迟读取。 */ manageAction?:'enable'|'disable'|'promote'|'demote';
+  /** 服务器固定动作。 */ action:'user.create'|'user.update'|'user.manage'|'user.delete';
+  /** manage已提交的精确动作；不从原body延迟读取。 */ manageAction?:'enable'|'disable'|'promote'|'demote'|'delete';
+  /** 生命周期实际删除的PAT数量；不是浏览器/模型Key数，不来自body。 */ revokedAccessTokens?:number;
   /** 真实创建/更新目标，只进入op.params。 */ targetUserId:number;
   /** 目标名称：create新值/update锁内旧值；不是审计row.username。 */ username:string;
   /** create原输入角色；0/省略不能改记成实际落库1。 */ requestedRole?:number;
@@ -42,17 +43,18 @@ export function userManagementActor(identity:AuthContext):Readonly<UserManagemen
  */
 export async function recordUserManagementAudit(database:Pick<DatabaseService,'query'>,event:UserManagementAudit,modern?:UserManagementAuditHost):Promise<void>{
   // actor/action/target/username/role/proof/flags/request在首次I/O前复制，外部可变对象不进入后续等待。
-  const actor=Object.freeze({...event.actor}),action=event.action,target=event.targetUserId,username=event.username,role=event.requestedRole??0,proofHash=event.proofHash,passwordReset=event.passwordReset??Boolean(proofHash),matrixUpdated=event.adminPermissionsUpdated??false,manageAction=event.manageAction,writer=modern?.writer,request=modern?Object.freeze({...modern.request}):undefined;
+  const actor=Object.freeze({...event.actor}),action=event.action,target=event.targetUserId,username=event.username,role=event.requestedRole??0,proofHash=event.proofHash,passwordReset=event.passwordReset??Boolean(proofHash),matrixUpdated=event.adminPermissionsUpdated??false,manageAction=event.manageAction,revokedAccessTokens=event.revokedAccessTokens,writer=modern?.writer,request=modern?Object.freeze({...modern.request}):undefined;
   // params只列Go操作白名单；目标名不作为row owner名，self不重复target_user_id。
   const params:Record<string,unknown>=action==='user.create'?{role,username}:action==='user.manage'?{action:manageAction,username,id:target}:{username,id:target};
   const adminInfo={admin_id:actor.id,admin_username:actor.username,admin_role:actor.role,auth_method:actor.authMethod};
   try{
-    if(action==='user.manage'&&!['enable','disable','promote','demote'].includes(String(manageAction)))throw new Error('Invalid user management audit action');
+    if(action==='user.manage'&&!['enable','disable','promote','demote','delete'].includes(String(manageAction)))throw new Error('Invalid user management audit action');
+    if(action==='user.delete'||action==='user.manage'&&manageAction==='delete'){if(!Number.isSafeInteger(revokedAccessTokens)||revokedAccessTokens!<0||!proofHash)throw new Error('Invalid deletion audit facts');params.revoked_access_tokens=revokedAccessTokens;}
     if(target!==actor.id)params.target_user_id=target;
     if(proofHash){
       if(!/^[a-f0-9]{64}$/u.test(proofHash)||action==='user.create'&&role<10)throw new Error('Invalid management audit proof facts');
       // scope/context对应真实已消费操作，只查method；不保存散列或因缺数据捏造验证方式。
-      const scope=action==='user.create'?'admin.user.create':action==='user.manage'?'admin.user.manage':'admin.user.update',context=action==='user.create'?{role}:action==='user.manage'?{user_id:target,action:manageAction}:{user_id:target};
+      const deleting=action==='user.delete'||action==='user.manage'&&manageAction==='delete',scope=deleting?'admin.user.delete':action==='user.create'?'admin.user.create':action==='user.manage'?'admin.user.manage':'admin.user.update',context=action==='user.create'?{role}:action==='user.manage'&&!deleting?{user_id:target,action:manageAction}:{user_id:target};
       const proof=(await database.query('SELECT method FROM auth_proofs WHERE proof_hash=$1 AND user_id=$2 AND scope=$3 AND context_json::jsonb=$4::jsonb AND consumed_at IS NOT NULL',[proofHash,actor.id,scope,JSON.stringify(context)])).rows[0];
       if(!proof||!['password','2fa','passkey','oauth'].includes(String(proof.method)))throw new Error('Management audit proof method unavailable');
       params.verification_method=String(proof.method);
@@ -66,6 +68,6 @@ export async function recordUserManagementAudit(database:Pick<DatabaseService,'q
   }catch{logger.warn('User management audit projection could not be stored');}
   if(writer&&request)try{
     // 不传event.username为row名：Root Writer按actor记录时lookup，admin_info继续使用入场名称。
-    await writer.recordAfterCommit({actor,request,category:'operation',action,status:200,success:true,content:action==='user.create'?`Created user ${username} (role ${role})`:action==='user.manage'?`Performed ${manageAction} on user ${username} (ID: ${target})`:`Updated user ${username} (ID: ${target})`,other:{admin_info:adminInfo,op:{action,params}}});
+    await writer.recordAfterCommit({actor,request,category:'operation',action,status:200,success:true,content:action==='user.create'?`Created user ${username} (role ${role})`:action==='user.delete'?`Deleted user ${username} (ID: ${target})`:action==='user.manage'?`Performed ${manageAction} on user ${username} (ID: ${target})`:`Updated user ${username} (ID: ${target})`,other:{admin_info:adminInfo,op:{action,params}}});
   }catch{logger.warn('User management audit projection could not be stored');}
 }

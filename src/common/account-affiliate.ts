@@ -27,8 +27,8 @@ export async function allocateAccountAffiliateCode(client: SqlTransaction): Prom
             candidate = alphabet[sample % alphabet.length] + candidate;
             sample = Math.floor(sample / alphabet.length);
         }
-        // 不过滤deleted_at：来源Go唯一邀请码也由软删账号继续占用。
-        if ((await client.query('SELECT 1 FROM users WHERE aff_code=$1 LIMIT 1', [candidate])).rowCount === 0)
+        // 不排deleted_at：软删仍占用；purged已经释放live身份，不成为占用者。
+        if ((await client.query('SELECT 1 FROM users WHERE aff_code=$1 AND purged_at IS NULL LIMIT 1', [candidate])).rowCount === 0)
             return candidate;
     }
     throw new Error('Unable to allocate an available affiliate code');

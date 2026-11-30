@@ -1,0 +1,50 @@
+{
+  "boundary": "actual model.Delete, actual ManageUser and DeleteUser; Gin direct context not router; SQLite synthetic only; no listener/main/network",
+  "cases": [
+    {
+      "case": "model-repeat-soft",
+      "deleted_at_same": true,
+      "pat_deleted_counts": [
+        1,
+        0
+      ],
+      "quota": 321,
+      "versions": [
+        2,
+        3
+      ]
+    },
+    {
+      "body": {
+        "message": "",
+        "success": true
+      },
+      "case": "manage-repeat-soft",
+      "deleted_at_same": true,
+      "http_status": 200,
+      "versions": [
+        2,
+        3
+      ]
+    },
+    {
+      "body": {
+        "message": "record not found",
+        "success": false
+      },
+      "case": "hard-http-soft-target-before-proof",
+      "http_status": 200,
+      "user_still_present": true
+    },
+    {
+      "body": {
+        "code": "SECURITY_PROOF_REQUIRED",
+        "message": "Additional verification required",
+        "success": false
+      },
+      "case": "hard-http-active-target-requires-proof",
+      "http_status": 403
+    }
+  ],
+  "source": "f7561205e2b0da1ce72b885cd917b8baf07ffac0"
+}

@@ -1,6 +1,7 @@
 import { Controller, Delete, Get, Header, HttpCode, Param, Post, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import {AccountLifecycleBusinessError} from '../account-lifecycle/account-lifecycle.policy.js';
 import { AuthService } from '../auth/auth.service.js';
 
 /** Go 兼容的本人登录会话管理，任何 sid 都必须同时属于当前用户。 */
@@ -34,6 +35,6 @@ export class SessionController {
   /** @param req 需 account.delete 单次 proof；@param res 成功后清理本人 Cookie。 */
   @Delete('self')
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Soft-delete own non-root account with account.delete proof and revoke sessions/keys' })
-  async deleteSelf(@Req() req: Request, @Res({ passthrough: true }) res: Response) { await this.auth.deleteOwnAccount(req, res); return { success: true, message: '', data: {} }; }
+  @ApiOperation({ summary: 'Soft-delete own non-root account with account.delete proof; revoke sessions/PAT, retain model Keys and expire refresh Cookie' })
+  async deleteSelf(@Req() req: Request, @Res({ passthrough: true }) res: Response) { try{await this.auth.deleteOwnAccount(req, res);return{success:true,message:'',data:{}};}catch(error){if(error instanceof AccountLifecycleBusinessError)return{success:false,message:error.message,...(error.messageKey?{message_key:error.messageKey}:{})};throw error;} }
 }

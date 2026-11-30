@@ -67,7 +67,7 @@ export class RecoveryService {
    await this.billing.readAccountCreationPolicy(client, this.secrets); const current = registrationPolicy(await readGoOptions(client, this.secrets), generateDefault, true, true); if (current.verifyEmail !== policy.verifyEmail) recoveryError('REGISTRATION_POLICY_CHANGED', 'Registration settings changed. Please try again.');
    await lockNormalizedEmail(client, email);
    if (email) { const verification = (await client.query("SELECT * FROM account_verifications WHERE purpose='email_verification' AND email=$1 AND code_hash=$2 AND expires_at>now() AND consumed_at IS NULL FOR UPDATE", [email, this.codeHash('email_verification', email, code)])).rows[0]; if (!verification) recoveryError('EMAIL_VERIFICATION_INVALID', 'Verification code is incorrect or has expired'); await ensureEmailAvailable(client, email); }
-   if ((await client.query('SELECT id FROM users WHERE username=$1 LIMIT 1', [username])).rows[0]) recoveryError('USERNAME_TAKEN', 'Username already exists or has been deleted');
+   if ((await client.query('SELECT id FROM users WHERE username=$1 AND purged_at IS NULL LIMIT 1', [username])).rows[0]) recoveryError('USERNAME_TAKEN', 'Username already exists or has been deleted');
    // affiliateCode由共享分配器在用户锁前预留；碰撞耗尽时验证码和奖励仍随事务回滚。
    const affiliateCode = await allocateAccountAffiliateCode(client);
    // inviter仅取未删除账户并锁至提交；停用仍按Go允许。删除若先提交视作无邀请码，锁后删除等待本次资金完成。
@@ -97,13 +97,23 @@ export class RecoveryService {
   const candidates = (await this.database.query('SELECT id,email,auth_version,setting FROM users WHERE lower(btrim(email))=$1 AND deleted_at IS NULL ORDER BY id LIMIT 2', [email])).rows;
   if (candidates.length !== 1) return;
   const user = candidates[0]!; const token = randomBytes(16).toString('hex'); const hash = this.codeHash('password_reset', email, token);
-  await this.database.query("INSERT INTO account_verifications(purpose,email,code_hash,user_id,user_auth_version,expires_at) VALUES('password_reset',$1,$2,$3,$4,now()+interval '10 minutes') ON CONFLICT(purpose,email) DO UPDATE SET code_hash=excluded.code_hash,user_id=excluded.user_id,user_auth_version=excluded.user_auth_version,expires_at=excluded.expires_at,consumed_at=NULL,created_at=now()", [email, hash, user.id, user.auth_version]);
+  // 普通预读不授予token写权限；先同邮箱namespace、再当前owner行锁，与身份释放线性化。
+  const current=await this.database.transaction(async client=>{
+   await lockNormalizedEmail(client,email);
+   const current=(await client.query('SELECT id,email,auth_version FROM users WHERE id=$1 AND lower(btrim(email))=$2 AND deleted_at IS NULL AND purged_at IS NULL FOR UPDATE',[user.id,email])).rows[0];
+   if(!current||String(current.auth_version)!==String(user.auth_version))return undefined;
+   const inserted=await client.query("INSERT INTO account_verifications(purpose,email,code_hash,user_id,user_auth_version,expires_at) VALUES('password_reset',$1,$2,$3,$4,now()+interval '10 minutes') ON CONFLICT(purpose,email) DO UPDATE SET code_hash=excluded.code_hash,user_id=excluded.user_id,user_auth_version=excluded.user_auth_version,expires_at=excluded.expires_at,consumed_at=NULL,created_at=now() RETURNING code_hash,user_id,user_auth_version", [email, hash, current.id, current.auth_version]);
+   const stored=(await client.query("SELECT code_hash,user_id,user_auth_version FROM account_verifications WHERE purpose='password_reset' AND email=$1",[email])).rows[0];
+   if(inserted.rowCount!==1||!stored||stored.code_hash!==hash||String(stored.user_id)!==String(current.id)||String(stored.user_auth_version)!==String(current.auth_version))throw new Error('Password reset verification was not persisted');
+   return current;
+  });
+  if(!current)return;
   try {
    // serverAddress仅来自管理员设置，绝不采用Host头；无效配置不生成可用假链接。
    const address = new URL(options.ServerAddress ?? 'http://localhost:3000'); if (!['http:', 'https:'].includes(address.protocol) || address.username || address.password || address.search || address.hash) throw new Error('Invalid reset address');
    const link = `${address.href.replace(/\/+$/u, '')}/user/reset?${new URLSearchParams({ email, token })}`;
-   await this.mail.send({ to: String(user.email).trim(), subject: `${options.SystemName || 'New API'} password reset`, html: `<p>Reset your password: <a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p><p>Valid for 10 minutes.</p>` });
-  } catch { await this.database.query("UPDATE account_verifications SET consumed_at=now() WHERE purpose='password_reset' AND email=$1 AND code_hash=$2 AND consumed_at IS NULL", [email, hash]); }
+   await this.mail.send({ to: String(current.email).trim(), subject: `${options.SystemName || 'New API'} password reset`, html: `<p>Reset your password: <a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p><p>Valid for 10 minutes.</p>` });
+  } catch { await this.database.query("UPDATE account_verifications SET consumed_at=now() WHERE purpose='password_reset' AND email=$1 AND code_hash=$2 AND user_id=$3 AND user_auth_version=$4 AND consumed_at IS NULL", [email, hash, current.id, current.auth_version]); }
  }
 
  /** @param req 匿名POST；@param input 仅email/token决定重置，忽略客户端password；@returns Go服务器生成12位密码，token单次消费并失效原认证版本。 */

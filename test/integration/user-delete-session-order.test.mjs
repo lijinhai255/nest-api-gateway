@@ -1,0 +1,33 @@
+import 'reflect-metadata';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {NestFactory} from '@nestjs/core';
+import {Module} from '@nestjs/common';
+import {Pool} from 'pg';
+const root=process.env.USER_U4_TEST_DIST??'../../dist';
+const {AuthModule}=await import(`${root}/modules/auth/auth.module.js`),{AuthService}=await import(`${root}/modules/auth/auth.service.js`),{DatabaseService}=await import(`${root}/infrastructure/database/database.service.js`),{AccountLifecycleModule}=await import(`${root}/modules/account-lifecycle/account-lifecycle.module.js`),{AccountLifecycleService}=await import(`${root}/modules/account-lifecycle/account-lifecycle.service.js`);
+class Fixture{} Module({imports:[AuthModule,AccountLifecycleModule]})(Fixture);
+/** 源于A已真实40P01的原例；仅合成schema、AFTER UPDATE/advisory事件屏障，不mock锁或靠sleep猜顺序。 */
+test('Auth session revocation and lifecycle share user-first order without a user-FK deadlock',async suite=>{
+ const saved=Object.fromEntries(['DATABASE_URL','PUBLIC_ORIGIN','CRITICAL_RATE_LIMIT_ENABLE'].map(k=>[k,process.env[k]]));assert.ok(saved.DATABASE_URL);const pool=new Pool({connectionString:saved.DATABASE_URL,max:1}),schema='delete_session_order_'+randomUUID().replaceAll('-','');await pool.query(`CREATE SCHEMA "${schema}"`);const url=new URL(saved.DATABASE_URL);url.searchParams.set('options',`-c search_path=${schema}`);url.searchParams.set('application_name',schema);process.env.DATABASE_URL=url.href;process.env.PUBLIC_ORIGIN='http://localhost:5173';process.env.CRITICAL_RATE_LIMIT_ENABLE='false';let app;
+ try{
+  app=await NestFactory.create(Fixture,{logger:false});await app.listen(0,'127.0.0.1');const db=app.get(DatabaseService),auth=app.get(AuthService),core=app.get(AccountLifecycleService),base=await app.getUrl(),password='Synthetic session order pass!',hash=await auth.hashPassword(password);let count=0;
+  const http=async(path,{token,proof,method='GET',body}={})=>{const r=await fetch(base+path,{method,headers:{Origin:process.env.PUBLIC_ORIGIN,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(proof?{'X-Security-Proof':proof}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});return{status:r.status,body:await r.json(),cookies:r.headers.getSetCookie()};};
+  const user=async(role=1)=>{const name='order_'+(++count),id=Number((await db.query('INSERT INTO users(username,password_hash,role)VALUES($1,$2,$3)RETURNING id',[name,hash,role])).rows[0].id),bundle=(await http('/api/user/login',{method:'POST',body:{username:name,password}})).body.data;return{id,name,bundle};};
+  const administrator=await user(100);
+  for(const operation of ['revokeSession','revokeOtherSessions'])await suite.test(operation+' completes before queued hard purge without 40P01 or lost credential cleanup',async()=>{
+   const owner=await user(),second=(await http('/api/user/login',{method:'POST',body:{username:owner.name,password}})).body.data,sid=second.session.sid,proofResponse=await http('/api/verify',{token:administrator.bundle.access_token,method:'POST',body:{scope:'admin.user.delete',context:{user_id:owner.id},method:'password',password}}),proof=proofResponse.body.data.proof_token;
+   const identity=await auth.consumeProof({method:'DELETE',path:'/api/user/'+owner.id,headers:{origin:process.env.PUBLIC_ORIGIN,authorization:'Bearer '+administrator.bundle.access_token,'x-security-proof':proof},ip:'127.0.0.1',socket:{remoteAddress:'127.0.0.1'}},'admin.user.delete',{user_id:owner.id});
+   const label=schema+':'+operation,blocker=db.dataSource.createQueryRunner();await blocker.startTransaction();const originalTransaction=db.transaction.bind(db),states=[];db.transaction=async work=>{try{return await originalTransaction(async client=>{await client.query("SET LOCAL statement_timeout='8s'");await client.query("SET LOCAL deadlock_timeout='100ms'");return work(client);});}catch(error){const state=error.driverError?.code??error.code;if(state)states.push(state);throw error;}};let revoke,erasing;
+   const wait=async patterns=>{const deadline=Date.now()+6000;while(Date.now()<deadline){const row=(await db.query("SELECT query FROM pg_stat_activity WHERE application_name=$1 AND wait_event_type='Lock' AND query LIKE ANY($2::text[]) ORDER BY query_start DESC LIMIT 1",[schema,patterns])).rows[0];if(row)return String(row.query);await new Promise(resolve=>setTimeout(resolve,10));}throw new Error('Expected lock event was not reached');};
+   try{
+    await blocker.query('SELECT pg_advisory_xact_lock(hashtextextended($1,739201030))',[label]);await db.query(`CREATE FUNCTION u4_revoke_barrier()RETURNS trigger LANGUAGE plpgsql AS $$BEGIN IF NEW.id='${sid}' AND NEW.revoked THEN PERFORM pg_advisory_xact_lock(hashtextextended('${label}',739201030));END IF;RETURN NEW;END$$`);await db.query('CREATE TRIGGER u4_revoke_barrier AFTER UPDATE ON auth_sessions FOR EACH ROW EXECUTE FUNCTION u4_revoke_barrier()');
+    revoke=http(operation==='revokeSession'?'/api/user/sessions/'+sid:'/api/user/sessions/revoke-others',{method:operation==='revokeSession'?'DELETE':'POST',token:owner.bundle.access_token});await wait(['%UPDATE auth_sessions SET revoked=true%']);
+    erasing=core.execute({entry:'admin_delete',targetId:owner.id,identity},(client,frozen)=>auth.assertSecurityActor(client,frozen)).then(value=>({value}),error=>({error}));
+    // 旧实现先持session，Core会等DELETE；修复后revoke先持user，Core只能在user行先等待。
+    const stage=await wait(['%DELETE FROM auth_sessions%','%FROM users%FOR UPDATE%']);await blocker.commitTransaction();const[revoked,erased]=await Promise.all([revoke,erasing]);assert.equal(states.includes('40P01'),false);assert.equal(revoked.status,200);assert.equal(revoked.body.success,true);assert.ok(erased.value,'hard purge must commit after revocation');assert.match(stage,/FROM users[\s\S]*FOR UPDATE/u);assert.equal((await db.query('SELECT count(*) FROM auth_sessions WHERE user_id=$1',[owner.id])).rows[0].count,'0');assert.ok((await db.query('SELECT purged_at FROM users WHERE id=$1',[owner.id])).rows[0].purged_at);
+   }finally{if(blocker.isTransactionActive)await blocker.rollbackTransaction();await blocker.release();await Promise.allSettled([revoke,erasing].filter(Boolean));db.transaction=originalTransaction;await db.query('DROP TRIGGER IF EXISTS u4_revoke_barrier ON auth_sessions');await db.query('DROP FUNCTION IF EXISTS u4_revoke_barrier()');}
+  });
+ }finally{await app?.close();await pool.query(`DROP SCHEMA "${schema}" CASCADE`);await pool.end();for(const[k,v]of Object.entries(saved))if(v===undefined)delete process.env[k];else process.env[k]=v;}
+});

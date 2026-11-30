@@ -8,6 +8,8 @@
 
 `TaskJobsService.enqueue()` 使用同一个 TypeORM QueryRunner 原子预留资金并插入 history/job。只有 `queued` 可以被某个租约领取为 `submitting`；提交标记在网络请求前持久化。每个租约使用随机 `lease_token` 作为 fencing。上游 POST 不自动重试；网络错误、5xx、截断 JSON、无法确认的提交和提交租约过期保留预算并进入 `UNKNOWN/pending`。可证明未发送和明确厂商拒绝可以退款。暂时 GET 轮询错误继续退避，不提前把资金结为不确定终态。
 
+每次 `buildSubmitRequest` 和 URL 校验完成后，宿主还以 GO 设置锁 → 原 job 租约 → 用户 → Key 的短事务确认提交准入。已删除/禁用的身份、失效 Key、过期租约或已恢复的 UNKNOWN 不会再发新 POST；准入事务不持锁跨插件执行或网络。先取得准入的有界单次请求可以在账号删除后接收响应，继续使用原任务 ID 轮询和原账本结算；030 保留的用户/Key 金融父行只更新额度和计数，不恢复已销毁凭证。删除操作不倒取 job/ledger 锁，不能把不确定在途请求解释为失败退款。
+
 已知上游 ID 的 pending 可以由后台 `reconcile(requestId)` 重新 GET，绝不重新 POST。原始解析器确认完整 2xx 响应为终态后，宿主构造绑定固定源码、上游 ID hash、完整响应 hash 和服务端时钟的证据，在更新 job/history 的同一事务调用 Billing 对账，复用原日志。未知上游 ID 不允许自动恢复映射或退款，需可靠厂商查证。租约过期后迟到的有效提交响应仅可补齐原 pending 的 ID。重复/乱序旧轮询响应不能覆盖新租约的终态。资金计数溢出继续保留 pending，不把任务标为已退款。
 
 Seed3D 的 `requests=1` 为宿主可证明的按次计费事实。原始 `extractUsage` 必须与此事实完全一致；宽高、提示词长度等诊断字段不混入 Go 按次倍率。固定按次价格、零价格和受约束表达式由 Pricing/Billing 的任务接口处理，禁止调用文本报价代替。

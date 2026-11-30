@@ -19,6 +19,8 @@ import { BillingService } from '../billing/billing.service.js';
 import { recordUserManagementAudit, userManagementActor } from './user-admin.audit.js';
 import { AuditWriterService, auditRequestFacts } from '../audit-storage/audit-writer.service.js';
 import { randomUUID } from 'node:crypto';
+import {AccountLifecycleService} from '../account-lifecycle/account-lifecycle.service.js';
+import {AccountLifecycleBusinessError,preflightAccountDeletion} from '../account-lifecycle/account-lifecycle.policy.js';
 import {assertManagedUserState,decideUserManage,parseUserManage,projectManagedUser} from './user-manage.protocol.js';
 
 /** UserRecord 是管理用户页白名单，不暴露登录提示或权限内部结构。 */
@@ -37,8 +39,9 @@ export class UsersService {
    * @param billing 账户创建同一事务发放初始额度的唯一资金入口。
    * @param authorization 纯角色合同、实时矩阵及同池shared/exclusive策略锁，无凭证写入。
    * @param audit Root只依DB的提交后Go Writer，不把Reader引入认证依赖。
+   * @param lifecycle 独立同池生命周期内核，不引入Auth/Users依赖或持有HTTP请求。
    */
-  constructor(private readonly database: DatabaseService, private readonly auth: AuthService, private readonly secrets: SecretsService, private readonly billing: BillingService, private readonly authorization: AuthorizationService, private readonly audit:AuditWriterService) {}
+  constructor(private readonly database: DatabaseService, private readonly auth: AuthService, private readonly secrets: SecretsService, private readonly billing: BillingService, private readonly authorization: AuthorizationService, private readonly audit:AuditWriterService,private readonly lifecycle:AccountLifecycleService) {}
 
   /**
    * 序列化列表资料，仅保留现有前端 User 契约允许的字段。
@@ -97,7 +100,7 @@ export class UsersService {
   private async lockUsers(client: SqlTransaction, ids: number[]): Promise<Record<string, unknown>[]> {
     // ordered先去重再按数值升序，任何target/actor ID顺序都获得同一行锁顺序。
     const ordered = [...new Set(ids)].sort((left, right) => left - right);
-    return (await client.query('SELECT * FROM users WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE', [ordered])).rows;
+    return (await client.query('SELECT * FROM users WHERE id=ANY($1::bigint[]) AND purged_at IS NULL ORDER BY id FOR UPDATE', [ordered])).rows;
   }
 
   /**
@@ -173,7 +176,7 @@ export class UsersService {
       const actor = await this.auth.assertSecurityActor(client, identity);
       this.assertAdmin(Number(actor.role));
       // clauses与params逐项绑定外部值，列/排序只来自固定映射；普通list不接受search过滤。
-      const clauses: string[] = [], params: unknown[] = [];
+      const clauses: string[] = ['purged_at IS NULL'], params: unknown[] = [];
       /** @param value 过滤参数。 @returns 本查询唯一占位符，不拼接外部SQL。 */
       const bind = (value: unknown) => { params.push(value); return '$' + params.length; };
       if (search) {
@@ -239,7 +242,7 @@ export class UsersService {
         this.assertAdmin(Number(actor.role));
         await this.authorization.assertPermissions(client, {id:Number(actor.id),role:Number(actor.role)}, []);
         this.assertAction(actor, undefined, 'create', { requestedRole: form.role });
-        if ((await client.query('SELECT id FROM users WHERE username=$1 LIMIT 1', [form.username])).rows[0]) throw new UserAdministrationError('Username already exists', false);
+        if ((await client.query('SELECT id FROM users WHERE username=$1 AND purged_at IS NULL LIMIT 1', [form.username])).rows[0]) throw new UserAdministrationError('Username already exists', false);
         const inserted = await client.query("INSERT INTO users(username,display_name,password_hash,role,status,group_name,email,remark,quota,aff_code,setting)VALUES($1,$2,$3,$4,1,'default','','',0,$5,$6) RETURNING *", [form.username, form.displayName, passwordHash, role, affiliateCode, initialSetting]);
         const row = inserted.rows[0], userId = Number(row?.id);
         /** @param current 本事务真实行。 @returns 创建的身份/资金零值不被触发器改写。 */
@@ -342,11 +345,11 @@ export class UsersService {
     // admission和form在proof前冻结，不能由后续等待或客户端role/status/财务字段偷换动作。
     let identity=await this.requireAdmin(req);
     if(input&&typeof input==='object'&&!Array.isArray(input)&&(input as Input).action==='delete'){
-      await this.auth.requireRoot(req);return unsupported('Account deletion remains a separate capability');
+      await this.deleteAccount(req,input,'admin_manage');return undefined;
     }
     const form=parseUserManage(input),auditActor=userManagementActor(identity),auditRequest=auditRequestFacts(req,'/api/user/manage');
     // Go初读Unscoped；正ID查无行时仍保留role0占位并在proof后由scoped写报record-not-found。
-    const initial=(await this.database.query('SELECT role FROM users WHERE id=$1',[form.userId])).rows[0];
+    const initial=(await this.database.query('SELECT role FROM users WHERE id=$1 AND purged_at IS NULL',[form.userId])).rows[0];
     decideUserManage(identity.user.role,Number(initial?.role??0),form.action);
     identity=await this.auth.consumeProof(req,'admin.user.manage',{user_id:form.userId,action:form.action});
     // proofHash只供提交后查已消费method，不进入任何审计字段/返回值。
@@ -393,14 +396,36 @@ export class UsersService {
   }
 
   /**
-   * 明确拒绝硬删除，保留所有账务关联数据。
-   * @param req 必须先确认 root，避免向匿名请求暴露管理能力。
-   * @throws 已授权 root 返回 501，其它身份返回 401/403。
+   * 共用Core纯preflight后消费精确delete proof，成功后记录原目标名及真实撤PAT数。
+   * @param req Admin真实请求，scope/actor不从body提供。
+   * @param input manage原JSON或hard路径id；本方法在认证后验证Go typed输入和安全正ID。
+   * @param entry 固定宿主入口，不能由HTTP指定hard/soft组合。
+   * @returns 真实生命周期已提交；不给公开响应返回任何tombstone或财务资料。
+   * @throws Core业务错误由Controller映射Go200；凭证/proof/SQL异常保持真实401/403/500。
    */
-  async remove(req: Request): Promise<never> {
-    await this.auth.requireRoot(req);
-    return unsupported('Hard deletion of financial user accounts is not supported; disable the account instead');
+  private async deleteAccount(req:Request,input:unknown,entry:'admin_manage'|'admin_delete'):Promise<void>{
+    // admission固定入场审计身份；body仅同步读取允许字段，不能提交actor/余额覆盖。
+    const admission=await this.requireAdmin(req),actor=userManagementActor(admission),request=auditRequestFacts(req,entry==='admin_manage'?'/api/user/manage':'/api/user/:id');
+    let targetId:number;
+    if(entry==='admin_manage'){
+      const body=input as Record<string,unknown>;
+      for(const field of ['id','value'])if(body[field]!==undefined&&body[field]!==null&&!Number.isSafeInteger(body[field]))throw new AccountLifecycleBusinessError('Invalid parameters');
+      for(const field of ['action','mode'])if(body[field]!==undefined&&body[field]!==null&&typeof body[field]!=='string')throw new AccountLifecycleBusinessError('Invalid parameters');
+      targetId=Number(body.id??0);
+    }else targetId=typeof input==='number'?input:typeof input==='string'&&/^[-+]?\d+$/u.test(input)?Number(input):NaN;
+    if(!Number.isSafeInteger(targetId)||targetId<1)throw new AccountLifecycleBusinessError('Invalid parameters');
+    // row含soft供manage重复删除；hard必须Scoped；两入口都把purged按不存在处理。
+    const row=(await this.database.query('SELECT id,username,role,deleted_at,purged_at FROM users WHERE id=$1 AND purged_at IS NULL'+(entry==='admin_delete'?' AND deleted_at IS NULL':''),[targetId])).rows[0];
+    // targetUsername按Go handler在proof前的数据库初读冻结；Core较晚锁内名不覆盖来源审计时点。
+    const targetUsername=String(row?.username??'');
+    const preflight=preflightAccountDeletion(entry,{id:admission.user.id,role:admission.user.role},targetId,row?{id:Number(row.id),role:Number(row.role),deletedAt:row.deleted_at==null?null:String(row.deleted_at),purgedAt:row.purged_at==null?null:String(row.purged_at)}:undefined);
+    const identity=await this.auth.consumeProof(req,preflight.scope,preflight.context),proofHash=keyHash(String(req.headers['x-security-proof']));
+    const deleted=await this.lifecycle.execute({entry,targetId,identity},(client,frozen)=>this.auth.assertSecurityActor(client,frozen));
+    await recordUserManagementAudit(this.database,{actor,action:entry==='admin_manage'?'user.manage':'user.delete',...(entry==='admin_manage'?{manageAction:'delete' as const}:{}),targetUserId:deleted.targetId,username:targetUsername,revokedAccessTokens:deleted.revokedAccessTokens,proofHash},{writer:this.audit,request});
   }
+
+  /** @param req Admin真实身份与精确delete proof。 @param userId 外部路径ID。 @returns 释放live身份/凭证并保留私有财务父行，不返回空壳DTO。 */
+  async remove(req:Request,userId:number|string):Promise<void>{await this.deleteAccount(req,userId,'admin_delete');}
 
   /**
    * 读取前端Users表格/表单需要的Go GroupRatio组名，不修改组策略。

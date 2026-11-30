@@ -6,6 +6,7 @@ import { UserAdministrationError } from './user-admin.input.js';
 import { AuthService } from '../auth/auth.service.js';
 import { UsersService } from './users.service.js';
 import {auditRequestFacts} from '../audit-storage/audit-writer.service.js';
+import {AccountLifecycleBusinessError} from '../account-lifecycle/account-lifecycle.policy.js';
 
 /** userFields 是前端真实 User 对象白名单，额度均为安全整数。 */
 const userFields = {
@@ -46,7 +47,7 @@ export class UsersController {
   /** @param action 实际用户操作。 @returns Go业务拒绝HTTP200，凭证/SQL异常继续由全局过滤。 */
   private async sourceResult<T>(action: () => Promise<T>) {
     try { return await action(); }
-    catch (error) { if (error instanceof UserAdministrationError) return { success: false, message: error.message, ...(error.messageKey ? { message_key: error.messageKey } : {}) }; throw error; }
+    catch (error) { if (error instanceof UserAdministrationError||error instanceof AccountLifecycleBusinessError) return { success: false, message: error.message, ...(error.messageKey ? { message_key: error.messageKey } : {}) }; throw error; }
   }
 
   /**
@@ -140,14 +141,14 @@ export class UsersController {
   @Post('user/manage')
   @HttpCode(200)
   @ApiOperation({ summary: 'Admin adjusts quota without proof; user state and role actions require exact manage proof and target hierarchy' })
-  @ApiHeader({ name: 'X-Security-Proof', required: false, description: 'enable/disable/promote/demote require admin.user.manage proof bound to {user_id: target id, action: exact action}; add_quota does not require a proof.', schema: { type: 'string' } })
-  @ApiBody({ schema: { type: 'object', required: ['id', 'action'], properties: { id: { type: 'integer', minimum: 1 }, action: { type: 'string', enum: ['add_quota', 'enable', 'disable', 'promote', 'demote'] }, mode: { type: 'string', enum: ['add', 'subtract', 'override'] }, value: { type: 'integer', minimum: -Number.MAX_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER } } } })
-  @ApiResponse({ status: 200, schema: {oneOf:[manageResponse,{type:'object',required:['success','message'],properties:{success:{type:'boolean'},message:{type:'string'}},description:'Go quota branch: business failure is HTTP200 success=false; successful quota change has no data.'}]}})
+  @ApiHeader({ name: 'X-Security-Proof', required: false, description: 'enable/disable/promote/demote require admin.user.manage proof bound to {user_id: target id, action: exact action}; delete requires admin.user.delete bound to {user_id: target id}; add_quota does not require a proof.', schema: { type: 'string' } })
+  @ApiBody({ schema: { type: 'object', required: ['id', 'action'], properties: { id: { type: 'integer', minimum: 1 }, action: { type: 'string', enum: ['add_quota', 'enable', 'disable', 'promote', 'demote', 'delete'] }, mode: { type: 'string', enum: ['add', 'subtract', 'override'] }, value: { type: 'integer', minimum: -Number.MAX_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER } } } })
+  @ApiResponse({ status: 200, schema: {oneOf:[manageResponse,{type:'object',required:['success','message'],properties:{success:{type:'boolean'},message:{type:'string'}},description:'Go quota branch: business failure is HTTP200 success=false; successful quota change or soft delete has no data.'}]}})
   async manage(@Req() req: Request, @Body() body: unknown, @Res({passthrough:true}) response:Response) {
     // requestId复用本请求WeakMap冻结的服务端trace，响应/Billing/GoAudit一致；客户端同名header不可信。
     const requestId=auditRequestFacts(req,'/api/user/manage').requestId;response.setHeader('X-Oneapi-Request-Id',requestId);
     try{const data=await this.users.manage(req,body,requestId);return{success:true,message:'',...(data===undefined?{}:{data})};}
-    catch(error){if(error instanceof ManualQuotaError)return{success:false,message:error.message};if(error instanceof UserAdministrationError)return{success:false,message:error.message,...(error.messageKey?{message_key:error.messageKey}:{})};throw error;}
+    catch(error){if(error instanceof ManualQuotaError)return{success:false,message:error.message};if(error instanceof UserAdministrationError||error instanceof AccountLifecycleBusinessError)return{success:false,message:error.message,...(error.messageKey?{message_key:error.messageKey}:{})};throw error;}
   }
 
   /**
@@ -186,12 +187,15 @@ export class UsersController {
   }); }
 
   /**
-   * 拒绝破坏账务关联的硬删除。
-   * @param req 必须先验证 root 的请求。
-   * @returns 不会成功，始终向已授权用户返回 501。
+   * Admin以严格低级目标和delete proof清除live身份/凭证；财务父行私有留存。
+   * @param req 已认证Admin及精确admin.user.delete proof。
+   * @param userId 外部路径ID，正安全整数，soft/purged目标按Scoped查无记录。
+   * @returns Go成功无data；域业务错误200 false，认证/真实存储错误保留。
    */
   @Delete('user/:id')
-  @ApiOperation({ summary: 'Hard deletion is unsupported (501); use disable to preserve financial data' })
-  @ApiResponse({ status: 501, description: 'Financial account deletion is not implemented' })
-  async remove(@Req() req: Request) { return this.users.remove(req); }
+  @ApiOperation({ summary: 'Admin purges lower user live credentials; financial references are retained privately' })
+  @ApiParam({name:'id',type:Number,description:'Positive target ID; a soft-deleted or purged user is not a valid target'})
+  @ApiHeader({name:'X-Security-Proof',required:false,description:'A valid scoped lower target requires admin.user.delete proof bound to {user_id: target id}; hierarchy and missing-target errors precede proof.',schema:{type:'string'}})
+  @ApiResponse({status:200,schema:writeResponse})
+  async remove(@Req() req:Request,@Param('id') userId:string){return this.sourceResult(async()=>{await this.users.remove(req,userId);return{success:true,message:''};});}
 }

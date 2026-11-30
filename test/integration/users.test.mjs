@@ -150,7 +150,7 @@ test('root user management, quota atomicity, and account security', async (suite
       const rootBlocked=await request('/api/user/manage', { method: 'POST', token: root.access_token, body: { id: root.user.id, action: 'disable' } });
       assert.equal(rootBlocked.status,200);assert.deepEqual(rootBlocked.body,{success:false,message:'Cannot disable super administrator user',message_key:'Cannot disable super administrator user'});
       assert.equal((await request('/api/user/manage', { method: 'POST', token: root.access_token, body: { id: userId, action: 'promote' } })).status, 403);
-      assert.equal((await request(`/api/user/${userId}/`, { method: 'DELETE', token: root.access_token })).status, 501);
+      assert.equal((await request(`/api/user/${userId}/`, { method: 'DELETE', token: root.access_token })).status, 403);
       assert.equal((await database.query('SELECT count(*)::int AS count FROM users')).rows[0].count, 4);
     });
   } finally {

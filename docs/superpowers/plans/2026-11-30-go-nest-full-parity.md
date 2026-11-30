@@ -288,3 +288,7 @@ Root Writer、来源激活与原渠道字符串backfill已完成固定树42项�
 ### U3 已发布，继续U4
 
 7ebbb38完整478unit/16contract/776PGHTTP/5smoke全绿并已公开，原财务与账户字段逐字保持，170审计/5基线重复verify无覆盖，Go/Worker正常。Admin四动作源层级、精确proof、版本/会话/规则、29字段零User、requestId关联与Swagger头部已完成独立审查。管理删除及self源对齐、金融身份/Key凭证销毁U4开始独立核心/宿主/查询接线，030尚未发布；U5及其余未勾项目继续。
+
+### U4候选已接线，最终整合与发布待验
+
+低层生命周期、Users/Auth HTTP及当前身份/历史查询/Worker已完成各域冻结与定向回归，源码待同一固定Git整合验证。Go重复soft版本/首时间与hard Scoped顺序已实际取golden；Root批准私有金融user/Key父行，hard真正销毁live密文/hash并释放身份，soft仍保留身份/Key。已关闭worker等待user锁时deadline过期仍POST及Auth两会话撤销session→user-FK反序的实际PG问题，原反例保留，不把旧候选绿测冒称可发布。030切换先停旧API/Worker，旧writer即使零purged也不兼容partial username，回退门禁止重放旧财务备份。当前公网仍7eb/schema029；U5、其它厂商/协议/支付与总计划未勾项继续。

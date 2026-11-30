@@ -18,8 +18,8 @@ const logIp = "CASE WHEN l.manual_adjustment_id IS NOT NULL THEN '' ELSE l.ip EN
 /** logFields只选Go公开字段，不把内部journal/ref或计费快照送到列表/导出。 */
 const logFields = `l.id,l.user_id,l.created_at,l.type,l.content,l.model_name,l.quota,l.prompt_tokens,l.completion_tokens,l.use_time,l.is_stream,l.channel,l.token_id,l.group_name AS "group",${logIp} AS ip,l.upstream_request_id,l.other,
 ${logUsername} AS username,${logTokenName} AS token_name,${logRequestId} AS request_id,COALESCE(c.name,'') AS channel_name`;
-/** logJoin保留已删除用户、令牌的历史，关联仅补实时名称。 */
-const logJoin = 'FROM usage_logs l LEFT JOIN users u ON u.id=l.user_id LEFT JOIN api_keys k ON k.id=l.token_id LEFT JOIN channels c ON c.id=l.channel';
+/** logJoin保留所有历史与软删除名称；已销毁的金融父行不再参与实时名字回退。 */
+const logJoin = 'FROM usage_logs l LEFT JOIN users u ON u.id=l.user_id AND u.purged_at IS NULL LEFT JOIN api_keys k ON k.id=l.token_id AND k.purged_at IS NULL LEFT JOIN channels c ON c.id=l.channel';
 
 /**
  * 按Go可见级别投影other，Node24原始JSON数值保留超出JS安全范围的整数。
@@ -204,7 +204,7 @@ export class UsageService {
    UNION ALL
    SELECT l.user_id,CASE WHEN l.source_username<>'' THEN l.source_username ELSE COALESCE(u.username,'') END,l.model_name,l.created_at-l.created_at%3600,l.group_name,COALESCE(l.token_id,0),l.channel,$${values.length+1}::text,l.prompt_tokens+l.completion_tokens,1,l.quota,
    COALESCE((b.usage->>'cache_read_input_tokens')::bigint,(b.usage->'prompt_tokens_details'->>'cached_tokens')::bigint,0),COALESCE((b.usage->>'cache_creation_input_tokens')::bigint,(b.usage->'prompt_tokens_details'->>'cache_creation_tokens')::bigint,(b.usage->'prompt_tokens_details'->>'cache_write_tokens')::bigint,0)
-   FROM usage_logs l LEFT JOIN users u ON u.id=l.user_id LEFT JOIN billing_ledger b USING(request_id) WHERE NOT l.is_historical AND l.type=2
+   FROM usage_logs l LEFT JOIN users u ON u.id=l.user_id AND u.purged_at IS NULL LEFT JOIN billing_ledger b USING(request_id) WHERE NOT l.is_historical AND l.type=2
   ) SELECT ${dimensions},sum(q.token_used) AS token_used,sum(q.count) AS count,sum(q.quota) AS quota${flow?'':',sum(q.cache_read_tokens) AS cache_read_tokens,sum(q.cache_creation_tokens) AS cache_creation_tokens'} FROM q WHERE ${filters.join(' AND ')||'true'} GROUP BY ${dimensions} ORDER BY ${flow?'sum(q.quota) DESC': 'q.created_at ASC'}`,[...values,process.env.NODE_NAME??'']);
   // tokenNames/channelNames只解析本次涉及ID，已删除渠道保留Go的channel-ID标签。
   const tokenIds=flow&& (ownerId!==undefined||role>=100)?[...new Set(rows.rows.map(row=>Number(row.token_id)).filter(Boolean))]:[];

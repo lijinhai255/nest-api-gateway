@@ -1,3 +1,4 @@
+import {AccountLifecycleModule} from '../account-lifecycle/account-lifecycle.module.js';
 import { Module } from '@nestjs/common';
 import { AuditStorageModule } from '../audit-storage/audit-storage.module.js';
 import { AuthorizationModule } from '../authorization/authorization.module.js';
@@ -15,5 +16,5 @@ import { BillingModule } from '../billing/billing.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 
 /** 管理端口令登录、服务器会话和单次敏感操作凭证；API Key 鉴权在 api-keys。 */
-@Module({ imports: [DatabaseModule, CommonModule, BillingModule, NotificationsModule, AuthorizationModule, AuditStorageModule], controllers: [AuthController, SessionController, AccessTokensController, TwoFactorController], providers: [AuthService, AccessTokensService, TwoFactorService, CriticalRateLimitService], exports: [AuthService, NotificationsModule] })
+@Module({ imports: [AccountLifecycleModule, DatabaseModule, CommonModule, BillingModule, NotificationsModule, AuthorizationModule, AuditStorageModule], controllers: [AuthController, SessionController, AccessTokensController, TwoFactorController], providers: [AuthService, AccessTokensService, TwoFactorService, CriticalRateLimitService], exports: [AuthService, NotificationsModule] })
 export class AuthModule {}

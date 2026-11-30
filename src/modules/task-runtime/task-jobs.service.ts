@@ -4,7 +4,7 @@ import type { SqlTransaction } from '../../infrastructure/database/database.type
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
 import { SecretsService } from '../../common/secrets.service.js';
 import { integer, object, type Input } from '../../common/input.js';
-import { readGoOptions } from '../../infrastructure/settings/go-options.js';
+import { GO_OPTIONS_LOCK, readGoOptions } from '../../infrastructure/settings/go-options.js';
 import { ChannelService } from '../channels/channel.service.js';
 import { chooseChannel } from '../channels/channel-selection.js';
 import { BillingService } from '../billing/billing.service.js';
@@ -93,6 +93,35 @@ export class TaskJobsService implements OnModuleInit {
  pluginView(row: Input): Input { return { created_at: Number(row.created_at), data: row.data ?? {}, fail_reason: row.fail_reason, finished_at: Number(row.finish_time), platform: row.platform, progress: row.progress, status: row.status, task_id: row.task_id, updated_at: Number(row.updated_at) }; }
  /** @param client 当前事务。 @param claim 租约。 @returns 仍属于本worker且未终结的行，否则undefined。 */
  private async locked(client: SqlTransaction, claim: TaskClaim): Promise<Input | undefined> { return (await client.query("SELECT * FROM plugin_jobs WHERE request_id=$1 AND lease_token=$2 AND state IN('submitting','polling','pending') FOR UPDATE", [claim.request_id, claim.lease_token])).rows[0]; }
+ /**
+  * 插件构造和URL校验后，在短事务中决定本次POST是否仍可发出；锁不跨网络。
+  * @param claim 原worker租约，不能用owner或最新租约代替原fencing token。
+  * @param payload 原加密提交快照，只读取其资金归属与渠道ID。
+  * @returns true表示该有界单次提交先于删除获得准入；false不出站，由原租约尝试安全终结。
+  * @throws 数据库/设置损坏交未分派失败路径，不自动重发或伪造上游终态。
+  */
+ private async admitSubmission(claim:TaskClaim,payload:PinnedTaskPayload):Promise<boolean>{
+  return this.database.transaction(async client=>{
+   // 顺序GO→job→user→Key与现终结job→ledger→user→Key兼容；生命周期不得反向取job。
+   await client.query('SELECT pg_advisory_xact_lock_shared($1)',[GO_OPTIONS_LOCK]);
+   // current只承认仍有效的原submitting租约；已恢复UNKNOWN/过期/新fence均不能POST。
+   const current=(await client.query("SELECT request_id FROM plugin_jobs WHERE request_id=$1 AND lease_token=$2 AND state='submitting' AND lease_until>clock_timestamp() AND deadline_at>clock_timestamp() FOR UPDATE",[claim.request_id,claim.lease_token])).rows[0];
+   if(!current)return false;
+   // owner/Key锁把准入与删除排成先后；只读金融空壳不能重新获得活身份。
+   const owner=(await client.query('SELECT status,deleted_at FROM users WHERE id=$1 FOR UPDATE',[payload.identity.userId])).rows[0];
+   if(!owner||owner.status!==1||owner.deleted_at)return false;
+   if(payload.identity.keyId){
+    const key=(await client.query('SELECT status,deleted_at,expired_time FROM api_keys WHERE id=$1 AND user_id=$2 FOR UPDATE',[payload.identity.keyId,payload.identity.userId])).rows[0];
+    if(!key||key.status!==1||key.deleted_at||Number(key.expired_time)!==-1&&Number(key.expired_time)<=Date.now()/1000)return false;
+   }
+   // options/channel是准入时当前业务开关，不把构造前的旧读当作最终检查。
+   const options=await this.registry.options(client),channel=(await client.query('SELECT status FROM channels WHERE id=$1',[payload.channel.id])).rows[0];
+   if((options.TaskPluginEnabled??'true')!=='true'||channel?.status!==1)return false;
+   // admitted在所有可能等待的锁/读取后按DB实时时钟末核；不能沿用等待user前的WHERE时钟。
+   const admitted=await client.query("SELECT 1 FROM plugin_jobs WHERE request_id=$1 AND lease_token=$2 AND state='submitting' AND lease_until>clock_timestamp() AND deadline_at>clock_timestamp() AND($3::bigint IS NULL OR EXISTS(SELECT 1 FROM api_keys WHERE id=$3 AND user_id=$4 AND status=1 AND deleted_at IS NULL AND(expired_time=-1 OR expired_time>extract(epoch FROM clock_timestamp()))))",[claim.request_id,claim.lease_token,payload.identity.keyId??null,payload.identity.userId]);
+   return admitted.rowCount===1;
+  });
+ }
  /** @param requestId 可选指定job。 @returns 已被本worker独占的任务；没有就绪job为undefined。 */
  private async claim(requestId?: string): Promise<TaskClaim | undefined> {
   return this.database.transaction(async (client) => {
@@ -152,7 +181,9 @@ export class TaskJobsService implements OnModuleInit {
     const liveOptions = await this.registry.options(); const liveChannel = (await this.database.query('SELECT status FROM channels WHERE id=$1', [payload.channel.id])).rows[0];
     const active = (await this.database.query('SELECT status,deleted_at FROM users WHERE id=$1', [payload.identity.userId])).rows[0]; const key = payload.identity.keyId ? (await this.database.query('SELECT status,deleted_at,expired_time FROM api_keys WHERE id=$1 AND user_id=$2', [payload.identity.keyId, payload.identity.userId])).rows[0] : undefined;
     if ((liveOptions.TaskPluginEnabled ?? 'true') !== 'true' || !liveChannel || liveChannel.status !== 1 || !active || active.status !== 1 || active.deleted_at || payload.identity.keyId && (!key || key.status !== 1 || key.deleted_at || Number(key.expired_time) !== -1 && Number(key.expired_time) <= Date.now() / 1000)) { await this.terminal(claim, payload, 'failure', undefined); return true; }
-    const descriptor = await this.registry.engine.execute(payload.plugin.source, { hook: 'buildSubmitRequest', args: [this.context(payload)] }); const request = this.request(descriptor, payload); dispatched = true; const response = await this.http.send(request, claim.request_id);
+    const descriptor = await this.registry.engine.execute(payload.plugin.source, { hook: 'buildSubmitRequest', args: [this.context(payload)] }); const request = this.request(descriptor, payload);
+    if(!await this.admitSubmission(claim,payload)){await this.terminal(claim,payload,'failure',undefined);return true;}
+    dispatched = true; const response = await this.http.send(request, claim.request_id);
     if (response.status < 200 || response.status >= 300) { await this.channels.recordFailure(payload.channel.id, response.status); if (response.status >= 400 && response.status < 500) await this.terminal(claim, payload, 'failure', undefined); else await this.uncertain(claim, 'submit_http_unconfirmed', false); return true; }
     const parsed = object(await this.registry.engine.execute(payload.plugin.source, { hook: 'parseSubmitResponse', args: [this.context(payload), { statusCode: response.status, headers: response.headers, body: response.body }] })); if (typeof parsed.taskId !== 'string' || !parsed.taskId.trim() || parsed.taskId.length > 512) throw new TaskRequestFailure(true); await this.accepted(claim, payload, parsed); return true;
    }

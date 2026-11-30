@@ -15,3 +15,7 @@
 ## 新普通账号偏好
 
 密码注册只在新role1插入分支复用`ordinaryAccountPreferencesJSON()`，按固定Go `UserSetting`零值与`FinishInsert`最终状态保存`gotify_priority:0`及chat/console/personal三块sidebar JSON串，不包含admin。请求中的setting/role不能覆盖该默认值；菜单偏好不赋予HTTP权限或保证每项宿主能力都启用。最终偏好与账号、022额度收据、可选023默认Key和验证码消费在同一事务，RETURNING与真实回读不符时全部回滚。既有、Root、历史/导入账号不会回填或被重置；本片不改密码/邮件/凭证策略。Go原收尾位于创建之后，Nest将同样的最终值原子写入；来源golden由C固定helper及fixture维护。
+
+U4 live身份释放仅发生在hard purge：用户名/规范邮箱/邀请码占用查询排purged，但soft继续占用；不回放旧receipt/默认Key。新同名同邮箱注册使用新ID/新Billing receipt，旧默认Key FK保留且其凭证已shred，绝不补发到旧金融空壳。匿名验证码按旧规范邮箱在purge同namespace内失效，外部账号/邮件并未被假称删除。
+
+requestReset原普通owner预读不再授予晚写权限：规范email namespace→当前ID/email/auth_version user行锁→同事务持久token并回读；owner已删或变值只保留uniform成功、不写码/不发信，邮件在提交后、不持锁出站。失败清理仅仍属于本次hash/owner/version的码。原reset消费、验证码EV/CT、密码策略、默认Key和奖励事务不放宽；已持锁的绑定/注册宿主不重复新增第二生命周期。

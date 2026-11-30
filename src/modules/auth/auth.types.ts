@@ -51,6 +51,16 @@ export interface AuthContext {
   /** PAT 数据库原始授予的 resource:action 集合；不得替换成有效权限交集，否则锁内凭证绑定会失真。 */ scopes?: string[];
 }
 
+/** 敏感事务只需要原凭证事实；不将钱包/权限UI快照带入生命周期内核。 */
+export interface SecurityActorIdentity {
+  /** 原已认证身份的最小标量快照；不能由请求body构造。 */ readonly user:Readonly<Pick<GatewayUser,'id'|'username'|'role'>>;
+  /** 浏览器session或PAT内部标识，与原认证上下文相同。 */ readonly sessionId:string;
+  /** PAT不可在重验中升级为浏览器。 */ readonly credentialKind?:'session'|'access_token';
+  /** 原PAT主键，browser省略。 */ readonly accessTokenId?:number;
+  /** 入场认证版本；等待后必须仍匹配。 */ readonly authVersion?:number;
+  /** 数据库原grant顺序/值，绝不替换成有效权限交集。 */ readonly scopes?:readonly string[];
+}
+
 /** 前端要求的登录会话展示字段，所有时间均为 Unix 秒。 */
 export interface LoginSession {
   /** 不可猜测会话标识，不作为独立认证凭证。 */

@@ -89,7 +89,8 @@ test('session management password rotation and deletion preserve security bindin
     await suite.test('account deletion requires proof and never deletes root', async () => {
       const rootNow = (await login('root')).body.data;
       assert.equal((await request('/api/verify', { method: 'POST', token: rootNow.access_token, body: { method: 'password', password, scope: 'account.delete', context: {} } })).status, 403);
-      assert.equal((await request('/api/user/self', { method: 'DELETE', token: rootNow.access_token })).status, 400);
+      // Go先执行account.delete方法授权，Root稳定403而不是旧预览400。
+      const forbiddenRoot=await request('/api/user/self', { method: 'DELETE', token: rootNow.access_token });assert.equal(forbiddenRoot.status,403);assert.equal(forbiddenRoot.body.code,'SECURITY_ACTION_FORBIDDEN');assert.deepEqual(forbiddenRoot.cookies,[]);
       assert.equal((await request('/api/user/self', { method: 'DELETE', token: current.access_token })).status, 403);
       const proof = await proofFor('account.delete', current, 'Newpass8!');
       const response = await request('/api/user/self', { method: 'DELETE', token: current.access_token, proof });

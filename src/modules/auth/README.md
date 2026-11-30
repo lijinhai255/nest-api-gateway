@@ -46,3 +46,9 @@ OAuth state/bind callbacks另沿 Go `controller/oauth.go:156–184` 的 attempt 
 旧 GitHub username→永久subject 的审计保留 Go 公开身份依据：失败只有 legacy_id/provider_user_id/固定reason（no_matching_evidence 或 verified_emails_unavailable）；成功 verified-email 迁移增加 verified_email_matched:true，MFA后迁移增加 verification_method:2fa。邮箱清单、上游token与异常原文不记录。拒绝分支用同步observer冻结已锁server用户事实，原身份交易仍按既有错误回滚，随后才写失败审计。Root清除GitHub绑定在原事务提交后记 `user.binding_clear` operation，owner为入场操作者、目标ID/name/bindingType/真实proofMethod仅进params；不新增自助解绑或改变角色/锁/凭证策略。
 
 合法PAT命中OAuth session-only路由时，沿Go可选鉴权的匿名语义补合法bind flow失败审计（可信owner、role0、无PATref）；Node既有403 AUTH_SESSION_REQUIRED和身份拒绝完全保留。仅该已验凭证类型错误码进入此audit-only分支，401坏/过期令牌仍无attempt。没有把PAT升级为browser，合法flow也不被失败审计消费。
+
+U4本人注销复用无Auth循环依赖的AccountLifecycleService：原account.delete空context及原因素校验先执行，Root方法403优先；成功soft只标deleted/推进版本、撤会话/删PAT，模型Key完整保留并因owner失效拒绝。兼容security_audit_events改为提交后best-effort，GoAudit成功/失败及真实撤PAT数仍由Auth冻结事实记录；审计失败不让已提交删除重试。成功PAT也只收到expired refresh Cookie，不签发/轮换浏览器身份；失败不清Cookie，原名字/path/secure/no-store保持。Core后备业务拒绝由SessionController映射Go200，不能覆盖正常Root proof403。
+
+U4关闭已有owner晚写：refresh先当前user行锁，再旧session锁和锁后DB实时时钟/当前版本复核，然后原同事务轮换；verify保留原密码/TOTP验证与消费，只把最终proof INSERT纳user→原credential重验的事务。Scopes仍数据库原grant，角色要求与旧proofIdentity同一纯函数复用，未增加动态PATscope。`SecurityActorIdentity`只收窄敏感事务参数类型（id/name/role/credential/version/scopes），AuthContext和客户端Bundle不增加生命周期字段或财务快照。其它已经在user锁内的主认证、MFA、OAuth、因素和PAT宿主保留原逻辑。
+
+指定会话撤销和revoke-others同样先锁当前user/原credential再写session，保持原404/计数及按匹配sid清Cookie；避免生命周期user→session与旧session→审计user-FK反序。永久真实PG屏障例在旧7eb两叶均捕获40P01，修复后Core先等待user、撤销完成后硬删除真实提交。logout/listSessions没有该审计FK写，不改。

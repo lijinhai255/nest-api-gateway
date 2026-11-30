@@ -6,7 +6,7 @@
 - DELETE `/api/user/sessions/:sid` 严格owner，返回`{revoked_sid,current}`；未知/他人sid404。只有刷新Cookie实际匹配被撤会话才清Cookie，避免旧标签页退出另一新登录。
 - POST `/api/user/sessions/revoke-others` 返回真实`{revoked_count}`，保留当前会话。
 - PUT `/api/user/self` 非空password需要`account.password.change`、空context的单次proof和original_password；新口令8–128字符、Go参数Argon2id，禁止新旧相同。不接受角色/额度字段。锁用户和当前会话后重验，递增auth_version、撤全部旧会话、签发新当前AuthBundle和刷新Cookie，保留原绝对会话期限，不借轮换延长登录。
-- DELETE `/api/user/self` 需`account.delete`空context proof。root禁止；普通用户锁内重验后软删账号/模型Key、撤会话，清Cookie，保留财务行和审计历史。
+- DELETE `/api/user/self` 需`account.delete`空context proof。Root在proof方法授权先返回SECURITY_ACTION_FORBIDDEN/403；普通用户统一生命周期软删，撤browser/PAT而完整保留模型Key，owner失效使Key不可调用。成功无论browser/PAT均只清过期refresh Cookie（不mint），失败不清，保留no-store、财务行和审计历史。
 
 011加入auth_sessions.user_auth_version和auth_proofs.method；所有管理Bearer/刷新都与users.auth_version比对。旧数据版本在增量迁移时绑定当前用户版本，不导入Go活跃会话。A的审计表security_audit_events只存服务器选定事件及sid/计数等非凭证元数据，业务与审计同事务；SecurityAuditEventEntity可注册到根DataSource（root协调注册），当前安全事务直接参数化SQL写入。
 
@@ -50,3 +50,5 @@ INSERT/UPDATE必须真实影响恰一行，RETURNING与所有写入（含当前p
 U2 producer 后续片已把真正 GoAudit 接到 Auth/PAT 完成点，旧 private `security_audit_events` 原子安全记录继续保留。PAT generate/rename/update/revoke 成功提交且最终行回读一致后才 await 独立 Writer；类别按 Go `controller/access_token.go` 的 `recordUserSecurityAudit` 为 security。generate 参数为实际 token_id/name/scopes/expires_at/token_ref；update 另带锁内旧 previous_scopes；rename 只有 id/name；revoke 取真实 DELETE RETURNING 的 name/hash。token_ref 只是已验证SHA引用，不是原始nap_令牌，row.token_ref不自动赋值；原始凭证只交付原一次性HTTP响应。失败/回滚不产生生命周期成功事件，Writer失败不撤销已提交变更。factor/password/login/OAuth对应清单见 Auth README，未实现 provider/legacy 操作不伪造事件。
 
 `requireUser(req,minRole=1)` 和 PAT helper 的服务端角色门按 Go middleware/auth.go 先当前角色、后静态route scope；双失败先403 AUTH_INSUFFICIENT_PRIVILEGE，拒绝前不更新 last_used。0/NaN/非正安全整数 minRole 是内部配置错误，不能关闭角色门。requireRoot 先100门后保留 exact100，锁后凭证/实时expiry/原grant与权限规则重验均保留。
+
+U4所有身份删除经独立AccountLifecycle内核，Auth/Users作为proof和审计宿主，内核不反向依赖Auth。硬删在内部保留私有User/Key财务父行但真正删除live凭证、hash/cipher、factor/flow/claim；公开身份入口按不存在处理，模型Key不因金融父行保留而重新可用。这是有明确说明的存储差异，不是Go物理删除逐字相同，也不是恢复入口。现有MFA、PAT scope/原grant、proof上下文/单次性/TTL不因删除放宽。

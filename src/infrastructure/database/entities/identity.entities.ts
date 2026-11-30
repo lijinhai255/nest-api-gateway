@@ -17,6 +17,7 @@ export interface UserRow extends Record<string, unknown> {
   /** 管理员备注。 */ remark: string;
   /** 原始 Go 用户设置 JSON；HTTP 出口单独过滤通知秘密。 */ setting: string;
   /** 软删除时刻；ORM 普通查询自动排除。 */ deleted_at: Date | null;
+  /** 已销毁身份的私有时刻；财务父行保留，默认ORM/任何HTTP DTO均不选出。 */ purged_at: Date | null;
   /** 最后成功登录 Unix 秒。 */ last_login_at: number;
   /** 来源认证版本，仅保留元数据，不导入 Go 会话。 */ auth_version: number;
   /** 来源外部绑定标识，当前不意味着 OAuth 登录可用。 */ github_id: string;
@@ -40,7 +41,7 @@ export const UserEntity = new EntitySchema<UserRow>({
   name: 'GatewayUser', tableName: 'users',
   columns: {
     id: bigintColumn({ primary: true, generated: 'increment' }),
-    username: { type: 'varchar', length: 64, unique: true },
+    username: { type: 'varchar', length: 64 },
     // 026保留OAuth合法长显示名；资料表单自身仍执行原长度校验。
     display_name: { type: 'text', default: '' },
     password_hash: { type: 'text', select: false },
@@ -48,11 +49,14 @@ export const UserEntity = new EntitySchema<UserRow>({
     quota: bigintColumn({ default: 0 }), used_quota: bigintColumn({ default: 0 }), request_count: bigintColumn({ default: 0 }),
     group_name: { type: 'text', default: 'default' }, email: { type: 'text', default: '' }, remark: { type: 'text', default: '' },
     setting: { type: 'text', default: '' }, deleted_at: { type: 'timestamptz', nullable: true, deleteDate: true },
+    purged_at: { type: 'timestamptz', nullable: true, select: false },
     last_login_at: bigintColumn({ default: 0 }), auth_version: bigintColumn({ default: 1, select: false }),
     github_id: { type: 'text', default: '' }, discord_id: { type: 'text', default: '' }, oidc_id: { type: 'text', default: '' }, wechat_id: { type: 'text', default: '' }, telegram_id: { type: 'text', default: '' }, linux_do_id: { type: 'text', default: '' }, stripe_customer: { type: 'text', default: '', select: false },
     aff_code: { type: 'text', default: '' }, aff_count: bigintColumn({ default: 0 }), aff_quota: bigintColumn({ default: 0 }), aff_history_quota: bigintColumn({ default: 0 }), inviter_id: bigintColumn({ default: 0 }),
     created_at: { type: 'timestamptz', default: () => 'now()' }, updated_at: { type: 'timestamptz', default: () => 'now()' },
   },
+  // 与030一致：soft身份仍占名；已清空的财务空壳不占新身份，禁止ORM擅建全表唯一。
+  indices: [{ name: 'users_username_unpurged', columns: ['username'], unique: true, where: 'purged_at IS NULL' }],
 });
 
 /** SessionEntity 只映射既有服务器会话，不把凭证散列默认选入普通 ORM 查询。 */

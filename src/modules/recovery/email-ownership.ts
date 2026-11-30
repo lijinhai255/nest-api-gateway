@@ -11,6 +11,6 @@ export async function lockNormalizedEmail(client: SqlTransaction, input: string)
 export async function ensureEmailAvailable(client: Pick<SqlTransaction, 'query'>, input: string, exclude = 0): Promise<void> {
  // email空值可重复；保留旧大小写邮箱的等价判断，不把SQL行或地址带进错误。
  const email = normalizeEmail(input); if (!email) return;
- const found = (await client.query('SELECT id FROM users WHERE lower(btrim(email))=$1 AND id<>$2 LIMIT 1', [email, exclude])).rows[0];
+ const found = (await client.query('SELECT id FROM users WHERE lower(btrim(email))=$1 AND id<>$2 AND purged_at IS NULL LIMIT 1', [email, exclude])).rows[0];
  if (found) recoveryError('EMAIL_ALREADY_TAKEN', 'Email address is already in use');
 }

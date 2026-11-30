@@ -19,7 +19,7 @@ U2权限写按Go更新顺序：目标/请求角色校验先于`admin.user.update
 
 创建普通用户仅用`ordinaryAccountPreferencesJSON()`；Root新建Admin10只用无参`administratorAccountPreferencesJSON()`，按真实Go `FinishInsert(10)`逐字Admin fixture保存admin块在前、setting:false。两个factory没有Root100入口、不共享可变对象，不回填历史/导入或其它创建入口。`GET /api/authz/catalog`按原Go AdminAuth向有效Admin/Root开放，PAT另需静态user:read，不要求矩阵写proof，返回Go固定三个资源的七项动作及root/admin角色；它是能力目录，不代表每个宿主已实现。
 
-本U3已支持enable/disable/promote/demote；仍未开放软删、安全重置层级委派和金融安全硬删，删除仍属后续独立能力。025 manual quota 分支保持原样，由Billing有符号安全钱包/actor层级/操作收据维护。`GET /api/group/`只读Go GroupRatio名称，PAT仍需group:read，不改变Settings或组写入。
+U3保留enable/disable/promote/demote，U4现追加manage soft delete和严格低级hard identity purge；安全重置层级委派等未交付项仍不因删除放开。025 manual quota 分支保持原样，由Billing有符号安全钱包/actor层级/操作收据维护。`GET /api/group/`只读Go GroupRatio名称，PAT仍需group:read，不改变Settings或组写入。
 
 本人的 PUT `/api/user/self` 偏好、初始密码/密码轮换仍走原 Auth 宿主，Root 保存的 `account.password.set` Swagger文字保留；Users私有用户名校验复用Go20码点规则，短/Unicode来源账号可在本人表单回传同名，不改本人密码/proof/DTO。self偏好保存改为shared策略先行→用户/当前凭证锁重验→真实写入→`await projectSelfUser(client)`，返回实时权限并拒绝等待中已撤销的浏览器。没有修改Auth、Recovery、Billing、Root App/index、Settings或deployment。管理记录仍使用现有通知秘密过滤，Go 原始 setting 中的秘密不因 Admin 列表开放而泄漏。
 
@@ -55,3 +55,11 @@ proof独立消费后，业务事务先exclusive policy锁，再按actor/target I
 Swagger在POST/PUT `/api/user/` 和POST `/api/user/manage`均声明可选 `X-Security-Proof` 请求头，Try it out可以填写已取得的单次proof。可选只描述条件分支：创建Admin10需create/{role:10}，非空密码或显式非null矩阵需update/{user_id}，四管理动作需manage/{user_id,action}；普通创建/普通资料及add_quota不因此新增proof要求。该补充仅OpenAPI元数据，没有修改运行校验或192项回归对应的业务逻辑。
 
 manage响应 `X-Oneapi-Request-Id`、传入Billing的trace和成功GoAudit `request_id`共用`auditRequestFacts(req, '/api/user/manage')`的服务端WeakMap UUID，不再在Controller另生UUID。客户端同名请求头或X-Request-Id不被采信。新增真实HTTP检查响应与audit row一致；原manual-quota journal/usage trace断言继续覆盖同一路径。此为Swagger之外单独修复的关联标识接线，不改变Proof、quota资金实现或actor/target授权。
+
+## U4 删除宿主
+
+`POST /api/user/manage` action=delete按Admin>=10/静态user:write，Unscoped读取（排purged）、Root例外或严格层级、任何Root不可删，再消费admin.user.delete/{user_id}，不是manage proof。重复soft配新proof仍成功、原DeletedAt不变、版本再次递增，200无data；原U3四动作和025quota分支保持。`DELETE /api/user/:id`先Scoped目标，严格actor>target（Root无同级例外）再相同delete proof，软目标在proof前record-not-found；成功同样无data。Core业务错误显式Go200 false/message_key，凭证401/403和真实存储500不伪装成功。
+
+Host仅冻结入场actor/request、proof前数据库目标名，调用独立Core.execute(input,recheck)；角色/当前凭证、namespace与所有认证/财务/rules终态由唯一内核同池处理，不复制生命周期实现。删除不清Casbin overrides、不退款/发钱、不造restore。成功之后才记user.manage(action=delete)或user.delete，保留真实verification_method/revoked_access_tokens/target_user_id；proof前目标名不被等待中rename、提交后scrub空名或客户端body替换。
+
+soft保留身份占用、Key全部字段、factor/claim和财务历史；hard真正清除可执行身份/凭证，释放原username/email/aff/GitHub，内部保留无凭证User与Key金融tombstone及不可变receipt/FK，便于既有账务终结。purged不进入公有list/search/count/详情及U3 Unscoped预读，内部标志不出DTO；软删仍可在管理列表看见。新同名注册为新ID/新策略receipt，不继承旧余额/权限/会话。Go本身物理删User/Key；Nest该财务留存差异明确公开，未宣称移除备份/加密Go档案或撤销外部provider账号。

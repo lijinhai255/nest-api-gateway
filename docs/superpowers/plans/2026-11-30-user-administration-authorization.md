@@ -210,10 +210,10 @@ assert.equal(canPermission(2,10,{resource:'channel',action:'unknown'},[]),false)
 
 **Files:** 新`authorization/user-lifecycle.ts`或Users域同职责文件、Users manage delete接线、Auth/PAT清理接口、专属PG测试。
 
-- [ ] 首RED：manage delete使用delete scope，任何Root拒绝；同Tx软删+推进版本+删除PAT，浏览器撤销；旧relay Key仍存但认证401。list/search DeletedAt出现，详情404；enable不能恢复；用户名/邮箱占用按来源软删规则处理。
-- [ ] 不级联删除ledger/usage/wallet/journal/redemption/creation receipt；旧任务不可因账户失效继续提交新付费任务；历史只由原授权管理员读取。
-- [ ] hard DELETE继续明确501，直到Root与Billing/导入所有者审核身份purge设计。Go物理删会清认证数据/relay tokens，但Nest金融FK NO ACTION不能直接照搬。若采用身份tombstone保留财务user_id，必须新增purged标记使list/search不再显示、释放原用户名/外部身份、彻底清凭证且保持财务引用，不能仅soft-delete后返回“hard success”。此设计对外行为/可重用身份/审计/备份恢复必须独立验证后，才解除501。
-- [ ] Run用户删除、API Key/PAT/Session、wallet/task/history/import验证后commit `feat: add financial-safe admin user soft deletion`。报告剩余硬删除差距；该片不称“全部用户管理完成”。
+- [x] manage delete使用delete scope，Root拒绝；同Tx软删+推进版本+删除PAT及浏览器撤销，旧relay Key仍存但认证拒绝。真实Go重复soft golden及Nest HTTP通过；list/search保留soft、详情404，enable不能恢复，soft继续占身份。
+- [x] ledger/usage/wallet/journal/redemption/creation receipt保留；任务构造后以当前身份、原fence和末尾DB实时时钟准入，删除后不发新POST；已准入成功/拒绝/UNKNOWN按原账本结算，历史读取保留原授权。
+- [x] Root审核金融/导入约束后实现硬清理：私有users/Key purged标记、live凭证真正NULL销毁、完整本地认证材料清除、释放用户名/外部身份并可新ID重建；保留不可认证金融父行和023 Key FK，明确与Go物理行删除的存储差异。仅live低级目标允许hard，soft目标仍先Scoped拒绝。030必须停旧身份writer后切换，零purged也不能回退旧writer。
+- [ ] 同一固定Git完成删除、API Key/PAT/Session、wallet/task/history/import完整整合并提交/发布；独立审查发现的worker锁等待到期P2和两会话撤销40P01均有真实RED→GREEN。最终发布记录另补；外部provider注销、归档/备份级擦除、Passkey等未实现宿主仍不冒称完成，U5仍未完成。
 
 ### U5：管理安全重置/绑定的目标层级统一接线
 
