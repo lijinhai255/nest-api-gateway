@@ -1,0 +1,35 @@
+test/fixtures/go-audit-pagination-golden.json
+  s_e6eaad37b04dd0::t_a8da85a8da97bd 1-4,9,11-123
+  s_e6eaad37b04dd0::t_de0504e847f1de 5-8,10
+src/modules/audit-storage/audit-json.ts
+  s_e6eaad37b04dd0::t_83965061c34264 1-62,64-69,71-74,76-101,103-108,110-152
+  s_e6eaad37b04dd0::t_b94af52f86c46a 63,70,75,102,109
+src/modules/audit-storage/audit.protocol.ts
+  s_e6eaad37b04dd0::t_b94af52f86c46a 1-2,35-56,61-64,81,116-119
+  s_e6eaad37b04dd0::t_90ff3b6d053431 3-34,57-60,65-80,82-115,120-138
+test/unit/audit-json-differential.test.mjs
+  s_e6eaad37b04dd0::t_a8da85a8da97bd 1-24
+test/unit/audit-protocol.test.mjs
+  s_e6eaad37b04dd0::t_de43d35ffe7291 1-36
+test/fixtures/go-audit-codec-golden.json
+  s_e6eaad37b04dd0::t_a8da85a8da97bd 1-5,9,12-1193,1341-1350
+  s_e6eaad37b04dd0::t_de0504e847f1de 6-8,10-11,1194-1340
+src/modules/audit-storage/README.md
+  s_e6eaad37b04dd0::t_507fe60c4630a1 1-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b0e927922f2e47cf559bbf21862685d8c918ba33",
+  "prompts": {},
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
