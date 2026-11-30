@@ -1,0 +1,103 @@
+src/modules/pricing/pricing.types.ts
+  s_e6eaad37b04dd0::t_73f7dfc47918a2 24-30,35
+test/integration/api-keys.test.mjs
+  s_e6eaad37b04dd0::t_44d272c7eab760 138,140
+src/modules/billing/manual-quota.types.ts
+  s_862e82700784cc::t_8e41c554e8713b 11
+  s_e6eaad37b04dd0::t_dce3d14ecb61e7 1-10,12-22,25
+  s_e6eaad37b04dd0::t_44f88536495327 23-24
+test/integration/signed-wallet.test.mjs
+  s_e6eaad37b04dd0::t_5cde5e7564e096 1-12,14-34,36-39,49-56,67-75,88-103,113-121
+  s_862e82700784cc::t_360f6a56437f84 13,35,57-66,104-112
+  s_e6eaad37b04dd0::t_3d81d6f0f97dc6 76-87
+  s_e6eaad37b04dd0::t_30491944adc8d4 40-48
+src/modules/pricing/pricing.admission.ts
+  s_e6eaad37b04dd0::t_9c63834fca6f54 20-38
+  s_e6eaad37b04dd0::t_39a4edc59dc8c4 1-19
+src/modules/pricing/README.md
+  s_e6eaad37b04dd0::t_db8567c0f7b58c 16-18
+src/modules/billing/manual-quota.entity.ts
+  s_e6eaad37b04dd0::t_dce3d14ecb61e7 1-17
+test/unit/pricing-admission.test.mjs
+  s_e6eaad37b04dd0::t_99b1b4b456df9a 1-19
+test/integration/manual-quota.test.mjs
+  s_e6eaad37b04dd0::t_3d81d6f0f97dc6 121-129
+  s_862e82700784cc::t_b4599165e8e10e 61-62,159-180
+  s_862e82700784cc::t_495d97975258e3 131-148
+  s_e6eaad37b04dd0::t_99b1b4b456df9a 1-2,4-59,64-118,149-150,181,183-191
+  s_e6eaad37b04dd0::t_ec3193b2dc00fe 3,60,63,119-120,130,151-158,182
+database/migrations/025-signed-wallet.sql
+  s_e6eaad37b04dd0::t_39a4edc59dc8c4 1-22
+src/modules/billing/signed-wallet.ts
+  s_e6eaad37b04dd0::t_39a4edc59dc8c4 1-12
+test/integration/task-billing.test.mjs
+  s_e6eaad37b04dd0::t_44d272c7eab760 78-80
+src/modules/api-keys/README.md
+  s_e6eaad37b04dd0::t_db8567c0f7b58c 28-30
+src/modules/users/users.service.ts
+  s_e6eaad37b04dd0::t_73f7dfc47918a2 260-264,266-268,291
+  s_862e82700784cc::t_b4599165e8e10e 265
+  s_e6eaad37b04dd0::t_6e3c55bb14123e 253,255-257,259
+src/modules/billing/wallet-accounting.ts
+  s_862e82700784cc::t_a32b2cf211dbee 1,13-14,40-42,70-72
+test/integration/signed-wallet-import.test.mjs
+  s_e6eaad37b04dd0::t_39fbf56d8121e5 1-25,27-30
+  s_862e82700784cc::t_d5137dc378ceaf 26
+src/modules/users/users.controller.ts
+  s_e6eaad37b04dd0::t_73f7dfc47918a2 1-2,11,118-126
+src/modules/billing/manual-quota-accounting.ts
+  s_e6eaad37b04dd0::t_dce3d14ecb61e7 1-18,41-67,76-104
+  s_862e82700784cc::t_8e41c554e8713b 20,28-30,40,68-70,72
+  s_862e82700784cc::t_a32b2cf211dbee 19,23,71,73-75
+  s_e6eaad37b04dd0::t_468ccc2a041c2d 21-22,24-27,31-36
+  s_e6eaad37b04dd0::t_57cce0d336e14d 37-39
+src/modules/billing/billing.service.ts
+  s_e6eaad37b04dd0::t_9c63834fca6f54 2,147
+  s_e6eaad37b04dd0::t_73f7dfc47918a2 1,3,89-90
+  s_862e82700784cc::t_859b04d0dffcd8 91,173-177,183-184,304
+src/modules/pricing/pricing.engine.ts
+  s_e6eaad37b04dd0::t_73f7dfc47918a2 1,76
+test/integration/plugin-jobs.test.mjs
+  s_e6eaad37b04dd0::t_44d272c7eab760 12,24,45-56
+  s_862e82700784cc::t_abc97629324243 57,95-96
+test/integration/users.test.mjs
+  s_e6eaad37b04dd0::t_44d272c7eab760 122,127-128,130-132
+src/modules/billing/SIGNED_WALLET.md
+  s_862e82700784cc::t_b4599165e8e10e 13
+  s_e6eaad37b04dd0::t_6485f051f027a5 1-8,10-12,14-17
+  s_862e82700784cc::t_8e41c554e8713b 9
+test/unit/api-key-network-policy.test.mjs
+  s_862e82700784cc::t_495d97975258e3 29
+test/integration/billing-pricing.test.mjs
+  s_e6eaad37b04dd0::t_44d272c7eab760 20-22,28
+src/modules/users/README.md
+  s_e6eaad37b04dd0::t_db8567c0f7b58c 3,11,28-30
+src/modules/api-keys/api-keys.service.ts
+  s_e6eaad37b04dd0::t_6bc8632e857e13 265,271,275,278-293,300-302
+src/modules/billing/account-creation-accounting.ts
+  s_e6eaad37b04dd0::t_afa3dcf9690033 1,138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "85d1bfb8e18a8d3eb1ce1d4da01c7a3b9cded5da",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
