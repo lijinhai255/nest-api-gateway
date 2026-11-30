@@ -1,0 +1,24 @@
+test/unit/audit-writer.test.mjs
+  s_e6eaad37b04dd0::t_422156177e59a5 52-62
+src/modules/audit-storage/audit-writer.service.ts
+  s_e6eaad37b04dd0::t_d684eb54d90209 102-111
+  s_e6eaad37b04dd0::t_69868015564ea4 57-60,72,78-80,112-113
+docs/compatibility/audit-storage-and-source.md
+  s_e6eaad37b04dd0::t_79a5d51f7981bb 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0dc56eaf9c83b1d9396838103f7bb421b992a020",
+  "prompts": {},
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
