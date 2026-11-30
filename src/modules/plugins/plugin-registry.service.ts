@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
 import { SecretsService } from '../../common/secrets.service.js';
 import { readGoOptions } from '../../infrastructure/settings/go-options.js';
+import type { SqlTransaction } from '../../infrastructure/database/database.types.js';
 import type { Input } from '../../common/input.js';
 import { PluginEngineService } from './runtime/plugin-engine.service.js';
 import { metadata, sourceHash } from './plugin.validation.js';
@@ -36,6 +37,16 @@ export class PluginRegistryService implements OnModuleInit {
   const factory = this.factories.get(key); if (factory && (!version || factory.version === version)) return factory;
   throw new NotFoundException('Plugin version not found');
  }
+ /** @param key 规范插件键。 @param row 当前active override。 @param options 同一读取快照的Go设置。 @returns 实际启用override或工厂回退；全部关闭时undefined。 */
+ private select(key: string, row: Input | undefined, options: Record<string, string>): PluginVersion | undefined { const override = row ? this.fromRow(row) : undefined; if (override && this.enabled(override, options)) return override; const factory = this.factories.get(key); return factory && this.enabled(factory, options) ? factory : undefined; }
+ /**
+  * 获取实际服务的源码/清单，供请求执行和价格适配共同使用，不能拿管理列表的disabled元数据执行。
+  * @param key 插件键。
+  * @param options 可选已解密设置；事务内调用时应传同事务读取的设置。
+  * @param client 可选同一QueryRunner，省略时使用唯一数据源。
+  * @returns 实际启用版本；全部关闭/不存在为undefined。
+  */
+ async effective(key: string, options?: Record<string, string>, client: Pick<SqlTransaction, 'query'> = this.database): Promise<PluginVersion | undefined> { const row = (await client.query('SELECT * FROM task_plugins WHERE key=$1 AND active', [key])).rows[0]; return this.select(key, row, options ?? await readGoOptions(client, this.secrets)); }
  /** @returns 当前Go设置，未保存值由各调用方应用明确Go缺省。 */
  options(): Promise<Record<string, string>> { return readGoOptions(this.database, this.secrets); }
  /** @param plugin 已编译版本。 @returns 真正可执行的请求处理能力；task/provider需后续宿主调度，不虚报。 */
@@ -52,7 +63,7 @@ export class PluginRegistryService implements OnModuleInit {
   const channels = (await this.database.query('SELECT id,name,type,payload FROM channels WHERE status=1')).rows;
   return keys.map((key) => {
    const row = rows.find((entry) => entry.key === key); const plugin = row ? this.fromRow(row) : this.factories.get(key)!; const factory = this.factories.get(key); const enabled = this.enabled(plugin, options);
-   const effective = enabled ? plugin : factory && this.enabled(factory, options) ? factory : undefined; const executable = effective && this.executable(effective);
+   const effective = this.select(key, row, options); const executable = effective && this.executable(effective);
    const meta = { ...plugin.meta }; delete meta.__members;
    return { meta, source: row ? factory ? 'override_over_factory' : 'override' : 'factory', enabled, active: true, source_hash: plugin.source_hash, has_icon: Boolean(plugin.icon), remark: row?.remark ?? '', runtime_status: !effective ? 'disabled' : !executable ? 'not_registered' : enabled ? 'registered' : 'disabled_fallback', ...(!effective || executable ? {} : { runtime_error: 'This plugin requires host task/provider capabilities that are not installed' }), ...(row && factory ? { factory_meta: factory.meta } : {}), channel_count: channels.filter((channel) => this.bound(channel, key)).length, in_flight_count: Number(counts.find((entry) => entry.platform === key)?.count ?? 0), skipped_routes: [], ...this.parts(effective ?? plugin) };
   }).sort((a, b) => Number(b.meta.sortPriority) - Number(a.meta.sortPriority) || String(a.meta.key).localeCompare(String(b.meta.key)));
@@ -60,7 +71,14 @@ export class PluginRegistryService implements OnModuleInit {
  /** @param channel 只包含安全渠道配置的行。 @param key 要检查的插件。 @returns 是否实际绑定主/扩展插件。 */
  bound(channel: Input, key: string): boolean { const settings = ((channel.payload as Input)?.setting ?? {}) as Input; return settings.task_plugin_key === key || Array.isArray(settings.task_extend_plugin_keys) && settings.task_extend_plugin_keys.includes(key); }
  /** @returns 与Go相同绑定选项字段，仅列实际可执行版本。 */
- async bindOptions() { const items = await this.list(); return items.filter((row) => row.runtime_status === 'registered' || row.runtime_status === 'disabled_fallback').map((row) => ({ key: row.meta.key, name: row.meta.name, ...(row.meta.name_i18n ? { name_i18n: row.meta.name_i18n } : {}), description: row.meta.description ?? null, icon: row.meta.icon ?? '', hasIcon: row.has_icon, baseUrl: row.meta.baseUrl ?? '', sortPriority: row.meta.sortPriority, website: row.meta.website ?? '', models: row.meta.models, channelTypes: row.meta.channelTypes, upstreams: row.meta.upstreams ?? null, usageSchema: row.meta.usageSchema ?? null, usageProfiles: row.meta.usageProfiles ?? null, configSchema: row.meta.configSchema ?? null, task: false, provider: false, transform: row.transform, transform_hooks: row.transform_hooks, samples: row.meta.samples ?? [], optional: row.meta.optional ?? false, scope: row.meta.scope ?? null, login: false, refresh: false, channelConfig: row.meta.channelConfig ?? null, keyHint: null, checkKey: false, balance: false, relayPaths: [], relayRoutes: [], responsesWebsocket: false })); }
+ async bindOptions() {
+  // 绑定选项来自真正服务层；管理列表仍展示active override和factory_meta两层。
+  const rows = (await this.database.query('SELECT * FROM task_plugins WHERE active ORDER BY key')).rows; const options = await this.options();
+  const keys = [...new Set([...this.factories.keys(), ...rows.map((row) => String(row.key))])];
+  const plugins = keys.map((key) => this.select(key, rows.find((row) => row.key === key), options)).filter((plugin): plugin is PluginVersion => Boolean(plugin && this.executable(plugin)));
+  return plugins.map((plugin) => { const meta = plugin.meta; const parts = this.parts(plugin); return { key: meta.key, name: meta.name, ...(meta.name_i18n ? { name_i18n: meta.name_i18n } : {}), description: meta.description ?? null, icon: meta.icon ?? '', hasIcon: Boolean(plugin.icon), baseUrl: meta.baseUrl ?? '', sortPriority: meta.sortPriority, website: meta.website ?? '', models: meta.models, channelTypes: meta.channelTypes, upstreams: meta.upstreams ?? null, usageSchema: meta.usageSchema ?? null, usageProfiles: meta.usageProfiles ?? null, configSchema: meta.configSchema ?? null, task: false, provider: false, transform: parts.transform, transform_hooks: parts.transform_hooks, samples: meta.samples ?? [], optional: meta.optional ?? false, scope: meta.scope ?? null, login: false, refresh: false, channelConfig: meta.channelConfig ?? null, keyHint: null, checkKey: false, balance: false, relayPaths: [], relayRoutes: [], responsesWebsocket: false }; }).sort((a, b) => Number(b.sortPriority) - Number(a.sortPriority) || String(a.key).localeCompare(String(b.key)));
+ }
+
  /** @returns 本进程真实编译状态，数据库revision由源码hash集合派生。 */
  async runtime() { const rows = await this.list(); const revision = sourceHash(JSON.stringify(rows.map((row) => [row.meta.key, row.source_hash, row.enabled, row.runtime_status]))); if (revision !== this.currentRevision) { this.currentRevision = revision; this.generation++; this.publishedAt = new Date().toISOString(); } const errors = Object.fromEntries(rows.filter((row) => row.runtime_error).map((row) => [String(row.meta.key), row.runtime_error])); return { current_generation: this.generation, generation_published_at: this.publishedAt, database_revision: revision, last_rebuild: { status: Object.keys(errors).length ? 'partial' : 'success', attempted_at: this.publishedAt, generation: this.generation, database_revision: revision, plugin_error_count: Object.keys(errors).length }, plugin_errors: errors }; }
 }
