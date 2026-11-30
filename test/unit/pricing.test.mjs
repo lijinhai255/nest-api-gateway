@@ -92,3 +92,8 @@ test('Go int32 charges saturate but strict pre-consume budgets reject overflow',
   assert.equal(engine.chargePrice(price,{prompt_tokens:0,completion_tokens:0}).quota,2147483647);
   assert.throws(()=>engine.quotePrice(price,{promptTokens:1,maxOutputTokens:1}));
 });
+test('expression settlement preserves Go float operation order at half-quota boundaries',()=>{
+  const price=engine.snapshotFromOptions(base({GroupRatio:{default:2.32},'billing_setting.billing_mode':{fixture:'tiered_expr'},'billing_setting.billing_expr':{fixture:'tier("base", p * 12.5)'}}),'fixture');
+  // 原版ComputeTieredQuotaWithRequest先/1e6再*QuotaPerUnit再*group，14.499999999999998必须舍到14。
+  assert.equal(engine.chargePrice(price,{prompt_tokens:1,completion_tokens:0}).quota,14);
+});

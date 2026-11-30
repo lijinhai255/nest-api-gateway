@@ -1,5 +1,5 @@
 import { HttpException } from '@nestjs/common';
-import { add, decimal, multiply, quota, type Decimal } from './pricing.decimal.js';
+import { add, decimal, multiply, quota, MAX_REQUEST_QUOTA, type Decimal } from './pricing.decimal.js';
 import { describePricing, pricingMaps, validatePricing } from './pricing.config.js';
 import { PRICING_KEYS, type PriceSnapshot, type PricingUsage, type QuoteInput } from './pricing.types.js';
 import { compileBillingExpression } from './expression/parser.js';
@@ -120,7 +120,9 @@ export function chargePrice(snapshot:PriceSnapshot,input:PricingUsage):{quota:nu
     const result=evaluateBillingExpression(snapshot.expression??'',{tokens:expressionTokens(snapshot,usage)});
     if(result.status!=='success')throw new Error('Billing expression cannot settle this usage');
     // runtime的fixed也按百万尺度返回，统一除百万一次，不能按billingUnit重复缩放。
-    cost=multiply(multiply(decimal(result.cost),decimal(.5)),decimal(snapshot.groupRatio));
+    // Go表达式使用float64，严格保持/百万→*额度单位→*组倍率的顺序再math.Round。
+    const expressionQuota=result.cost/1000000*500000*Number(snapshot.groupRatio);
+    cost=decimal(Math.min(MAX_REQUEST_QUOTA,Math.round(expressionQuota)));
     metadata={billing_mode:'tiered_expr',matched_tier:result.matchedTier,expression_cost:result.cost};
     // Go表达式结算直接半入，不套用旧倍率的最小1额度规则。
   }else{
