@@ -1,0 +1,236 @@
+src/modules/channels/channels.module.ts
+  s_e6eaad37b04dd0::t_db24ae673e7686 2-6,9
+src/modules/auth/auth.module.ts
+  s_e6eaad37b04dd0::t_ab75a515f3d4ef 2-4,6-7
+src/modules/health/health-response.dto.ts
+  s_e6eaad37b04dd0::t_3b1c104cc5d1a9 1-2,4,6-7,9-10
+deploy/README.md
+  s_e6eaad37b04dd0::t_4719cd6ef838ac 1,3-37,39-43,45,58-64,66-69
+  s_e6eaad37b04dd0::t_10f5ecb5459c00 38,50,54
+  s_e6eaad37b04dd0::t_9d6c5393183856 44,46-49,51-53,55-57,65
+test/integration/gateway.test.mjs
+  s_e6eaad37b04dd0::t_730b93c38b0bb7 80
+  s_e6eaad37b04dd0::t_91afe70bda4980 24-27,111-115,118-131
+  s_e6eaad37b04dd0::t_7a6dfb0a0f148f 90,116-117
+  s_e6eaad37b04dd0::t_136d503f5521bb 1-23,28-70,72-79,81-89,91-94,96-110,132
+  s_e6eaad37b04dd0::t_fe7e33f0cdb152 95
+  s_e6eaad37b04dd0::t_9adc117c437fc5 71
+test/unit/provider.test.mjs
+  s_e6eaad37b04dd0::t_c70911c093b0b2 29-33,126-133,135-138
+  s_e6eaad37b04dd0::t_e099f23fab8416 43,107,125
+  s_e6eaad37b04dd0::t_3a45ec17460034 106,108
+  s_e6eaad37b04dd0::t_bb613ef60fa0d1 1-28,34-42,44-105,109-124,134,139
+src/modules/api-keys/api-keys.service.ts
+  s_e6eaad37b04dd0::t_227423ddac3fad 153,158,165-167,170
+  s_862e82700784cc::t_016e4c3113d6ca 1-90,92-103,105-152,154-157,159-164,168-169,171-172
+  s_862e82700784cc::t_69bf5ab0f75b30 91,104
+database/migrations/005-billing.sql
+  s_e6eaad37b04dd0::t_51a127ed3ae635 1-39
+src/modules/relay/relay.service.ts
+  s_e6eaad37b04dd0::t_8eb33f6c19f90b 47-64,71,73-78,83-84,115,131,152,164
+  s_e6eaad37b04dd0::t_c68dea7b370d07 1-46,65-70,72,79-82,85-114,116-130,132-151,153-163,165-170
+src/modules/auth/auth.types.ts
+  s_e6eaad37b04dd0::t_3e06517a2c545e 1-71
+src/modules/models/models.service.ts
+  s_e6eaad37b04dd0::t_d93f2458598743 1-52
+deploy/compose.yaml
+  s_e6eaad37b04dd0::t_4719cd6ef838ac 1-65
+test/integration/billing.test.mjs
+  s_e6eaad37b04dd0::t_bbdd7ad7bb418e 49-58
+  s_e6eaad37b04dd0::t_0ace858fd6bedf 1-48
+scripts/smoke.mjs
+  s_e6eaad37b04dd0::t_5e987512fe84b1 48,54-55,58,60-62
+  s_e6eaad37b04dd0::t_5cde88896c2636 43-47,49-53
+.gitignore
+  s_e6eaad37b04dd0::t_d93f2458598743 9
+src/infrastructure/database/database.service.ts
+  s_e6eaad37b04dd0::t_3e06517a2c545e 1-85
+src/modules/api-keys/README.md
+  s_862e82700784cc::t_69797d8d7ee1e5 6
+  s_e6eaad37b04dd0::t_e0a5094c3e98fb 1,3,5,7-16
+  s_862e82700784cc::t_13f4343910f375 17
+src/modules/providers/README.md
+  s_e6eaad37b04dd0::t_c70911c093b0b2 5-10,12-14
+  s_e6eaad37b04dd0::t_b311c9087d757c 11
+src/main.ts
+  s_e6eaad37b04dd0::t_1b4422ce8eb955 6-7,25-26
+  s_e6eaad37b04dd0::t_3b1c104cc5d1a9 5,27
+src/modules/users/users.module.ts
+  s_e6eaad37b04dd0::t_207d916a5e9a7a 2-4,6-7
+src/worker.ts
+  s_e6eaad37b04dd0::t_d93f2458598743 16-17
+src/modules/channels/channels.controller.ts
+  s_e6eaad37b04dd0::t_c5320d55fb0ee8 13,27
+  s_e6eaad37b04dd0::t_db24ae673e7686 1-12,14-26,28-222
+src/common/common.module.ts
+  s_e6eaad37b04dd0::t_6b2d72e6e85528 1-7
+src/common/api-error.filter.ts
+  s_e6eaad37b04dd0::t_1b4422ce8eb955 1-29
+test/unit/chat-input.test.mjs
+  s_e6eaad37b04dd0::t_ebb9254b0fda9e 1-12
+src/common/secrets.service.ts
+  s_e6eaad37b04dd0::t_1b4422ce8eb955 1-53
+src/modules/status/status.controller.ts
+  s_e6eaad37b04dd0::t_b23dc34084ef0c 23
+  s_e6eaad37b04dd0::t_1b4422ce8eb955 4-16,18-22,24-33,59-61,63
+  s_e6eaad37b04dd0::t_85edf0b06cb0f2 1-3,17,34-58,62
+src/modules/models/models.module.ts
+  s_e6eaad37b04dd0::t_d93f2458598743 2-4,7
+src/modules/usage/usage.service.ts
+  s_e6eaad37b04dd0::t_c4a70fd3ef2688 1-92
+Dockerfile
+  s_e6eaad37b04dd0::t_4719cd6ef838ac 1-30
+docs/compatibility.md
+  s_e6eaad37b04dd0::t_10f5ecb5459c00 1-33
+src/modules/relay/chat.input.ts
+  s_e6eaad37b04dd0::t_c68dea7b370d07 1-36,38-53
+  s_e6eaad37b04dd0::t_1893fa6b78d19e 37
+src/modules/users/users.service.ts
+  s_e6eaad37b04dd0::t_207d916a5e9a7a 1-252
+docs/auth-security.md
+  s_e6eaad37b04dd0::t_ed133f64c8cca6 1-73
+.env.example
+  s_e6eaad37b04dd0::t_c43a7fd2b3b9f3 5-19
+docs/superpowers/plans/2026-11-30-api-docs.md
+  s_e6eaad37b04dd0::t_d8e0fba0e933de 1-60
+docs/implementation-order.md
+  s_e6eaad37b04dd0::t_10f5ecb5459c00 3-6
+database/migrations/004-api-keys.sql
+  s_862e82700784cc::t_016e4c3113d6ca 1-19
+src/modules/models/models.controller.ts
+  s_e6eaad37b04dd0::t_d93f2458598743 1-57,59-86
+  s_e6eaad37b04dd0::t_8eb33f6c19f90b 58
+test/integration/channels.test.mjs
+  s_e6eaad37b04dd0::t_5d53fbceb52660 125-126
+  s_e6eaad37b04dd0::t_0b8ea3d1ad5138 8,40-44
+  s_e6eaad37b04dd0::t_e479d8d30b82b4 1-7,9-39,47-114,134-179
+  s_e6eaad37b04dd0::t_db24ae673e7686 45-46
+  s_e6eaad37b04dd0::t_e306fe59899266 115-124,127-133
+package.json
+  s_e6eaad37b04dd0::t_0a9be5f7599381 23,26-29,34-35,37-38
+  s_e6eaad37b04dd0::t_5e987512fe84b1 5,16-19
+src/infrastructure/database/database.module.ts
+  s_e6eaad37b04dd0::t_3e06517a2c545e 1-7
+src/modules/api-keys/api-keys.module.ts
+  s_e6eaad37b04dd0::t_ce7feb8eae13d9 2-5,7-8
+test/integration/api-keys.test.mjs
+  s_e6eaad37b04dd0::t_5e987512fe84b1 11
+  s_e6eaad37b04dd0::t_227423ddac3fad 63,77,95,105,113,119,134,140,153-157,159-160,167
+  s_862e82700784cc::t_63afec298ecd3b 158
+  s_862e82700784cc::t_70b20623b01a76 18-24,122-125,128,131,165,174
+  s_862e82700784cc::t_69797d8d7ee1e5 36-38,169
+  s_e6eaad37b04dd0::t_16c97eb15a794e 1-10,12-17,25-35,39-62,64-76,78-94,96-104,106-112,114-118,120-121,126-127,129-130,132-133,135-139,141-152,161-164,166,168,170-173
+src/modules/relay/relay.module.ts
+  s_e6eaad37b04dd0::t_c68dea7b370d07 2-9,12
+src/modules/providers/provider.service.ts
+  s_e6eaad37b04dd0::t_da5d1710a4cfa8 1-16,19-22,24-25,27-29,31-162,165-172
+  s_e6eaad37b04dd0::t_8906476afb7ee0 17-18,23,26,30,164
+  s_e6eaad37b04dd0::t_e099f23fab8416 163
+src/modules/billing/billing.service.ts
+  s_e6eaad37b04dd0::t_51a127ed3ae635 1-85,87-90,93,106-111,113-116
+  s_e6eaad37b04dd0::t_7a6dfb0a0f148f 86,91-92,94-105,112
+src/modules/api-keys/api-keys.controller.ts
+  s_e6eaad37b04dd0::t_ce7feb8eae13d9 1-2,4-11,24-32,34-55,57-69,71-84,86-96,98-114,116-127,129-141,143,145-163,165-177,179-191,193-205
+  s_e6eaad37b04dd0::t_e0a5094c3e98fb 12-23,56,70,85,97,115,128,142,164,178,192
+  s_862e82700784cc::t_f99131b9468d17 3,33,144
+src/modules/usage/usage.controller.ts
+  s_e6eaad37b04dd0::t_c4a70fd3ef2688 1-73
+test/unit/relay-lifecycle.test.mjs
+  s_e6eaad37b04dd0::t_2b51338a03edba 1-39
+AGENTS.md
+  s_e6eaad37b04dd0::t_c43a7fd2b3b9f3 9
+src/modules/providers/providers.module.ts
+  s_e6eaad37b04dd0::t_da5d1710a4cfa8 2,5
+README.md
+  s_e6eaad37b04dd0::t_38f29f7e97b3f6 3,5,7,9,11-20,22,24,26-28,33-36,39,41,44-47,50-60,63-68,71,128,130,132
+deploy/Caddyfile.example
+  s_e6eaad37b04dd0::t_9d6c5393183856 3-4,10-11,14-15
+  s_e6eaad37b04dd0::t_4719cd6ef838ac 1-2,8-9,12-13
+  s_e6eaad37b04dd0::t_633387bb21b61d 5-7
+docs/verification.md
+  s_e6eaad37b04dd0::t_10f5ecb5459c00 1-28
+src/openapi.ts
+  s_e6eaad37b04dd0::t_3b1c104cc5d1a9 1-25
+src/modules/channels/channel.service.ts
+  s_e6eaad37b04dd0::t_db24ae673e7686 331
+  s_e6eaad37b04dd0::t_f110494e1477db 1-13,15-87,89-97,99-101,103-139,141-143,145-185,187-207,219-242,249-330,332-362
+  s_e6eaad37b04dd0::t_c5320d55fb0ee8 14,88,144,208-218,243-248
+  s_e6eaad37b04dd0::t_f6fbe17b0c2c97 98,102,140,186
+docs/api-docs.md
+  s_e6eaad37b04dd0::t_4719cd6ef838ac 1-58
+src/modules/health/health.controller.ts
+  s_e6eaad37b04dd0::t_3b1c104cc5d1a9 2-3,7,14-15
+src/modules/usage/usage.module.ts
+  s_e6eaad37b04dd0::t_c4a70fd3ef2688 2-4,7
+docs/architecture.md
+  s_e6eaad37b04dd0::t_10f5ecb5459c00 32,34
+src/modules/auth/auth.service.ts
+  s_e6eaad37b04dd0::t_286f5a0bb96e7a 1-36,38-77,84-148,150-256,258-275,277-292,294-318,320-341,343-355,357-381,383-384,386-387,389-406,408,410,412-413,415-419
+  s_e6eaad37b04dd0::t_ed133f64c8cca6 37,78-83,149,257,276,293,319,342,356,382,385,388,407,409,411,414
+src/modules/billing/billing.module.ts
+  s_e6eaad37b04dd0::t_51a127ed3ae635 2-3,6
+database/migrations/003-channels.sql
+  s_e6eaad37b04dd0::t_f110494e1477db 1-5,7-19
+  s_e6eaad37b04dd0::t_c5320d55fb0ee8 6
+database/migrations/001-auth.sql
+  s_e6eaad37b04dd0::t_3e06517a2c545e 1-53
+src/modules/users/users.controller.ts
+  s_e6eaad37b04dd0::t_c3962bfa5c9c1b 131
+  s_e6eaad37b04dd0::t_8243d825012343 2,11-12,36-40,52-60,109,119
+  s_e6eaad37b04dd0::t_207d916a5e9a7a 1,3-10,13-35,41-51,61-108,110-118,120-130,132-144
+src/modules/relay/relay.controller.ts
+  s_e6eaad37b04dd0::t_c68dea7b370d07 1-65
+src/modules/channels/README.md
+  s_e6eaad37b04dd0::t_1381b7568f602b 5-17
+.dockerignore
+  s_e6eaad37b04dd0::t_4719cd6ef838ac 1-12,15-27
+  s_e6eaad37b04dd0::t_9d6c5393183856 13-14
+test/integration/auth.test.mjs
+  s_862e82700784cc::t_9661befba5c318 3,5,11-24,26-30,35-36,39-148,150-161,164-166
+  s_e6eaad37b04dd0::t_ab75a515f3d4ef 7-9,33-34,149
+  s_e6eaad37b04dd0::t_cf77beea75b827 1-2,4,6,10,25,31-32,37-38,162-163,167-168
+test/integration/users.test.mjs
+  s_862e82700784cc::t_4b6019f17d1aba 3,5,15,17-28,30-36,39-40,42-154
+  s_e6eaad37b04dd0::t_ce7feb8eae13d9 7,11-14,29
+  s_e6eaad37b04dd0::t_7d9f4975836870 1-2,4,6,8-10,16,37-38,41,155
+src/modules/users/README.md
+  s_e6eaad37b04dd0::t_6cb608014c8d25 1,3,5-19
+src/modules/auth/auth.controller.ts
+  s_e6eaad37b04dd0::t_ab75a515f3d4ef 1-95,97-108,110-122,124-128
+  s_862e82700784cc::t_4b6019f17d1aba 96,109,123
+src/common/input.ts
+  s_e6eaad37b04dd0::t_1b4422ce8eb955 1-76
+src/app.module.ts
+  s_e6eaad37b04dd0::t_1b4422ce8eb955 14
+  s_e6eaad37b04dd0::t_6b2d72e6e85528 15
+  s_e6eaad37b04dd0::t_8eb33f6c19f90b 19
+src/modules/api-keys/api-keys.input.ts
+  s_862e82700784cc::t_016e4c3113d6ca 1-17,20-69,71-84
+  s_862e82700784cc::t_f200765f3481f1 18-19,70
+package-lock.json
+  s_862e82700784cc::t_6dacbe22099c17 15-18,24,26,519-524,718-740,763-822,866-918,929-981,1056-1071,1221-1237,1938-1959,1987-1992,2397-2485,2509-2547,2850-2858,2943-2951,3022,3082-3090,3106-3114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d8f2b186124adbf012d004eeb351d43f4e32480e",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
