@@ -1,0 +1,43 @@
+src/modules/audit-reader/audit-reader.service.ts
+  s_e6eaad37b04dd0::t_0d9ae1da29dbda 1,5,15-19,31,37
+  s_e6eaad37b04dd0::t_9f37ebb19aa3f3 2-4,6-14,20-30,32-36,38-48
+src/modules/audit-reader/audit-reader.module.ts
+  s_e6eaad37b04dd0::t_9f37ebb19aa3f3 1-10
+docs/superpowers/plans/2026-12-01-audit-reader-u2.md
+  s_e6eaad37b04dd0::t_77eaba7e35e60c 1-13
+test/unit/audit-reader.test.mjs
+  s_e6eaad37b04dd0::t_77eaba7e35e60c 1-37,43
+  s_e6eaad37b04dd0::t_52b445ca7621af 38-42
+src/modules/audit-reader/audit-reader.query.ts
+  s_e6eaad37b04dd0::t_480e02474404f8 26,57-58
+  s_e6eaad37b04dd0::t_9f37ebb19aa3f3 1-25,27-56,59-68
+test/integration/audit-reader.test.mjs
+  s_e6eaad37b04dd0::t_0a860acdbdeeec 1-20,22-24,28-30,33-39,41,44-75,84-116
+  s_e6eaad37b04dd0::t_42644e99f0728e 25-27,31
+  s_e6eaad37b04dd0::t_cd8f53cb48e681 21,76-83
+  s_e6eaad37b04dd0::t_69d69feba61adb 32
+  s_e6eaad37b04dd0::t_dbef8298de5303 40,42-43
+src/modules/audit-reader/audit-reader.controller.ts
+  s_e6eaad37b04dd0::t_9f37ebb19aa3f3 1-5,10-16,19-42
+  s_e6eaad37b04dd0::t_0c56cd6a370177 6-9,17-18
+src/modules/audit-reader/README.md
+  s_e6eaad37b04dd0::t_0337d05d735064 16-19
+  s_e6eaad37b04dd0::t_0c56cd6a370177 1-6,8-15
+  s_e6eaad37b04dd0::t_0d9ae1da29dbda 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "47c37829011ccd0ea9540c2863aeb7ef586a6498",
+  "prompts": {},
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
