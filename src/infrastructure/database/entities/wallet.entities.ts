@@ -21,7 +21,7 @@ export const WalletTransactionEntity=new EntitySchema<Record<string,unknown>>({n
  /** user为真实用户操作；system_policy代表自动注册策略，不伪造管理员。 */actor_kind:{type:'text',default:'user'},
  /** 创建额度与推广奖励对应的原子幂等收据，旧钱包事件为NULL。 */creation_id:{type:'uuid',nullable:true},
  /** 兑换、推广转入或创建奖励；amount是本次对应资产的正额度增量。 */kind:{type:'text'},amount:bigintColumn(),
- /** 用户可用额度变更前后，均为安全整数。 */balance_before:bigintColumn(),balance_after:bigintColumn(),
+ /** 用户wallet变更前后为有符号安全整数；正credit可抵债，amount及推广资产仍非负。 */balance_before:bigintColumn(),balance_after:bigintColumn(),
  /** 推广转入专用前后值，兑换码事件为NULL。 */affiliate_before:bigintColumn({nullable:true}),affiliate_after:bigintColumn({nullable:true}),
  /** 邀请奖励累计额度和邀请人数前后值，其他钱包事件均为NULL。 */affiliate_history_before:bigintColumn({nullable:true}),affiliate_history_after:bigintColumn({nullable:true}),affiliate_count_before:bigintColumn({nullable:true}),affiliate_count_after:bigintColumn({nullable:true}),
  /** 兑换码和轮次；推广事件为NULL，同一轮次最多一笔资金交易。 */redemption_id:bigintColumn({nullable:true}),redemption_generation:bigintColumn({nullable:true}),created_at:{type:'timestamptz',default:()=> 'now()'},

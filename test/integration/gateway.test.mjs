@@ -99,7 +99,10 @@ test('real management and relay lifecycle enforces ownership and settles exact u
   assert.equal(response.status, 200, response.text); assert.match(response.text, /data: \[DONE\]/); assert.match(response.text, /fixture answer/);
   response = await request('/api/user/self', { token: userToken });
   assert.equal(response.json.data.quota, 9972); assert.equal(response.json.data.used_quota, 28);
-  response = await request('/api/log/self', { token: userToken }); assert.equal(response.json.data.total, 2);
+  response = await request('/api/log/self', { token: userToken }); assert.equal(response.json.data.total, 3);
+  // Go人工调整增加一条type1充值展示；两次真实消费仍仅type2，消费额度统计不增加。
+  assert.equal(response.json.data.items.filter(row => row.type === 2).length, 2);
+  assert.equal(response.json.data.items.filter(row => row.type === 1 && row.quota === 0).length, 1);
   assert.equal(response.json.data.items[0].completion_tokens, 4);
   response = await request('/api/token/', { token: userToken }); assert.equal(response.json.data.items[0].used_quota, 14);
   response = await request('/api/user/self', { token: apiKey }); assert.equal(response.status, 401);
@@ -121,7 +124,7 @@ test('dashboard, price controls, owner filtering and uncertain usage match persi
   response = await request('/api/log/self/stat', { token: userToken }); assert.equal(response.json.data.quota, 60);
   response = await request('/api/data/self', { token: userToken }); assert.equal(response.json.data.reduce((sum, row) => sum + row.quota, 0), 60);
   response = await request(`/api/data/flow/self?start_timestamp=${Math.floor(Date.now()/3600000)*3600}&end_timestamp=${Math.floor(Date.now()/1000)}`, { token: userToken }); assert.equal(response.json.data.reduce((sum, row) => sum + row.count, 0), 3);
-  response = await request('/api/log/self?username=root', { token: userToken }); assert.equal(response.json.data.total, 4); assert.ok(response.json.data.items.every(row=>row.user_id===userId));
+  response = await request('/api/log/self?username=root', { token: userToken }); assert.equal(response.json.data.total, 5); assert.ok(response.json.data.items.every(row=>row.user_id===userId));
   response = await request('/api/log', { token: userToken }); assert.equal(response.status, 403);
   response = await request('/api/user/self', { token: userToken }); const before = response.json.data.quota;
   response = await request('/pg/chat/completions', { method: 'POST', token: userToken, body: { model: 'fixture-model', messages: [{ role: 'user', content: 'missing-usage' }], max_tokens: 32 } }); assert.equal(response.status, 502);

@@ -88,7 +88,7 @@ test('Go identity parity preserves passwords keys settings and soft deletion', a
     });
     await suite.test('48-character source key works for its explicit group and keeps source metadata masked', async () => {
       raw = randomBytes(24).toString('hex'); assert.equal(raw.length, 48);
-      keyId = Number((await db.query("INSERT INTO api_keys(user_id,name,key_hash,key_ciphertext,created_time,group_name,default_model,allow_user_quota_query) VALUES($1,'imported key',$2,$3,123,'aiflow-seed-lite-test','source-default-model',true) RETURNING id", [consumer.id, keyHash(`sk-${raw}`), secrets.encrypt(raw)])).rows[0].id);
+      keyId = Number((await db.query("INSERT INTO api_keys(user_id,name,key_hash,key_ciphertext,created_time,group_name,default_model,allow_user_quota_query,remain_quota) VALUES($1,'imported key',$2,$3,123,'aiflow-seed-lite-test','source-default-model',true,500000) RETURNING id", [consumer.id, keyHash(`sk-${raw}`), secrets.encrypt(raw)])).rows[0].id);
       const identity = await keys.authenticate({ headers: { authorization: `Bearer sk-${raw}` } }, 'source-default-model');
       await assert.rejects(() => keys.authenticate({ headers: { authorization: `Bearer sk-${raw}` } }, 'explicit-model'), error => error.getStatus() === 403);
       assert.equal(identity.group, 'aiflow-seed-lite-test');

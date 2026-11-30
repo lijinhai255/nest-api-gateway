@@ -14,4 +14,4 @@
 
 合成验收入口：`manual-quota.test.mjs`、`signed-wallet.test.mjs`、`signed-wallet-import.test.mjs`，以及受影响Users/Key/价格/任务/兑换/注册奖励回归。验证包括负数导入与全字段compare、ORM/serialize保留符号、双向边界、并发减额、相反actor锁顺序、等待中凭证撤销、HTTP与内部重试区别、触发器NULL/改写回滚、后提交投影失败仍成功、任务pending只结算一次、模型/任务/产物GET与独立签名下载。
 
-根装配另需注册ManualQuotaAdjustmentEntity、UsageLogEntity.manual_adjustment_id关联与非chat trace投影，并接Settings免费开关。当前资金切片不改这些根文件；最终发布必须与根装配一起验收。
+根装配另需注册ManualQuotaAdjustmentEntity、UsageLogEntity.manual_adjustment_id关联与非chat trace投影，并接Settings免费开关。根装配已完成，并用实际AppModule做关联、opaque trace、空名冻结、隐藏IP/管理员信息与NDJSON回归；详细证据见docs/verification.md。

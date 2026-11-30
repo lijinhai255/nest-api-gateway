@@ -23,6 +23,8 @@ export const UsageLogEntity = new EntitySchema<Record<string, unknown>>({ name: 
   id: bigintColumn({ primary: true, generated: 'increment' }), request_id: { type: 'uuid', unique: true, nullable: true }, user_id: bigintColumn(),
   /** 非聊天钱包信用事件的独立引用；type1钱包及type4创建奖励允许，无虚构request/ledger。 */
   wallet_transaction_id: { type: 'uuid', nullable: true, unique: true },
+  /** 人工调整展示日志关联真实journal；独立于聊天和钱包信用，只有type1允许。 */
+  manual_adjustment_id: { type: 'uuid', nullable: true, unique: true },
   token_id: bigintColumn({ nullable: true }), channel: bigintColumn(), model_name: { type: 'text' }, type: { type: 'integer' }, quota: bigintColumn(),
   prompt_tokens: { type: 'integer' }, completion_tokens: { type: 'integer' }, use_time: { type: 'double precision' }, is_stream: { type: 'boolean' },
   content: { type: 'text', default: '' }, created_at: bigintColumn({ default: () => 'extract(epoch FROM now())::bigint' }),
@@ -36,5 +38,7 @@ export const UsageLogEntity = new EntitySchema<Record<string, unknown>>({ name: 
   user: { type: 'many-to-one', target: 'GatewayUser', joinColumn: { name: 'user_id' }, nullable: false, onDelete: 'NO ACTION', cascade: false },
   /** 钱包交易只能显式保留，删除用户/兑换码不能级联清除信用日志。 */
   walletTransaction: { type: 'one-to-one', target: 'WalletTransaction', joinColumn: { name: 'wallet_transaction_id' }, nullable: true, onDelete: 'NO ACTION', cascade: false },
+  /** 手工journal不可因账号/日志变化级联删除，空ref保留旧消费/充值路径。 */
+  manualAdjustment: { type: 'one-to-one', target: 'ManualQuotaAdjustment', joinColumn: { name: 'manual_adjustment_id' }, nullable: true, onDelete: 'NO ACTION', cascade: false },
   ledger: { type: 'one-to-one', target: 'BillingLedger', joinColumn: { name: 'request_id', referencedColumnName: 'request_id' }, nullable: true, onDelete: 'NO ACTION', cascade: false },
 } });

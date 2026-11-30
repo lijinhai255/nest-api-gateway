@@ -6,11 +6,18 @@ import { SecretsService } from '../../common/secrets.service.js';
 import { readGoOptions } from '../../infrastructure/settings/go-options.js';
 import { id, pagination } from '../../common/input.js';
 
-/** logFields仅公开Go Log协议字段；历史/新live名字快照优先，旧未存快照行才关联当前名，不泄露内部计费快照。 */
-const logFields = `l.id,l.user_id,l.created_at,l.type,l.content,l.model_name,l.quota,l.prompt_tokens,l.completion_tokens,l.use_time,l.is_stream,l.channel,l.token_id,l.group_name AS "group",l.ip,l.upstream_request_id,l.other,
-CASE WHEN l.is_historical OR l.source_username<>'' THEN l.source_username ELSE COALESCE(u.username,'') END AS username,
-CASE WHEN l.is_historical OR l.source_username<>'' THEN l.source_token_name ELSE COALESCE(k.name,'') END AS token_name,
-CASE WHEN l.is_historical THEN l.source_request_id ELSE COALESCE(l.request_id::text,'') END AS request_id,COALESCE(c.name,'') AS channel_name`;
+/** 名字快照事实：manual即使名字为空也属于已知快照，不能关联后改的用户/Key名。 */
+const frozenLogName = "l.is_historical OR l.source_username<>'' OR l.manual_adjustment_id IS NOT NULL";
+/** 用户/Key显示名表达式由列表、筛选与导出共用，只有旧未存快照行回退当前名。 */
+const logUsername = `CASE WHEN ${frozenLogName} THEN l.source_username ELSE COALESCE(u.username,'') END`;
+const logTokenName = `CASE WHEN ${frozenLogName} THEN l.source_token_name ELSE COALESCE(k.name,'') END`;
+/** manual真实trace是text而非chat UUID；不创建或假关联billing ledger。 */
+const logRequestId = "CASE WHEN l.is_historical OR l.manual_adjustment_id IS NOT NULL THEN l.source_request_id ELSE COALESCE(l.request_id::text,'') END";
+/** 手工操作日志永不向recipient显示操作者IP；其它日志保留原Go协议IP。 */
+const logIp = "CASE WHEN l.manual_adjustment_id IS NOT NULL THEN '' ELSE l.ip END";
+/** logFields只选Go公开字段，不把内部journal/ref或计费快照送到列表/导出。 */
+const logFields = `l.id,l.user_id,l.created_at,l.type,l.content,l.model_name,l.quota,l.prompt_tokens,l.completion_tokens,l.use_time,l.is_stream,l.channel,l.token_id,l.group_name AS "group",${logIp} AS ip,l.upstream_request_id,l.other,
+${logUsername} AS username,${logTokenName} AS token_name,${logRequestId} AS request_id,COALESCE(c.name,'') AS channel_name`;
 /** logJoin保留已删除用户、令牌的历史，关联仅补实时名称。 */
 const logJoin = 'FROM usage_logs l LEFT JOIN users u ON u.id=l.user_id LEFT JOIN api_keys k ON k.id=l.token_id LEFT JOIN channels c ON c.id=l.channel';
 
@@ -89,11 +96,11 @@ export class UsageService {
   };
   if(ownerId!==undefined) add('l.user_id',ownerId);
   text('l.model_name',query.model_name);
-  if(ownerId===undefined) { text("CASE WHEN l.is_historical OR l.source_username<>'' THEN l.source_username ELSE COALESCE(u.username,'') END",query.username); if(query.channel&&query.channel!=='0')add('l.channel',id(query.channel)); }
-  if(query.token_name)add("CASE WHEN l.is_historical OR l.source_username<>'' THEN l.source_token_name ELSE COALESCE(k.name,'') END",query.token_name);
+  if(ownerId===undefined) { text(logUsername,query.username); if(query.channel&&query.channel!=='0')add('l.channel',id(query.channel)); }
+  if(query.token_name)add(logTokenName,query.token_name);
   if(query.group)add('l.group_name',query.group);
   if(time) {
-   if(query.request_id)add("CASE WHEN l.is_historical THEN l.source_request_id ELSE COALESCE(l.request_id::text,'') END",query.request_id);
+   if(query.request_id)add(logRequestId,query.request_id);
    if(query.upstream_request_id)add('l.upstream_request_id',query.upstream_request_id);
    if(query.type&&query.type!=='0')add('l.type',id(query.type));
    for(const [field,operator] of [['start_timestamp','>='],['end_timestamp','<=']] as const)if(query[field]&&query[field]!=='0')add('l.created_at',id(query[field]),operator);
