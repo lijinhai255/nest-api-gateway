@@ -1,0 +1,37 @@
+test/integration/audit-storage.test.mjs
+  s_862e82700784cc::t_21b3789fb7acb3 1-45
+src/common/api-error.filter.ts
+  s_e6eaad37b04dd0::t_0c3dfccaad3f13 3,28-30
+src/infrastructure/database/entities/index.ts
+  s_e6eaad37b04dd0::t_83a0100daa5a36 2,22,27
+database/migrations/028-audit-logs.sql
+  s_e6eaad37b04dd0::t_83a0100daa5a36 1-40
+test/unit/api-error-permission.test.mjs
+  s_e6eaad37b04dd0::t_681de539f81f68 1-11
+src/modules/audit-storage/audit.entities.ts
+  s_e6eaad37b04dd0::t_83a0100daa5a36 1-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "946c0413b1fd69da7cc14dc9e0f96a0faf6bc2e6",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
