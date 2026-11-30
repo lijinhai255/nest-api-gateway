@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
-import type { PoolClient } from 'pg';
+import type { SqlTransaction } from '../../infrastructure/database/database.types.js';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
 import type { AuthBundle, AuthContext, GatewayUser } from './auth.types.js';
 
@@ -209,7 +209,7 @@ export class AuthService {
    * @param expiresAt 可选原会话绝对过期时间；刷新不得无限延期。
    * @returns 严格前端 bundle 与仅用于 Cookie 的 refresh 明文。
    */
-  private async issueSession(client: PoolClient, req: Request, row: Record<string, unknown>, expiresAt?: Date): Promise<{ bundle: AuthBundle; refresh: string }> {
+  private async issueSession(client: SqlTransaction, req: Request, row: Record<string, unknown>, expiresAt?: Date): Promise<{ bundle: AuthBundle; refresh: string }> {
     // access/refresh/sid 独立随机生成，数据库仅保存凭证摘要。
     const access = randomBytes(32).toString('base64url');
     const refresh = randomBytes(48).toString('base64url');

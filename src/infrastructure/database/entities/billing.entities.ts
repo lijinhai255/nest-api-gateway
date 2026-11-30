@@ -1,0 +1,26 @@
+import { EntitySchema } from 'typeorm';
+import { bigintColumn } from './scalars.js';
+
+/** ModelPriceEntity 只表示显式网关整数费率，不冒充厂商报价。 */
+export const ModelPriceEntity = new EntitySchema<Record<string, unknown>>({ name: 'ModelPrice', tableName: 'model_prices', columns: {
+  model_name: { type: 'text', primary: true }, input_rate: { type: 'integer' }, output_rate: { type: 'integer' },
+} });
+
+/** LedgerEntity 保留用户真实 FK；key_id/channel_id 是可删除资源的历史引用，不能增加 FK 或 cascade。 */
+export const LedgerEntity = new EntitySchema<Record<string, unknown>>({ name: 'BillingLedger', tableName: 'billing_ledger', columns: {
+  id: bigintColumn({ primary: true, generated: 'increment' }), request_id: { type: 'uuid', unique: true }, user_id: bigintColumn(),
+  key_id: bigintColumn({ nullable: true }), channel_id: bigintColumn(), model_name: { type: 'text' }, state: { type: 'text' },
+  reserved: bigintColumn(), quota: bigintColumn({ default: 0 }), input_rate: { type: 'integer' }, output_rate: { type: 'integer' },
+  is_stream: { type: 'boolean' }, created_at: { type: 'timestamptz', default: () => 'now()' }, finalized_at: { type: 'timestamptz', nullable: true },
+}, relations: { user: { type: 'many-to-one', target: 'GatewayUser', joinColumn: { name: 'user_id' }, nullable: false, onDelete: 'NO ACTION', cascade: false } } });
+
+/** UsageLogEntity 只关联真实 users/ledger FK，不让渠道或 Key 删除带走日志。 */
+export const UsageLogEntity = new EntitySchema<Record<string, unknown>>({ name: 'UsageLog', tableName: 'usage_logs', columns: {
+  id: bigintColumn({ primary: true, generated: 'increment' }), request_id: { type: 'uuid', unique: true }, user_id: bigintColumn(),
+  token_id: bigintColumn({ nullable: true }), channel: bigintColumn(), model_name: { type: 'text' }, type: { type: 'integer' }, quota: bigintColumn(),
+  prompt_tokens: { type: 'integer' }, completion_tokens: { type: 'integer' }, use_time: { type: 'double precision' }, is_stream: { type: 'boolean' },
+  content: { type: 'text', default: '' }, created_at: bigintColumn({ default: () => 'extract(epoch FROM now())::bigint' }),
+}, relations: {
+  user: { type: 'many-to-one', target: 'GatewayUser', joinColumn: { name: 'user_id' }, nullable: false, onDelete: 'NO ACTION', cascade: false },
+  ledger: { type: 'one-to-one', target: 'BillingLedger', joinColumn: { name: 'request_id', referencedColumnName: 'request_id' }, nullable: false, onDelete: 'NO ACTION', cascade: false },
+} });

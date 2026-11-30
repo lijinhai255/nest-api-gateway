@@ -1,0 +1,11 @@
+import { UserEntity, SessionEntity, ProofEntity, ThrottleEntity, SettingEntity } from './identity.entities.js';
+import { ChannelEntity } from './channel.entities.js';
+import { ApiKeyEntity } from './key.entities.js';
+import { ModelPriceEntity, LedgerEntity, UsageLogEntity } from './billing.entities.js';
+
+export { UserEntity, SessionEntity, ProofEntity, ThrottleEntity, SettingEntity, ChannelEntity, ApiKeyEntity, ModelPriceEntity, LedgerEntity, UsageLogEntity };
+export type { UserRow } from './identity.entities.js';
+export type { ChannelRow } from './channel.entities.js';
+export type { ApiKeyRow } from './key.entities.js';
+/** gatewayEntities 是唯一 DataSource 的明确实体清单；不包含 ORM 自己创建的迁移表。 */
+export const gatewayEntities = [UserEntity, SessionEntity, ProofEntity, ThrottleEntity, SettingEntity, ChannelEntity, ApiKeyEntity, ModelPriceEntity, LedgerEntity, UsageLogEntity];

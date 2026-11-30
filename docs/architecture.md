@@ -21,6 +21,14 @@
 - Infrastructure 提供数据库连接、队列连接和对象存储；业务查询留在模块 repository。
 - Common 仅包含无业务归属的设施，避免成为跨模块业务聚集地。
 
+## TypeORM 持久化与独立数据库
+
+Go、Nest、未来 Python 后端分别连接各自独立数据库、分别运行自己的迁移。共用前端是 HTTP 契约复用，不是共享用户、渠道、密钥或账务表；Nest 不接入或改写 Go 数据库。
+
+Nest 全局 DatabaseModule 只有一个 DatabaseService；其 TypeORM 1.1.3 DataSource 是当前进程唯一连接池所有者。十个显式 EntitySchema 按既有表定义真实关系，用户/渠道/Key 常规读取已经使用 Repository/QueryBuilder。账务、Auth 和复杂查询使用同一池的 QueryRunner 参数 SQL；事务 Repository 必须来自当前 runner.manager，不可通过全局 manager 逸出事务。
+
+实体 BIGINT 转成安全整数；原始 SQL 保持 pg 字符串返回契约。`synchronize`、`dropSchema`、TypeORM 自动迁移和扩展安装全部关闭。原四份 SQL 不改写，启动沿用 schema_migrations 的原文内容指纹及事务 advisory lock；ORM 不建立额外迁移表，不重建数据库。明确保留无 FK 的 ledger/key/channel 历史 ID，不能自动 cascade 删除账务。详细实体映射、生命周期和升级测试见 [数据库说明](../src/infrastructure/database/README.md)。
+
 ## 同步与流式
 
 客户端协议与上游厂商分别建模；支持情况由适配器明确声明。同协议可透传，跨协议需显式转换消息、图片、工具调用、错误、用量和流式事件。转发必须传递取消信号，正确处理背压与超时；不能先读取完整流式响应再一次性返回。

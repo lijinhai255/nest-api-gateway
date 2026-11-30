@@ -1,6 +1,6 @@
 # Nest API Gateway
 
-NestJS 12 / TypeScript ESM / Node.js 24 实现的 AI 网关兼容预览。以独立 New API 前端作为调用方，提供可运行的认证、渠道、令牌、文本聊天和整数账务闭环。
+NestJS 12 / TypeORM 1.1.3 / TypeScript ESM / Node.js 24 实现的 AI 网关兼容预览。以独立 New API 前端作为调用方，提供可运行的认证、渠道、令牌、文本聊天和整数账务闭环。
 
 在线接口文档：[Swagger UI](https://api-docs.allstack.me/docs) · [OpenAPI JSON](https://api-docs.allstack.me/docs-json)
 
@@ -15,6 +15,7 @@ NestJS 12 / TypeScript ESM / Node.js 24 实现的 AI 网关兼容预览。以独
 | 渠道 | OpenAI 兼容渠道、AES-GCM 凭证加密、启停/优先级、模型映射、真实上游诊断、401/403 自动禁用 |
 | API Key | 所有者隔离的签发/搜索/编辑/删除/查看、期限/模型限制、有限或无限令牌额度 |
 | 调用 | `/v1/models`、普通与 SSE `/v1/chat/completions`、前端 `/pg/chat/completions` |
+| 持久化 | TypeORM 唯一 DataSource、十表 EntitySchema、Repository/QueryBuilder 查询、QueryRunner 行锁事务；原 SQL 迁移兼容升级 |
 | 账务 | PostgreSQL 行锁预留、价格快照、幂等结算/明确失败退额、未知费用保留待对账 |
 | 查询 | 用户/root 用量日志、费用与吞吐、仪表盘时序和流向、待对账预留列表 |
 | 文档 | 从实际控制器生成 `/docs` 和 `/docs-json`，53条路径、63个操作（当前版本） |
@@ -25,7 +26,7 @@ NestJS 12 / TypeScript ESM / Node.js 24 实现的 AI 网关兼容预览。以独
 
 ## 启动与接口文档
 
-需要 Node.js 24；本机运行还需一个独立 PostgreSQL 数据库。
+需要 Node.js 24.11 或更新版本（已验 Node 24.21.0）；本机运行还需一个独立 PostgreSQL 数据库。Go、Nest 与未来 Python 各自使用独立数据库与迁移，复用同一前端 HTTP 契约，不共享用户/渠道/账务表。TypeORM 配置固定禁止 synchronize/dropSchema；已部署 SQL 迁移与数据按原内容指纹检查保留。实体、Repository 和事务边界见 [数据库说明](src/infrastructure/database/README.md)。
 
 ```bash
 npm ci
@@ -82,7 +83,7 @@ nest-api-gateway/
 │   ├── config/                     # 统一环境配置
 │   ├── common/                     # 通用错误、请求上下文等
 │   ├── infrastructure/
-│   │   ├── database/               # PostgreSQL 连接与事务
+│   │   ├── database/               # TypeORM 实体、唯一连接池与事务
 │   │   ├── queue/                  # Redis / BullMQ
 │   │   └── storage/                # 输入图片与结果存储
 │   └── modules/

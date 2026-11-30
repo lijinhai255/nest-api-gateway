@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Request } from 'express';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
+import { UserEntity } from '../../infrastructure/database/entities/index.js';
 import { AuthService } from '../auth/auth.service.js';
 import { id, integer, object, pagination, string, unsupported, type Input } from '../../common/input.js';
 import type { GatewayUser } from '../auth/auth.types.js';
@@ -75,24 +76,18 @@ export class UsersService {
     const orderColumn = sortableColumns[query.sort_by ?? 'id'];
     const orderDirection = query.sort_order ?? 'desc';
     if (!orderColumn || !['asc', 'desc'].includes(orderDirection)) throw new BadRequestException('Unsupported user sort');
-    // values 保存参数，clauses 保存服务端定义的过滤片段。
-    const values: unknown[] = [];
-    const clauses: string[] = [];
-    if (query.keyword) {
-      values.push(`%${query.keyword}%`);
-      clauses.push(`(username ILIKE $${values.length} OR display_name ILIKE $${values.length} OR email ILIKE $${values.length})`);
-    }
-    if (query.group) { values.push(query.group); clauses.push(`group_name=$${values.length}`); }
+    // builder 使用真实实体查询；列名来自上方白名单，筛选值由 QueryBuilder 绑定。
+    const builder = this.database.repository(UserEntity).createQueryBuilder('account');
+    if (query.keyword) builder.andWhere('(account.username ILIKE :keyword OR account.display_name ILIKE :keyword OR account.email ILIKE :keyword)', { keyword: `%${query.keyword}%` });
+    if (query.group) builder.andWhere('account.group_name=:group', { group: query.group });
     for (const field of ['role', 'status'] as const) {
-      if (query[field]) { values.push(id(query[field])); clauses.push(`${field}=$${values.length}`); }
+      if (query[field]) builder.andWhere(`account.${field}=:${field}`, { [field]: id(query[field]) });
     }
-    // where 只由固定片段组成；totalQuery 与 rowsQuery 共享过滤参数。
-    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-    const totalQuery = await this.database.query<{ total: string }>(`SELECT count(*) AS total FROM users ${where}`, values);
-    const rowsQuery = await this.database.query(`SELECT * FROM users ${where} ORDER BY ${orderColumn} ${orderDirection}, id ${orderDirection} LIMIT $${values.length + 1} OFFSET $${values.length + 2}`, [...values, page_size, offset]);
-    const total = Number(totalQuery.rows[0]!.total);
+    // direction 只允许 ASC/DESC；records/total 来自 Repository 的分页与计数查询。
+    const direction = orderDirection === 'asc' ? 'ASC' : 'DESC';
+    const [records, total] = await builder.orderBy(`account.${orderColumn}`, direction).addOrderBy('account.id', direction).skip(offset).take(page_size).getManyAndCount();
     if (!Number.isSafeInteger(total)) throw new Error('Unsafe user count');
-    return { items: rowsQuery.rows.map((row) => this.present(row)), total, page, page_size };
+    return { items: records.map((row) => this.present(row)), total, page, page_size };
   }
 
   /**
@@ -103,9 +98,8 @@ export class UsersService {
    */
   async get(req: Request, userId: number): Promise<UserRecord> {
     await this.auth.requireRoot(req);
-    // result 是精确主键查询，row 未找到时不暴露其它用户信息。
-    const result = await this.database.query('SELECT * FROM users WHERE id=$1', [userId]);
-    const row = result.rows[0];
+    // row 通过实体 Repository 按主键读取，口令派生列默认不选入。
+    const row = await this.database.repository(UserEntity).findOneBy({ id: userId });
     if (!row) throw new NotFoundException('User not found');
     return this.present(row);
   }

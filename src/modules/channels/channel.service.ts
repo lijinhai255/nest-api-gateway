@@ -1,14 +1,15 @@
 import { BadGatewayException, BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { performance } from 'node:perf_hooks';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
+import { ChannelEntity } from '../../infrastructure/database/entities/index.js';
 import { SecretsService } from '../../common/secrets.service.js';
 import { integer, object, pagination, string, unsupported, type Input } from '../../common/input.js';
 import { ProviderService, validateBaseUrl, type ProviderChannel } from '../providers/provider.service.js';
 
 /** channels 表记录，密文字段仅在服务内部使用。 */
 type ChannelRow = Record<string, unknown> & {
-  /** PostgreSQL BIGINT 主键，由序列化转换为安全数字。 */
-  id: string;
+  /** 参数 SQL 返回 BIGINT 文本，实体 Repository 返回已验证的安全整数。 */
+  id: string | number;
   /** 管理员显示名称，不参与上游鉴权。 */
   name: string;
   /** 1 启用，0 手动禁用，2 上游鉴权失败自动禁用；路由只读取启用记录。 */
@@ -65,10 +66,10 @@ export class ChannelService {
    * @throws NotFoundException ID 不存在时返回 404。
    */
   private async row(channelId: number): Promise<ChannelRow> {
-    // result 只查询精确主键；数据库返回值通过内部序列化出口裁剪。
-    const result = await this.database.query<ChannelRow>('SELECT * FROM channels WHERE id=$1', [channelId]);
-    if (!result.rows[0]) throw new NotFoundException('Channel not found');
-    return result.rows[0];
+    // row 通过实体 Repository 查询精确主键，仍只经业务白名单序列化输出。
+    const row = await this.database.repository(ChannelEntity).findOneBy({ id: channelId });
+    if (!row) throw new NotFoundException('Channel not found');
+    return row;
   }
 
   /**

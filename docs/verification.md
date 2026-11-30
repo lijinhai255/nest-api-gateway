@@ -26,3 +26,13 @@
 `https://api-docs.allstack.me/docs` 与 `/docs-json` HTTPS200；文档包含53路径/63操作。证书校验正常。现有Go网关 `https://ai.allstack.me/api/status` 在新增代理后仍200。新增域名之前保留Caddy配置备份，验证通过后重载。
 
 文档之外的真实厂商、异步任务和商业生产能力仍需按 README 范围继续实现与验收。
+
+## 2026-11-30 TypeORM 持久化升级（本地验证）
+
+- Node.js 24.21.0、TypeORM 1.1.3、pg 8.23.1；官方 npm registry 安装，无 force/legacy-peer-deps，npm audit 0 vulnerabilities。
+- 先在原 pg 实现运行新用例，确认 `DatabaseService must own the real TypeORM DataSource` 断言失败，再实现。
+- `npm run typecheck`、`npm run build` 通过；独立 `work/typeorm-dist` 编译及新 ORM 套件首轮通过。
+- 最终 `npm run test:unit` **11/11**、`npm run test:integration` **57/57**（原 47 + ORM 10）、`npm run smoke` **5/5**。
+- ORM 新集成在随机 `typeorm_test_*` schema 先按旧 SQL 建表并登记原文，再写入用户/渠道/Key/账务/日志；切换 DataSource 后验证数据和表集合未变。包括真实关系、历史 ID 无新增 FK/cascade、URL search_path、BIGINT、安全结构化 RETURNING、事务 Repository/SQL 回滚、并发行锁、迁移校验失败清理/重试、销毁重启。
+- 原四个历史 `.sql` 内容没有变化。生产源码不再创建独立 pg.Pool；TypeORM 是唯一连接池所有者。
+- 本次未运行真实付费模型请求、未部署或重启现有服务、未修改 Go 数据库；该记录不表示新版本已经上线。Go/Nest/未来 Python 各自维护独立数据库。

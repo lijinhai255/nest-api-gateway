@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { randomBytes } from 'node:crypto';
 import type { Request } from 'express';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
+import { ApiKeyEntity } from '../../infrastructure/database/entities/index.js';
 import { SecretsService, keyHash } from '../../common/secrets.service.js';
 import { pagination, string } from '../../common/input.js';
 import { AuthService } from '../auth/auth.service.js';
@@ -45,9 +46,10 @@ export class ApiKeysService {
    * @throws NotFoundException 不存在或属于其他用户时统一 404。
    */
   private async owned(ownerId: number, keyId: number) {
-    const result = await this.database.query('SELECT * FROM api_keys WHERE id=$1 AND user_id=$2', [keyId, ownerId]);
-    if (!result.rows[0]) throw new NotFoundException('Token not found');
-    return result.rows[0];
+    // row 的主键和所有者在同一个 Repository 条件中约束，避免跨用户读取。
+    const row = await this.database.repository(ApiKeyEntity).findOneBy({ id: keyId, user_id: ownerId });
+    if (!row) throw new NotFoundException('Token not found');
+    return row;
   }
 
   /**
@@ -61,9 +63,10 @@ export class ApiKeysService {
     if (!Number.isSafeInteger(page.offset)) throw new BadRequestException('Invalid pagination');
     const keyword = string(query, 'keyword', '', 256).toLocaleLowerCase();
     const token = string(query, 'token', '', 256).replace(/^sk-/u, '');
-    const result = await this.database.query('SELECT * FROM api_keys WHERE user_id=$1 ORDER BY id DESC LIMIT $2', [ownerId, MAX_KEYS]);
+    // records 由实体 Repository 读取，所有者过滤和扫描上限与原有 API 保持一致。
+    const records = await this.database.repository(ApiKeyEntity).find({ where: { user_id: ownerId }, order: { id: 'DESC' }, take: MAX_KEYS });
     // selected 只包含本人的行；按明文片段过滤时只在服务端内存短暂解密。
-    const selected = result.rows.filter((row) => String(row.name).toLocaleLowerCase().includes(keyword) && (!token || this.secrets.decrypt(String(row.key_ciphertext)).includes(token)));
+    const selected = records.filter((row) => String(row.name).toLocaleLowerCase().includes(keyword) && (!token || this.secrets.decrypt(String(row.key_ciphertext)).includes(token)));
     return { items: selected.slice(page.offset, page.offset + page.page_size).map((row) => this.serialize(row)), total: selected.length, page: page.page, page_size: page.page_size };
   }
 
@@ -84,7 +87,7 @@ export class ApiKeysService {
   async create(ownerId: number, policy: KeyPolicy) {
     return this.database.transaction(async (client) => {
       await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [ownerId]);
-      const count = await client.query('SELECT count(*)::int AS count FROM api_keys WHERE user_id=$1', [ownerId]);
+      const count = await client.query<{ count: number }>('SELECT count(*)::int AS count FROM api_keys WHERE user_id=$1', [ownerId]);
       if (count.rows[0].count >= MAX_KEYS) throw new ConflictException('Maximum of 1000 API keys reached');
       // key 为 256 位 CSPRNG 生成的 43 字符 base64url；sk- 仅用于协议区分。
       const key = randomBytes(32).toString('base64url');

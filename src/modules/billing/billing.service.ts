@@ -84,7 +84,7 @@ export class BillingService {
       if (entry.state !== 'reserved') return { state: String(entry.state), quota: Number(entry.quota) };
       // validUsage/charge 只依据完整非负整数计费，异常数值不会转成虚假零费用。
       const validUsage = usage && Number.isSafeInteger(usage.prompt_tokens) && usage.prompt_tokens >= 0 && usage.prompt_tokens <= 1000000 && Number.isSafeInteger(usage.completion_tokens) && usage.completion_tokens >= 0 && usage.completion_tokens <= 1000000;
-      let charge = validUsage ? usage.prompt_tokens * entry.input_rate + usage.completion_tokens * entry.output_rate : 0;
+      let charge = validUsage ? usage.prompt_tokens * Number(entry.input_rate) + usage.completion_tokens * Number(entry.output_rate) : 0;
       // state 为终态，pending 保留整笔预算等待人工按上游账单对账。
       let state = outcome === 'failure' ? 'refunded' : outcome === 'success' && validUsage && Number.isSafeInteger(charge) && charge <= Number(entry.reserved) ? 'settled' : 'pending';
       if (state !== 'settled') charge = 0;
