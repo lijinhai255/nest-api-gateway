@@ -11,6 +11,8 @@ import { stableJson } from '../pricing/pricing.config.js';
 import { chargeTaskPrice, validatedTaskFacts } from '../pricing/task-pricing.engine.js';
 import type { TaskPriceSnapshot, TaskUsageFacts, TaskTerminalEvidence } from '../pricing/task-pricing.types.js';
 import type { PriceSnapshot, PricingUsage } from '../pricing/pricing.types.js';
+import type { SecretsService } from '../../common/secrets.service.js';
+import { redeemWalletCredit, transferAffiliateCredit } from './wallet-accounting.js';
 
 /** 已校验的上游 token 用量；只接受完整、非负安全整数。 */
 export interface TokenUsage extends PricingUsage {}
@@ -54,6 +56,12 @@ export class BillingService {
    * @param database 用户/令牌/流水共享的数据库。
    */
   constructor(private readonly database: DatabaseService) {}
+
+  /** @param userId 当前本人owner。 @param codeHash 兑换码SHA256，不记录明文。 @param secrets 既有支付gate解码。 @returns 同事务CAS及钱包入账成功的正额度；失败不消耗码。 */
+  redeemWalletCode(userId:number,codeHash:string,secrets:SecretsService):Promise<number>{return redeemWalletCredit(this.database,userId,codeHash,secrets);}
+
+  /** @param userId 当前本人owner。 @param amount 至少500000额度单位。 @param secrets 原版gate解码。 @returns 同事务推广扣减/钱包增加及审计完成，不影响模型预留。 */
+  transferAffiliateQuota(userId:number,amount:number,secrets:SecretsService):Promise<void>{return transferAffiliateCredit(this.database,userId,amount,secrets);}
 
   /**
    * 在出站前锁住用户及令牌并预留额度，余额不足时不会调用上游。

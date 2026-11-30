@@ -9,3 +9,5 @@
 钱包与Key共享PostgreSQL事务/行锁。重复结束、并发结束及明确失败退款均只写一条用量日志；免费请求也增加真实成功请求计数。此模块不提供从客户端任意提交价格或修改账本的HTTP接口。
 
 异步宿主使用 `reserveTask/finalizeTask` 并传同一活动 `SqlTransaction`，资金与job行一起提交/回滚。固定UUID按完整快照和身份幂等，冲突409；任务与文本尺度不能混用。`reconcileTask` 仅接受宿主验证的权威终态证据修复pending；锁住并更正原日志、不重发任务、不让已退款任务重新收费。详见计价模块的 `TASK_PRICING.md`。
+
+兑换码与推广转入使用 `redeemWalletCode/transferAffiliateQuota`，由 `wallet-accounting.ts` 在同一数据源事务中完成资金、凭证和审计更新。它们写真实 `wallet_transactions`，不伪造模型预留；兑换 type1 日志保留 Go 的 quota=0，实际加款在资金事件和 other.credit_quota。任何容量/审计错误整笔回滚，推广转入保持历史推广收入不变。接口与未覆盖支付分支见 `../wallet/README.md`。
