@@ -2,9 +2,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { object, type Input } from '../../common/input.js';
 
 /** billingFields包含Go价格字段和Nest预留预算，出站后不得改变。 */
-const billingFields = ['model', 'stream', 'stream_options', 'n', 'generationConfig.candidateCount', 'size', 'quality', 'resolution', 'seconds', 'duration', 'service_tier', 'max_tokens', 'max_completion_tokens'];
+const billingFields = ['model', 'stream', 'stream_options', 'n', 'generationConfig.candidateCount', 'generationConfig.maxOutputTokens', 'size', 'quality', 'resolution', 'seconds', 'duration', 'service_tier', 'max_tokens', 'max_completion_tokens'];
 /** protectedHeaders防止插件覆盖宿主认证、连接及身份头。 */
-const protectedHeaders = new Set(['authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'host', 'content-length', 'content-type', 'connection', 'transfer-encoding', 'upgrade', 'trailer', 'te', 'x-api-key', 'api-key', 'x-goog-api-key', 'x-auth-session', 'new-api-user', 'x-forwarded-for', 'x-real-ip']);
+const protectedHeaders = new Set(['authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'host', 'content-length', 'content-type', 'connection', 'transfer-encoding', 'upgrade', 'trailer', 'te', 'x-api-key', 'api-key', 'x-goog-api-key', 'openai-organization', 'x-auth-session', 'new-api-user', 'x-forwarded-for', 'x-real-ip']);
 /** EffectState是一次插件的待提交效果；验证失败时不能局部写回。 */
 export interface EffectState { /** 处理后JSON体。 */ body: Input; /** 待发送业务头，不含认证值。 */ headers: { set: Record<string, string>; remove: string[] }; /** 统一推理强度。 */ effort: string; /** 仅包含路径/计数的记录。 */ record: Input }
 

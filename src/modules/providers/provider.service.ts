@@ -1,6 +1,6 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, NotImplementedException, ServiceUnavailableException } from '@nestjs/common';
 import { UpstreamError } from './provider.errors.js';
-import { applyChannelOptions, protocolBaseUrl } from './provider.options.js';
+import { applyChannelContext, applyParameterOverrides, protocolBaseUrl } from './provider.options.js';
 import { geminiRequest, geminiCompletion, geminiStream, readNativeJson } from './adapters/gemini/gemini.adapter.js';
 export { UpstreamError } from './provider.errors.js';
 
@@ -25,6 +25,24 @@ export interface ProviderChannel {
   /** 对外模型名到上游模型名的映射；未配置的模型原样发送。 */
   model_mapping?: Record<string, string>;
 }
+
+/** PreparedCompletion是协议转换后的真实wire快照；上下文已经注入，发送不能再次applyChannelOptions。 */
+export interface PreparedCompletion {
+  /** 服务端渠道与凭证，不能交给插件上下文或序列化给客户端。 */ channel: ProviderChannel;
+  /** 适配后的实际厂商JSON，插件stage及报价读取同一最终内容。 */ body: Record<string, unknown>;
+  /** 固定映射模型，仅用于协议路径/响应转换，不接受outbound修改。 */ model: string;
+  /** 固定协议路径，未暴露为插件效果能力。 */ path: string;
+  /** 固定客户端是否请求SSE。 */ stream: boolean;
+}
+/** 业务头效果只允许非身份/认证/连接字段；不直接透传客户端头。 */
+export interface ProviderHeaders { /** 经过效果验证的业务头set。 */ set: Record<string, string>; /** 经过效果验证的业务头remove。 */ remove: string[] }
+/** protectedBusinessHeaders与请求插件的保护边界一致，发送边界再次检查以防内部调用绕过。 */
+const protectedBusinessHeaders = new Set(['authorization','proxy-authorization','cookie','set-cookie','host','content-length','content-type','connection','transfer-encoding','upgrade','trailer','te','x-api-key','api-key','x-goog-api-key','openai-organization','x-auth-session','new-api-user','x-forwarded-for','x-real-ip']);
+/** @param name 服务端插件效果头名。 @returns 规范安全头名；非法/认证头在fetch前明确拒绝。 */
+function businessHeader(name: string): string { if (!/^[!#$%&'*+.^_`|~\da-z-]+$/iu.test(name) || protectedBusinessHeaders.has(name.toLowerCase()) || /^(?:sec-|proxy-)/iu.test(name)) throw new ServiceUnavailableException('Upstream business header capability is invalid'); return name; }
+/** @param patch 已合并的所有实例业务头。 @returns 发送前完整检查，避免合法单实例累加超限后在reserve之后失败。 */
+function validateBusinessHeaders(patch?: ProviderHeaders): void { if (!patch) return; if (!patch.set || !Array.isArray(patch.remove) || Object.keys(patch.set).length + patch.remove.length > 64) throw new ServiceUnavailableException('Upstream business headers exceed limits'); for (const name of patch.remove) businessHeader(name); for (const [name, value] of Object.entries(patch.set)) { businessHeader(name); if (typeof value !== 'string' || value.length > 8192 || /[\r\n\0]/u.test(value)) throw new ServiceUnavailableException('Upstream business header value is invalid'); } }
+
 
 /**
  * 校验管理员填写的上游 URL，并移除末尾斜杠。
@@ -68,36 +86,65 @@ export class ProviderService {
   }
 
   /**
-   * 将聊天请求发送到渠道，保留原始响应供 Relay 转发普通 JSON 或 SSE。
-   * @param channel 服务端渠道配置，密钥不会写入异常文案。
-   * @param body 已由 Relay 校验的客户端聊天请求；这里复制并转换模型和流选项。
-   * @param signal 可选的客户端断开信号；省略时仍受上游超时限制。
-   * @returns 上游原始 Response，其响应体保持流式读取。
-   * @throws UpstreamError 上游失败、网络失败或超时；请求只执行一次。
+   * 把已映射且只注入一次系统提示的客户端体转换成真实厂商体，不执行渠道param override。
+   * @param channel 服务端渠道快照。
+   * @param body request阶段后的OpenAI体，调用方已applyChannelContext。
+   * @returns 可供late ingress/outbound读取和修改的实际协议JSON，无网络/账务副作用。
    */
-  async complete(channel: ProviderChannel, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
-    // payload 先执行Go导入的参数操作/模型映射/系统指令，原始输入保持不变。
-    const payload = applyChannelOptions(channel, body);
-    if (channel.type === 24) {
-      // model 只允许作为单个URL段，不能借模型名改变上游路径或查询。
-      const model = String(payload.model).replace(/^models\//u, '');
-      const response = await this.request(channel, '/models/' + encodeURIComponent(model) + (payload.stream === true ? ':streamGenerateContent?alt=sse' : ':generateContent'), signal, geminiRequest(payload));
-      return payload.stream === true ? geminiStream(response, model, channel.setting?.thinking_to_content === true) : geminiCompletion(response, model, channel.setting?.thinking_to_content === true);
+  prepare(channel: ProviderChannel, body: Record<string, unknown>): PreparedCompletion {
+    const payload = structuredClone(body); const stream = payload.stream === true;
+    const model = channel.type === 24 ? String(payload.model).replace(/^models\//u, '') : String(payload.model);
+    let wire = payload; let path: string;
+    if (channel.type === 24) { if (payload.reasoning_effort !== undefined) { if (payload.reasoning_effort !== 'none') throw new NotImplementedException('This native reasoning effort is unsupported'); payload.thinking = { type: 'disabled' }; delete payload.reasoning_effort; } wire = geminiRequest(payload); path = '/models/' + encodeURIComponent(model) + (stream ? ':streamGenerateContent?alt=sse' : ':generateContent'); }
+    else {
+      if (channel.type === 26) { if (typeof payload.top_p === 'number' && payload.top_p >= 1) payload.top_p = 0.99; if (typeof payload.stop === 'string') payload.stop = [payload.stop]; if (payload.max_completion_tokens !== undefined) { payload.max_tokens = payload.max_completion_tokens; delete payload.max_completion_tokens; } delete payload.stream_options; }
+      else if (stream) { const options = typeof payload.stream_options === 'object' && payload.stream_options !== null && !Array.isArray(payload.stream_options) ? payload.stream_options : {}; payload.stream_options = { ...options, include_usage: true }; }
+      path = channel.type === 45 && model.startsWith('bot') && !protocolBaseUrl(channel).endsWith('/api/coding/v3') ? '/bots/chat/completions' : '/chat/completions';
     }
-    if (channel.type === 26) {
-      if (typeof payload.top_p === 'number' && payload.top_p >= 1) payload.top_p = 0.99;
-      if (typeof payload.stop === 'string') payload.stop = [payload.stop];
-      if (payload.max_completion_tokens !== undefined) { payload.max_tokens = payload.max_completion_tokens; delete payload.max_completion_tokens; }
-      delete payload.stream_options;
-    } else if (payload.stream === true) {
-      // options 保留已验证对象字段，并强制兼容厂商发送最终usage。
-      const options = typeof payload.stream_options === 'object' && payload.stream_options !== null && !Array.isArray(payload.stream_options) ? payload.stream_options : {};
-      payload.stream_options = { ...options, include_usage: true };
-    }
-    // Volc的bot模型使用独立bots路径，其余兼容API保留chat/completions。
-    const endpoint = channel.type === 45 && typeof payload.model === 'string' && payload.model.startsWith('bot') && !protocolBaseUrl(channel).endsWith('/api/coding/v3') ? '/bots/chat/completions' : '/chat/completions';
-    return this.request(channel, endpoint, signal, payload);
+    return { channel, body: wire, model, path, stream };
   }
+
+  /**
+   * 原Go渠道覆盖位于outbound之后，应用一次并保留此前native JSON修改。
+   * @param prepared 已适配且经过outbound的快照。
+   * @returns 最后覆盖后的独立wire体；不重复模型/系统提示注入。
+   */
+  applyOverrides(prepared: PreparedCompletion): PreparedCompletion {
+    const body = applyParameterOverrides(prepared.channel, prepared.body, prepared.channel.type === 24);
+    // Zhipu原生兼容约束也覆盖root参数最终值；不删除任何文本或改写已固定最大输出。
+    if (prepared.channel.type === 26) { if (typeof body.top_p === 'number' && body.top_p >= 1) body.top_p = 0.99; if (typeof body.stop === 'string') body.stop = [body.stop]; }
+    return { ...prepared, body };
+  }
+
+  /**
+   * 在reserve之前验证最终固定网络配置；不会把Gemini native体再转一次。
+   * @param prepared egress之后实际将发送的厂商快照。
+   * @returns 本地配置检查完成；没有网络副作用。
+   */
+  preflightPrepared(prepared: PreparedCompletion, headers?: ProviderHeaders): void { validateBusinessHeaders(headers); try { validateBaseUrl(protocolBaseUrl(prepared.channel)); } catch { throw new ServiceUnavailableException('Upstream channel configuration is not ready'); } }
+
+  /**
+   * 只发送已经报价的实际厂商体，不重新映射/注入/覆盖；仅认证头来自宿主渠道。
+   * @param prepared egress和预检完成后的真实wire快照。
+   * @param signal 客户端取消/本地策略停止信号。
+   * @param headers 可选受保护的业务头效果，不读取客户端认证头。
+   * @returns 原始OpenAI或从Gemini原生转换的JSON/SSE响应，保留真实usage。
+   */
+  async completePrepared(prepared: PreparedCompletion, signal?: AbortSignal, headers?: ProviderHeaders): Promise<Response> {
+    this.preflightPrepared(prepared, headers);
+    const response = await this.request(prepared.channel, prepared.path, signal, prepared.body, headers);
+    if (prepared.channel.type === 24) return prepared.stream ? geminiStream(response, prepared.model, prepared.channel.setting?.thinking_to_content === true) : geminiCompletion(response, prepared.model, prepared.channel.setting?.thinking_to_content === true);
+    return response;
+  }
+
+  /**
+   * 兼容渠道测试/其它原调用：上下文、原生转换与参数覆盖各执行一次。
+   * @param channel 服务端渠道配置。
+   * @param body 原OpenAI请求，不会原地修改。
+   * @param signal 可选取消信号。
+   * @returns 与原complete相同的实际厂商响应，没有自动重试。
+   */
+  async complete(channel: ProviderChannel, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> { return this.completePrepared(this.applyOverrides(this.prepare(channel, applyChannelContext(channel, body))), signal); }
 
   /**
    * 拉取渠道模型列表；最多读取 2 MiB，并按首次出现顺序保留唯一模型名。
@@ -137,10 +184,11 @@ export class ProviderService {
    * @param path 适配器固定的协议路径，不接受客户端任意路径。
    * @param signal 可选的客户端取消信号。
    * @param body POST 请求体；省略则 GET。
+   * @param patch 可选已验证业务头效果，保护头在发送前再次拒绝。
    * @returns 成功的原始响应，超时继续约束其响应体读取。
    * @throws UpstreamError HTTP 非成功、网络错误、取消或超时；无自动重试。
    */
-  private async request(channel: ProviderChannel, path: string, signal?: AbortSignal, body?: Record<string, unknown>): Promise<Response> {
+  private async request(channel: ProviderChannel, path: string, signal?: AbortSignal, body?: Record<string, unknown>, patch?: ProviderHeaders): Promise<Response> {
     // baseUrl 只来自经过精确主机校验的渠道配置。
     const baseUrl = validateBaseUrl(protocolBaseUrl(channel));
     // configuredTimeout 以毫秒读取部署参数，非法值回退到 60 秒。
@@ -150,11 +198,19 @@ export class ProviderService {
       && configuredTimeout <= 2_147_483_647 ? configuredTimeout : 60_000);
     // combined 在客户端取消或上游超时中的任一条件发生时中断网络请求。
     const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    // headers由宿主凭证和已验证业务补丁组成；在fetch之前拒绝认证/连接头覆盖。
+    const headers = new Headers({ ...(channel.type === 24 ? { 'x-goog-api-key': channel.key } : { Authorization: `Bearer ${channel.key}` }), ...((channel.type === 1 || channel.type === undefined) && channel.openai_organization ? { 'OpenAI-Organization': channel.openai_organization } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) });
+    validateBusinessHeaders(patch);
+    if (patch) {
+      if (!patch.set || !Array.isArray(patch.remove) || Object.keys(patch.set).length + patch.remove.length > 64) throw new ServiceUnavailableException('Upstream business headers exceed limits');
+      for (const name of patch.remove) headers.delete(businessHeader(name));
+      for (const [name, value] of Object.entries(patch.set)) { if (typeof value !== 'string' || value.length > 8192 || /[\r\n\0]/u.test(value)) throw new ServiceUnavailableException('Upstream business header value is invalid'); headers.set(businessHeader(name), value); }
+    }
     try {
       // response 仅使用这里构造的 Authorization/Content-Type，绝不转发管理请求头与 Cookie。
       const response = await fetch(`${baseUrl}${path}`, {
         method: body ? 'POST' : 'GET',
-        headers: { ...(channel.type === 24 ? { 'x-goog-api-key': channel.key } : { Authorization: `Bearer ${channel.key}` }), ...((channel.type === 1 || channel.type === undefined) && channel.openai_organization ? { 'OpenAI-Organization': channel.openai_organization } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        headers,
         ...(body ? { body: JSON.stringify(body) } : {}),
         redirect: 'error',
         signal: combined,

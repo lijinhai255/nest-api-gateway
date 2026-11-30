@@ -64,6 +64,8 @@ export function editableChannel(row: Record<string, unknown>): Input {
  */
 export function settingsSupported(setting: Input, settings: Input, type: number): void {
   for (const [name, value] of Object.entries(setting)) {
+    // Go绑定ID必须唯一；1000/128沿用本站实例列表/ID资源边界，不改变数组顺序或trim真实ID。
+    if (name === 'request_plugins') { if (value === null || value === undefined) continue; if (!Array.isArray(value) || value.length > 1000 || value.some(id => typeof id !== 'string' || !id || id.length > 128) || new Set(value).size !== value.length) throw new BadRequestException('Invalid request plugin instance bindings'); continue; }
     if (name === 'system_prompt') { string({ system_prompt: value }, 'system_prompt', '', 4096); continue; }
     if (name === 'system_prompt_override' || name === 'thinking_to_content') {
       if (typeof value !== 'boolean') throw new BadRequestException('Invalid channel setting');

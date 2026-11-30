@@ -37,31 +37,56 @@ export function validateParameterOverrides(override?: Record<string, unknown>, t
 }
 
 /**
- * 复制请求并实际执行渠道映射、系统提示词及生成参数覆盖，不修改调用方数据。
- * @param channel 服务端渠道配置，所有凭证仍只用于请求头。
- * @param body 已由Relay校验的OpenAI请求体。
- * @returns 发送到协议适配器的独立请求对象。
- * @throws 输入配置不受支持时在发起网络请求之前明确拒绝。
+ * 复制客户端体，只应用模型映射与系统提示；不执行最后优先的渠道参数覆盖。
+ * @param channel 服务端渠道快照。
+ * @param body 已校验的客户端JSON，不会原地修改。
+ * @returns 可供request stage和协议转换读取的独立对象，系统提示恰好注入一次。
  */
-export function applyChannelOptions(channel: ProviderChannel, body: Record<string, unknown>): Record<string, unknown> {
-  // payload 深复制消息和嵌套参数，避免系统提示词和参数操作污染原始计费输入。
+export function applyChannelContext(channel: ProviderChannel, body: Record<string, unknown>): Record<string, unknown> {
+  // payload复制嵌套消息；后续stage不能污染原HTTP请求或重试输入。
   const payload = structuredClone(body);
-  validateParameterOverrides(channel.param_override, channel.type);
-  if (channel.param_override) {
-    for (const [field, value] of Object.entries(channel.param_override)) if (field !== 'operations') payload[field] = structuredClone(value);
-    for (const operation of channel.param_override.operations as { mode: string; path: string }[] | undefined ?? []) delete payload[operation.path];
-  }
   if (typeof body.model === 'string' && channel.model_mapping && Object.hasOwn(channel.model_mapping, body.model)) payload.model = channel.model_mapping[body.model];
-  // prompt 来自root配置；覆盖模式去掉原system/developer，追加模式保留原消息。
+  // prompt仅来自服务端配置；显式覆盖模式才去掉原system/developer，否则全部保留。
   const prompt = channel.setting?.system_prompt;
   if (typeof prompt === 'string' && prompt) {
     if (!Array.isArray(payload.messages)) throw new BadRequestException('Invalid channel messages');
-    // messages 只选择文本消息；Relay负责内容/role的完整输入验证。
     const messages = payload.messages as Record<string, unknown>[];
     payload.messages = [{ role: 'system', content: prompt }, ...(channel.setting?.system_prompt_override === true ? messages.filter(message => message.role !== 'system' && message.role !== 'developer') : messages)];
   }
   return payload;
 }
+
+/**
+ * 在outbound之后只执行一次渠道参数覆盖；不重新注入消息或映射。
+ * @param channel 服务端参数覆盖快照。
+ * @param body 实际上游JSON，可为Gemini原生体。
+ * @param native true表示Gemini原生字段，false表示OpenAI兼容字段。
+ * @returns 覆盖后的独立实际wire体，未支持原生转换明确501。
+ */
+export function applyParameterOverrides(channel: ProviderChannel, body: Record<string, unknown>, native = false): Record<string, unknown> {
+  validateParameterOverrides(channel.param_override, channel.type);
+  const payload = structuredClone(body); const override = channel.param_override;
+  if (!override) return payload;
+  // fields把当前已有的Go/OpenAI参数映射到Gemini真实generationConfig字段，不猜测模型能力。
+  const fields: Record<string, string> = { temperature: 'temperature', top_p: 'topP', top_k: 'topK', frequency_penalty: 'frequencyPenalty', presence_penalty: 'presencePenalty', seed: 'seed', stop: 'stopSequences', thinking: 'thinkingConfig' };
+  if (native && (payload.generationConfig === null || payload.generationConfig !== undefined && (typeof payload.generationConfig !== 'object' || Array.isArray(payload.generationConfig)))) throw new BadRequestException('Invalid native generation config');
+  const target = native ? (payload.generationConfig ??= {}) as Record<string, unknown> : payload;
+  for (const [field, value] of Object.entries(override)) {
+    if (field === 'operations') continue;
+    const key = native ? fields[field] : field; if (!key) throw new NotImplementedException('This native parameter override is unsupported');
+    target[key] = native && field === 'thinking' ? { thinkingBudget: 0 } : native && field === 'stop' && typeof value === 'string' ? [value] : structuredClone(value);
+  }
+  for (const operation of override.operations as { mode: string; path: string }[] | undefined ?? []) { const key = native ? fields[operation.path] : operation.path; if (!key) throw new NotImplementedException('This native parameter operation is unsupported'); delete target[key]; }
+  return payload;
+}
+
+/**
+ * 兼容旧Provider调用：上下文和参数各应用一次；Relay阶段化路径使用上述两个边界。
+ * @param channel 已授权渠道配置。
+ * @param body 已校验OpenAI请求。
+ * @returns 映射、系统提示与参数覆盖后的独立对象。
+ */
+export function applyChannelOptions(channel: ProviderChannel, body: Record<string, unknown>): Record<string, unknown> { return applyParameterOverrides(channel, applyChannelContext(channel, body)); }
 
 /**
  * 返回厂商API协议前缀，已配置完整前缀时不重复追加。

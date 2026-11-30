@@ -1,8 +1,10 @@
 import { BadGatewayException, BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { GO_OPTIONS_LOCK, readGoOptions } from '../../infrastructure/settings/go-options.js';
 import { performance } from 'node:perf_hooks';
 import { channelConfigured, editableChannel, parseChannelInput, settingsSupported } from './channel.input.js';
 import { validateParameterOverrides } from '../providers/provider.options.js';
 import { chooseChannel } from './channel-selection.js';
+import type { SqlTransaction } from '../../infrastructure/database/database.types.js';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
 import { ChannelEntity } from '../../infrastructure/database/entities/index.js';
 import { SecretsService } from '../../common/secrets.service.js';
@@ -76,6 +78,14 @@ export class ChannelService {
   }
 
   /**
+   * 持Go配置锁后的当前实例引用检查，与Go渠道表单语义一致；不禁止以后删除实例。
+   * @param client 同一创建/更新事务，调用方已先取GO_OPTIONS_LOCK。
+   * @param setting 已完成同步类型/重复检查的渠道设置。
+   * @returns 绑定在当前配置中存在；允许绑定disabled实例，运行时按Go跳过。
+   */
+  private async assertRequestBindings(client:SqlTransaction,setting:Input):Promise<void>{const ids=setting.request_plugins as string[]|null|undefined;if(!ids?.length)return;const options=await readGoOptions(client,this.secrets);const instances:unknown=JSON.parse(options['request_plugin_setting.instances']??'[]');if(!Array.isArray(instances))throw new ServiceUnavailableException('Request plugin configuration is unavailable');const existing=new Set(instances.map(value=>object(value).id));if(ids.some(id=>!existing.has(id)))throw new BadRequestException('Request plugin instance binding does not exist');}
+
+  /**
    * 单渠道创建，凭证明文仅用于加密，SQL JSON 只接收白名单配置。
    * @param body 前端 {mode:'single',channel:{...}} 包装。
    * @returns 新增渠道 ID 数组；不返回凭证。
@@ -85,9 +95,13 @@ export class ChannelService {
     if (body.mode !== 'single' || channelConfigured(body.multi_key_mode) || channelConfigured(body.batch_add_set_key_prefix_2_name)) unsupported('Only single-key, single-channel creation is supported');
     // channel 来自 HTTP body，先做严格字段校验再执行单次 INSERT。
     const channel = parseChannelInput(object(body.channel), this.secrets);
-    // result 仅返回新主键，原请求正文不会进入数据库。
-    const result = await this.database.query('INSERT INTO channels(type,name,status,base_url,models,group_names,priority,key_ciphertext,payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) RETURNING id', [channel.type, channel.name, channel.status, channel.base_url, channel.models, channel.group_names, channel.priority, channel.key_ciphertext, JSON.stringify(channel.payload)]);
-    return { ids: [Number(result.rows[0]!.id)] };
+    return this.database.transaction(async(client)=>{
+      // 创建也先锁配置；不能以验证前的旧实例快照向管理员报告绑定保存成功。
+      await client.query('SELECT pg_advisory_xact_lock($1)',[GO_OPTIONS_LOCK]);
+      await this.assertRequestBindings(client,object(channel.payload.setting??{}));
+      const result = await client.query('INSERT INTO channels(type,name,status,base_url,models,group_names,priority,key_ciphertext,payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) RETURNING id', [channel.type, channel.name, channel.status, channel.base_url, channel.models, channel.group_names, channel.priority, channel.key_ciphertext, JSON.stringify(channel.payload)]);
+      return { ids: [Number(result.rows[0]!.id)] };
+    });
   }
 
   /**
@@ -106,6 +120,8 @@ export class ChannelService {
    */
   async update(channelId: number, input: Input): Promise<Input> {
     return this.database.transaction(async (client) => {
+      // 锁顺序固定Go配置→渠道行，与实例配置替换/插件管理事务一致。
+      await client.query('SELECT pg_advisory_xact_lock($1)',[GO_OPTIONS_LOCK]);
       // result/old 在事务行锁下读取，避免并发编辑导致密钥或元数据丢失。
       const result = await client.query<ChannelRow>('SELECT * FROM channels WHERE id=$1 FOR UPDATE', [channelId]);
       const old = result.rows[0];
@@ -113,6 +129,7 @@ export class ChannelService {
       // merged 只合并可编辑字段；统计/健康字段不从客户端接受。
       const merged = { ...editableChannel(old), ...input };
       const channel = parseChannelInput(merged, this.secrets, old.key_ciphertext, old.status === 3 && input.status === undefined);
+      await this.assertRequestBindings(client,object(channel.payload.setting??{}));
       await client.query('UPDATE channels SET type=$2,name=$3,status=$4,base_url=$5,models=$6,group_names=$7,priority=$8,key_ciphertext=$9,payload=$10::jsonb WHERE id=$1', [channelId, channel.type, channel.name, channel.status, channel.base_url, channel.models, channel.group_names, channel.priority, channel.key_ciphertext, JSON.stringify({ ...old.payload, ...channel.payload })]);
       // updated 使用事务内新记录，响应不会混入并发写入的数据。
       const updated = await client.query<ChannelRow>('SELECT * FROM channels WHERE id=$1', [channelId]);

@@ -10,10 +10,11 @@ import { integer, object, string, unsupported } from '../../common/input.js';
 export function parseChat(input: unknown) {
   // body 为外部对象；allowed 是本次明确支持的 OpenAI 字段白名单。
   const body = object(input);
-  const allowed = new Set(['model', 'messages', 'group', 'stream', 'max_tokens', 'max_completion_tokens', 'temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'seed', 'stop', 'stream_options']);
+  const allowed = new Set(['model', 'messages', 'group', 'stream', 'max_tokens', 'max_completion_tokens', 'temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'seed', 'stop', 'stream_options', 'reasoning_effort']);
   for (const field of Object.keys(body)) if (!allowed.has(field)) unsupported(`Chat field '${field}' is not supported in this preview`);
   // model/group 来自前端或SDK；组授权在身份解析后按Go策略验证，省略时继承所属组。
   const model = string(body, 'model');
+  if (body.reasoning_effort !== undefined && (typeof body.reasoning_effort !== 'string' || !['none','minimal','low','medium','high','xhigh','max'].includes(body.reasoning_effort))) throw new BadRequestException('Invalid reasoning effort');
   const group = body.group === undefined ? undefined : string(body, 'group', undefined, 256);
   if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 200) throw new BadRequestException('messages must contain 1..200 text messages');
   // messages 严格只接收 text，避免未实现的图像/音频/工具调用产生无法预算的费用。

@@ -20,7 +20,7 @@ export interface RequestPluginInput {
  /** 已选对外模型；插件不能修改model/stream。 */ model: string;
  /** 可选已确定组。 */ group?: string;
  /** 待处理JSON请求体，不含上游认证头。 */ body: Input;
- /** 可选渠道，仅供作用域判定。 */ channel?: { id: number; type: number; bound: string[] };
+ /** 可选渠道，仅供作用域/已映射模型上下文；不包含上游凭证。 */ channel?: { id: number; type: number; bound: string[]; upstreamModel?: string };
  /** 服务端已验证用户标识。 */ user?: { id: number; username: string };
  /** 可选由宿主模型解析器确定的修饰符强度，优先于body；不信任客户端独立字段。 */ modifierEffort?: string;
  /** 可选一次完整回复；流式检查由后续专门适配器处理。 */ reply?: string;

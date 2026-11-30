@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+const root=process.env.RELAY_PLUGIN_DIST??'../../dist';
+let readSseFrames;try{({readSseFrames}=await import(`${root}/modules/relay/sse-reader.js`));}catch(error){if(error.code!=='ERR_MODULE_NOT_FOUND')throw error;}
+/** 本地真实Web Stream字节样本，覆盖UTF8/TCP块界限而不调用厂商。 */
+function reader(chunks){return new ReadableStream({start(controller){for(const chunk of chunks)controller.enqueue(chunk);controller.close();}}).getReader();}
+async function frames(input,signal){const result=[];for await(const frame of readSseFrames(input,signal))result.push(frame);return result;}
+test('SSE reader preserves UTF8 and CRLF boundaries across arbitrary byte chunks',async()=>{assert.equal(typeof readSseFrames,'function');const bytes=Buffer.from('data: {"text":"😀汉字"}\r\n\r\ndata: [DONE]\n\n');const at=bytes.indexOf(Buffer.from('😀'))+1;assert.deepEqual(await frames(reader([bytes.subarray(0,at),bytes.subarray(at,at+1),bytes.subarray(at+1)])),['data: {"text":"😀汉字"}','data: [DONE]']);});
+test('SSE frame limit applies to each UTF8 frame rather than the whole network chunk',async()=>{assert.equal(typeof readSseFrames,'function');const frame='data: '+JSON.stringify({text:'x'.repeat(20000)});const bytes=Buffer.from((frame+'\n\n').repeat(64));assert.ok(bytes.length>1024*1024);assert.equal((await frames(reader([bytes]))).length,64);await assert.rejects(frames(reader([Buffer.from('data: '+JSON.stringify({text:'汉'.repeat(400000)})+'\n\n')])));});
+test('cancelled readers cannot turn a DONE prefix into a trustworthy physical EOF',async()=>{assert.equal(typeof readSseFrames,'function');const cancel=new AbortController();let cancelled=false;const input=new ReadableStream({start(controller){controller.enqueue(Buffer.from('data: [DONE]\n\n'));},cancel(){cancelled=true;}}).getReader();const iterator=readSseFrames(input,cancel.signal);assert.equal((await iterator.next()).value,'data: [DONE]');cancel.abort();await assert.rejects(iterator.next());assert.equal(cancelled,true);});
+test('SSE trailing incomplete data is rejected after a terminal frame',async()=>{assert.equal(typeof readSseFrames,'function');await assert.rejects(frames(reader([Buffer.from('data: [DONE]\n\ntrailing')])));});

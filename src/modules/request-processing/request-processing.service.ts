@@ -7,6 +7,7 @@ import type { PluginVersion } from '../plugins/plugin.types.js';
 import { ConfigValidationService } from './config-validation.service.js';
 import { RequestPluginPlan, type PlanEntry } from './request-plan.js';
 import type { RequestPluginInput, RequestPluginInstance, RequestPluginScope } from './request-processing.types.js';
+import { requestRecord } from './request-record.js';
 
 /** instancesOption与Go设置键一致，沿用统一加密选项和固定设置→插件锁顺序。 */
 const instancesOption = 'request_plugin_setting.instances';
@@ -62,9 +63,20 @@ export class RequestProcessingService {
  async prepare(input: RequestPluginInput, unsaved?: unknown): Promise<RequestPluginPlan> {
   const options = await this.plugins.registry.options(); let instances = await this.stored(options);
   if (unsaved !== undefined) { const row = object(unsaved); const normalized = await this.normalize([{ ...row, enabled: true, name: row.name || row.plugin }], instances, options); instances = normalized.instances.map((instance) => ({ ...instance, global: true, models: [], plugin_scope: undefined })); }
-  const loaded = new Map<string, PluginVersion | undefined>(); const entries: PlanEntry[] = [];
-  for (const instance of instances) { if (!instance.enabled) continue; if (!loaded.has(instance.plugin)) loaded.set(instance.plugin, await this.plugins.registry.effective(instance.plugin, options)); const plugin = loaded.get(instance.plugin); if (plugin && this.plugins.registry.parts(plugin).transform) entries.push({ instance, plugin }); }
-  return new RequestPluginPlan(entries, input, this.plugins.registry.engine, this.configs);
+  const loaded = new Map<string, PluginVersion | undefined>(); const entries: PlanEntry[] = []; const unavailable: RequestPluginInstance[] = [];
+  for (const instance of instances) { if (!instance.enabled) continue; if (!loaded.has(instance.plugin)) loaded.set(instance.plugin, await this.plugins.registry.effective(instance.plugin, options)); const plugin = loaded.get(instance.plugin); if (!plugin) continue; if (this.plugins.registry.availableParts(plugin, options).transform) entries.push({ instance, plugin }); else if (this.plugins.registry.parts(plugin).transform) unavailable.push(instance); }
+  return new RequestPluginPlan(entries, input, this.plugins.registry.engine, this.configs, unavailable);
+ }
+ /**
+  * 金融终结后仅追加Go日志展示元数据；不修改额度、计费状态、原价格或已有日志身份。
+  * @param requestId Billing实际返回的UUID，不接受客户端直接指定任意日志行。
+  * @param plan 当前请求固定计划，只保存去敏record/steps，不保存请求体/头值/config。
+  * @returns 已有金融日志成功更新为true；没有适用记录或日志尚不存在为false。
+  */
+ async record(requestId:string,plan:Pick<RequestPluginPlan,'result'>):Promise<boolean>{
+  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/iu.test(requestId))throw new BadRequestException('Invalid request identity');const result=plan.result();if(!result.steps.length&&!result.record.length)return false;const payload=requestRecord(result);
+  // jsonb合并保留SQL原始大整数/所有价格字段；admin_info也合并，不覆盖其它管理员信息。
+  const updated=await this.plugins.registry.database.query("UPDATE usage_logs SET other=jsonb_set((other::jsonb || ($2::jsonb-'admin_info')),'{admin_info}',(CASE WHEN jsonb_typeof(other::jsonb->'admin_info')='object' THEN other::jsonb->'admin_info' ELSE '{}'::jsonb END) || ($2::jsonb->'admin_info'),true)::text WHERE request_id=$1",[requestId,JSON.stringify(payload)]);return updated.rowCount===1;
  }
  /**
   * root调试按Go执行早期ingress/request、late ingress/outbound/egress，再按需检查完整回复。

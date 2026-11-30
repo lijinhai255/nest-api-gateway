@@ -4,6 +4,7 @@ import type { PluginVersion } from '../plugins/plugin.types.js';
 import type { PluginEngineService } from '../plugins/runtime/plugin-engine.service.js';
 import type { ConfigValidationService } from './config-validation.service.js';
 import { modifierBase } from './model-modifiers.js';
+import { RequestReplySession } from './reply-session.js';
 import { applyEffects, type EffectState } from './request-effects.js';
 import type { RequestPluginInput, RequestPluginInstance, RequestPluginScope } from './request-processing.types.js';
 
@@ -33,8 +34,8 @@ export class RequestPluginPlan {
  /** state是已提交效果，单实例失败不得污染它。 */ private state: EffectState;
  /** reasoningApplied记录实际reasoning.set，即使与原值相同也按Go响应报告。 */ private reasoningApplied = false;
  /** outcome累计Go步骤/去敏记录及停止状态。 */ private readonly outcome: StageOutcome;
- /** @param entries 固定实例/版本快照。 @param input 服务端请求上下文。 @param engine 隔离hook执行器。 @param configs 关键词视图。 */
- constructor(private readonly entries: PlanEntry[], readonly input: RequestPluginInput, private readonly engine: PluginEngineService, private readonly configs: ConfigValidationService) { const effort = input.modifierEffort ?? effortOf(input.body); this.state = { body: structuredClone(input.body), headers: { set: {}, remove: [] }, effort, record: {} }; this.outcome = { body: this.state.body, headers: this.state.headers, steps: [], record: [], rejected: null, failed: null, reasoning_effort_before: effort }; }
+ /** @param entries 固定实例/版本快照。 @param input 服务端请求上下文。 @param engine 隔离hook执行器。 @param configs 关键词视图。 @param unavailable enabled但无法装配的实例，仅在当前scope适用时失败。 */
+ constructor(private readonly entries: PlanEntry[], readonly input: RequestPluginInput, private readonly engine: PluginEngineService, private readonly configs: ConfigValidationService, private readonly unavailable: RequestPluginInstance[] = []) { const effort = input.modifierEffort ?? effortOf(input.body); this.state = { body: structuredClone(input.body), headers: { set: {}, remove: [] }, effort, record: {} }; this.outcome = { body: this.state.body, headers: this.state.headers, steps: [], record: [], rejected: null, failed: null, reasoning_effort_before: effort }; }
  /** @param stage 当前阶段。 @param channel 本次尝试渠道；省略时不匹配渠道范围。 @returns 按Go全局→组→渠道且稳定去重后的实例。 */
  private scope(stage: string, channel?: RequestPluginInput['channel']): PlanEntry[] {
   const entries: PlanEntry[] = []; const base = modifierBase(this.input.model);
@@ -45,8 +46,12 @@ export class RequestPluginPlan {
   for (const bound of channel?.bound ?? []) { const entry = this.entries.find((entry) => entry.instance.id === bound); if (entry && !entry.instance.plugin_scope) add(entry); }
   return entries;
  }
+ /** @param channel 已选渠道；省略时只检查全局/组范围。 @returns 当前请求应执行但本节点未装配的实例，不泄露失载原因。 */
+ private unavailableFor(channel?: RequestPluginInput['channel']): RequestPluginInstance | undefined { const base = modifierBase(this.input.model); return this.unavailable.find((instance) => { if (!instance.enabled) return false; if (instance.plugin_scope) return covers(instance.plugin_scope,this.input.model,channel?.type ?? 0); if (instance.models.length && !instance.models.includes(this.input.model) && !instance.models.includes(base)) return false; return instance.global || Boolean(this.input.group && instance.groups.includes(this.input.group)) || Boolean(channel?.bound.includes(instance.id)); }); }
+ /** @param stage 当前尝试阶段。 @param channel 当前渠道。 @returns 适用失载实例存在时写入明确失败并返回true，不能当空计划略过。 */
+ private rejectUnavailable(stage: string, channel?: RequestPluginInput['channel']): boolean { const instance = this.unavailableFor(channel); if (!instance) return false; this.outcome.failed = { instance: instance.id, error: 'Request plugin is unavailable' }; this.outcome.steps.push({ instance: instance.id, name: instance.name, plugin: instance.plugin, version: '', stage, action: 'fail', effects: 0, duration_ms: 0, error_class: 'unavailable', error: 'Request plugin is unavailable' }); this.outcome.record.push({ plugin: instance.plugin, name: { en: instance.name }, stage, rejected: { code: 'request_plugin_failed' } }); return true; }
  /** @param entry 固定实例。 @param stage 当前阶段。 @param channel 当前尝试。 @returns 不包含渠道凭证的Go ctx。 */
- private context(entry: PlanEntry, stage: string, channel?: RequestPluginInput['channel']): { context: Input; keywords: Record<string, string[]> } { const view = this.configs.view(entry.plugin, entry.instance.config); return { context: { stage, format: this.input.format, path: this.input.path ?? '', model: this.input.model, upstreamModel: this.input.model, ...(this.input.group ? { group: this.input.group } : {}), ...(channel ? { channel: { id: channel.id, type: channel.type } } : {}), ...(this.input.user ? { user: this.input.user } : {}), instance: { id: entry.instance.id, name: entry.instance.name }, attempt: 0, config: view.config }, keywords: view.keywords }; }
+ private context(entry: PlanEntry, stage: string, channel?: RequestPluginInput['channel']): { context: Input; keywords: Record<string, string[]> } { const view = this.configs.view(entry.plugin, entry.instance.config); return { context: { stage, format: this.input.format, path: this.input.path ?? '', model: this.input.model, upstreamModel: channel?.upstreamModel ?? this.input.model, ...(this.input.group ? { group: this.input.group } : {}), ...(channel ? { channel: { id: channel.id, type: channel.type } } : {}), ...(this.input.user ? { user: this.input.user } : {}), instance: { id: entry.instance.id, name: entry.instance.name }, attempt: 0, config: view.config }, keywords: view.keywords }; }
  /**
   * 执行一阶段；失败或拒绝后后续调用返回已停止结果，不发生上游或账务副作用。
   * @param stage ingress/request/outbound/egress。
@@ -57,7 +62,7 @@ export class RequestPluginPlan {
   */
  async run(stage: string, body: Input = this.state.body, channel?: RequestPluginInput['channel'], late = false): Promise<StageOutcome> {
   if (!['ingress', 'request', 'outbound', 'egress'].includes(stage)) throw new Error('Unknown request plugin stage');
-  if (this.outcome.rejected || this.outcome.failed) return this.result(); this.state.body = structuredClone(body);
+  if (this.outcome.rejected || this.outcome.failed || this.rejectUnavailable(stage, channel)) return this.result(); this.state.body = structuredClone(body);
   for (const entry of this.scope(stage, channel)) {
    if (stage === 'ingress') { if (late && this.ingressRan.has(entry.instance.id)) continue; if (!late) this.ingressRan.add(entry.instance.id); }
    const start = performance.now(); const step: Input = { instance: entry.instance.id, name: entry.instance.name, plugin: entry.instance.plugin, version: entry.plugin.version, stage, action: 'continue', effects: 0, duration_ms: 0 };
@@ -78,32 +83,13 @@ export class RequestPluginPlan {
  }
  /** @returns Go结果的克隆引用快照；字符串/请求值不会进入审计记录。 */
  result(): StageOutcome { this.outcome.body = this.state.body; this.outcome.headers = this.state.headers; if (this.reasoningApplied) this.outcome.reasoning_effort = this.state.effort; this.outcome.record = this.outcome.record.slice(0, 64); return structuredClone(this.outcome); }
+ /** @param channel 已选渠道。 @returns 固定reply目标的独立有界会话，finish把聚合结果一次写回当前计划。 */
+ replySession(channel?:RequestPluginInput['channel']):RequestReplySession {const targets=this.scope('reply',channel).map(entry=>{const call=this.context(entry,'reply',channel);return{instance:entry.instance,plugin:entry.plugin,context:call.context,keywords:call.keywords};});return new RequestReplySession(targets,this.engine,(summary)=>{this.outcome.steps.push(...summary.steps);this.outcome.record.push(...summary.record);if(summary.failed)this.outcome.failed=summary.failed;});}
  /**
-  * 对单个完整文本回复按Go UTF-16 span验证/遮盖；不宣称流式hold和协议帧适配已完成。
-  * @param text 完整模型回复。
+  * 与真实Relay共享回复流水线的完整文本dryrun，保留Go返回形状。
+  * @param text 完整回复文本。
   * @param channel 当前渠道。
-  * @returns 脱敏文本和实际停止；失败按插件optional处理并记录failed。
+  * @returns 固定***遮盖后的文本与真实停止；必需失败写入plan.failed。
   */
- async reply(text: string, channel?: RequestPluginInput['channel']): Promise<{ text: string; stopped: Input | null }> {
-  let output = text; let stopped: Input | null = null;
-  if (this.outcome.rejected || this.outcome.failed) return { text: '', stopped: null };
-  for (const entry of this.scope('reply', channel)) {
-   const start = performance.now(); const step: Input = { instance: entry.instance.id, name: entry.instance.name, plugin: entry.instance.plugin, version: entry.plugin.version, stage: 'reply', action: 'continue', effects: 0, duration_ms: 0 };
-   try {
-    const call = this.context(entry, 'reply', channel); const result = object(await this.engine.execute(entry.plugin.source, { hook: 'reply', args: [call.context, { stream: false, outputs: [{ index: 0, text: output, offset: 0, final: true }] }], keywords: call.keywords })); const found = findings(result.findings); const explanation = notice(result.notice); const record: Input = { plugin: entry.instance.plugin, name: entry.plugin.meta.name_i18n ?? { en: entry.plugin.meta.name }, stage: 'reply' };
-    if (found.length) { step.findings = found; const counts = new Map<string, number>(); for (const finding of found) counts.set(String(finding.category ?? ''), (counts.get(String(finding.category ?? '')) ?? 0) + Number(finding.count)); record.findings = [...counts].map(([category, count]) => ({ ...(category ? { category } : {}), count })); } if (explanation) record.notice = explanation;
-    if (Object.keys(result).some((key) => !(result.action === 'continue' ? ['action', 'mask', 'hold', 'findings', 'notice'] : result.action === 'stop' ? ['action', 'code', 'message', 'findings', 'notice'] : ['action', 'findings', 'notice']).includes(key))) throw new Error('Unknown reply result field');
-    if (result.action === 'stop') { stopped = rejection(result, entry.instance.id); output = ''; step.action = 'stop'; record.rejected = { code: result.code }; this.outcome.record.push(record); }
-    else if (result.action !== 'pass') {
-     if (result.action !== 'continue' || result.hold !== undefined && (!Number.isSafeInteger(result.hold) || Number(result.hold) < 0 || Number(result.hold) > 8192) || result.mask !== undefined && (!Array.isArray(result.mask) || result.mask.length > 1024)) throw new Error('Invalid reply result');
-     const spans = ((result.mask ?? []) as unknown[]).map((value) => { const row = object(value); if (Object.keys(row).some((key) => !['index', 'start', 'end', 'category'].includes(key)) || row.index !== 0 || !Number.isSafeInteger(row.start) || !Number.isSafeInteger(row.end) || Number(row.start) < 0 || Number(row.end) <= Number(row.start) || Number(row.end) > output.length) throw new Error('Invalid reply mask'); return { start: Number(row.start), end: Number(row.end) }; }).sort((a, b) => a.start - b.start || a.end - b.end);
-     const merged: { start: number; end: number }[] = []; for (const span of spans) { const last = merged.at(-1); if (last && span.start <= last.end) last.end = Math.max(last.end, span.end); else merged.push({ ...span }); }
-     let masked = ''; let index = 0; for (const span of merged) { masked += output.slice(index, span.start) + '***'; index = span.end; } output = masked + output.slice(index); step.effects = merged.length;
-     if (merged.length) record.masked = merged.length; if (merged.length || found.length || explanation) this.outcome.record.push(record);
-    } else { step.action = 'pass'; if (found.length || explanation) this.outcome.record.push(record); }
-   } catch { step.action = 'fail'; step.error = 'Reply hook or mask failed'; if (entry.plugin.meta.optional !== true) this.outcome.failed = { instance: entry.instance.id, error: 'Reply hook or mask failed' }; }
-   step.duration_ms = Math.floor(performance.now() - start); this.outcome.steps.push(step); if (stopped || this.outcome.failed) break;
-  }
-  return { text: output, stopped };
- }
+ async reply(text:string,channel?:RequestPluginInput['channel']):Promise<{text:string;stopped:Input|null}>{if(this.outcome.rejected||this.outcome.failed||this.rejectUnavailable('reply',channel))return{text:'',stopped:null};const session=this.replySession(channel);const result=await session.push([{index:0,text,final:true}],false);session.finish();return{text:result.stopped||result.failed?'':result.outputs.map(output=>output.text).join(''),stopped:result.stopped};}
 }
