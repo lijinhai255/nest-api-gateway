@@ -13,7 +13,7 @@ import type { SqlTransaction } from "../../infrastructure/database/database.type
 import { DatabaseService } from "../../infrastructure/database/database.service.js";
 import { readGoOptions } from "../../infrastructure/settings/go-options.js";
 import { SecretsService } from "../../common/secrets.service.js";
-import { authenticatePersonalToken } from "../security/access-token-auth.js";
+import { assertMinimumRole, authenticatePersonalToken } from "../security/access-token-auth.js";
 import { CriticalRateLimitService } from "../security/critical-rate-limit.service.js";
 import { factorError, TwoFactorService } from "../security/two-factor.service.js";
 import { normalizeScopeNames } from "../security/access-token-policy.js";
@@ -547,14 +547,16 @@ export class AuthService implements OnModuleInit {
     /**
      * 校验管理端 Bearer，每次关联当前用户状态，禁用立即生效。
      * @param req 带 Authorization: Bearer 的请求。
+     * @param minRole 宿主代码角色下限，省略为普通用户1；非法内部配置抛错。
      * @returns 当前用户和服务器会话 ID。
      * @throws 凭证缺失/格式错误/过期/失效/用户禁用时返回 401。
      */
-    async requireUser(req: Request): Promise<AuthContext> {
+    async requireUser(req: Request, minRole = 1): Promise<AuthContext> {
+        assertMinimumRole(minRole);
         // authorization 只接受管理端签发的 32 字节 opaque token。
         const authorization = req.headers.authorization;
         if (authorization?.startsWith("Bearer nap_"))
-            return authenticatePersonalToken(this.database, req, (row) => this.projectSelfUser(row));
+            return authenticatePersonalToken(this.database, req, (row) => this.projectSelfUser(row), minRole);
         if (!authorization || !/^Bearer [A-Za-z0-9_-]{43}$/.test(authorization))
             throw new UnauthorizedException("Authentication required");
         // result/row 关联会话及最新用户状态，避免缓存权限导致禁用不生效。
@@ -564,6 +566,7 @@ export class AuthService implements OnModuleInit {
         );
         const row = result.rows[0];
         if (!row) throw new UnauthorizedException("Authentication required");
+        if (Number(row.role) < minRole) throw new ForbiddenException({ code: "AUTH_INSUFFICIENT_PRIVILEGE", message: "Unauthorized, insufficient privileges" });
         return {
             user: await this.projectSelfUser(row),
             sessionId: String(row.session_id),
@@ -588,7 +591,7 @@ export class AuthService implements OnModuleInit {
      */
     async requireRoot(req: Request): Promise<AuthContext> {
         // context 是已经验证的用户身份，角色检查必须使用服务器记录。
-        const context = await this.requireUser(req);
+        const context = await this.requireUser(req, 100);
         if (context.user.role !== 100) throw new ForbiddenException("Root permission required");
         return context;
     }
