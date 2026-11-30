@@ -13,8 +13,9 @@ if(imported.AuditReaderModule)test('audit reader enforces live authorization and
  const scoped=new URL(saved.DATABASE_URL);scoped.searchParams.set('options',`-c search_path=${schema}`);scoped.searchParams.set('application_name',schema);
  process.env.DATABASE_URL=scoped.href;process.env.PUBLIC_ORIGIN='http://localhost:5173';process.env.CRITICAL_RATE_LIMIT_ENABLE='false';let app;
  try{
-  const {AuthService}=await import(`${root}/modules/auth/auth.service.js`),{DatabaseService}=await import(`${root}/infrastructure/database/database.service.js`),{AuthorizationService,AUTHORIZATION_POLICY_LOCK}=await import(`${root}/modules/authorization/authorization.service.js`);
-  app=await NestFactory.create(imported.AuditReaderModule,{logger:false});await app.listen(0,'127.0.0.1');
+  const {AuthService}=await import(`${root}/modules/auth/auth.service.js`),{DatabaseService}=await import(`${root}/infrastructure/database/database.service.js`),{AuthorizationService,AUTHORIZATION_POLICY_LOCK}=await import(`${root}/modules/authorization/authorization.service.js`),{ApiErrorFilter}=await import(`${root}/common/api-error.filter.js`);
+  // 采用main的生产错误出口；Auth提前角色门和域资源门仍保留各自源信封断言。
+  app=await NestFactory.create(imported.AuditReaderModule,{logger:false});app.useGlobalFilters(new ApiErrorFilter());await app.listen(0,'127.0.0.1');
   const db=app.get(DatabaseService),auth=app.get(AuthService),policy=app.get(AuthorizationService),base=await app.getUrl(),password='Synthetic audit-reader password!';
   const passwordHash=await auth.hashPassword(password),users={};
   for(const[name,role]of [['root',100],['admin',10],['member',1]])users[name]=Number((await db.query('INSERT INTO users(username,password_hash,role)VALUES($1,$2,$3)RETURNING id',[name,passwordHash,role])).rows[0].id);

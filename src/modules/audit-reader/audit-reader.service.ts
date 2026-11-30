@@ -27,7 +27,7 @@ export class AuditReaderService {
    */
   async read(req:Request,query:Readonly<Record<string,unknown>>,self:boolean){
     // identity仅作为入口快照；当前角色仍须在策略锁之后重新取真实用户/凭证锁验证。
-    const identity=await this.auth.requireUser(req);
+    const identity=await this.auth.requireUser(req,self?1:10);
     this.assertRole(identity.user.role,self);
     return this.database.transaction(async client=>{
       await this.authorization.lockPolicy(client,'shared');

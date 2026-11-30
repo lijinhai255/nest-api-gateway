@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {Pool} from 'pg';
 import {NestFactory} from '@nestjs/core';
 import {ValidationPipe} from '@nestjs/common';
@@ -23,6 +23,11 @@ test('production audit routes preserve Go role and resource errors, self privacy
   await suite.test('role rejection keeps AUTH code while permission rejection uses exact source envelope with no invented code',async()=>{
    const member=await request('/api/audit?p=-1',tokens.member),denied=await request('/api/audit?p=-1',tokens.admin);assert.equal(member.status,403);assert.deepEqual(member.body,{success:false,message:'Unauthorized, insufficient privileges',code:'AUTH_INSUFFICIENT_PRIVILEGE'});assert.equal(denied.status,403);assert.deepEqual(denied.body,{success:false,message:'Unauthorized, insufficient privileges'});
    await db.transaction(async client=>{await authorization.lockPolicy(client,'exclusive');await authorization.replaceUserPermissions(client,ids.admin,{audit:{read:true}});});const invalid=await request('/api/audit?p=-1',tokens.admin);assert.equal(invalid.status,200);assert.deepEqual(invalid.body,{success:false,message:'Invalid audit pagination'});
+  });
+  await suite.test('Go minimum-role gate precedes PAT static scope even when both would reject the same request',async()=>{
+   const raw='nap_'+'a'.repeat(43);await db.query('INSERT INTO user_access_tokens(user_id,name,token_hash,token_hint,scopes,created_at)VALUES($1,$2,$3,$4,$5::jsonb,$6)',[ids.member,'source-order-fixture',createHash('sha256').update(raw).digest('hex'),raw.slice(-8),JSON.stringify(['usage:read']),Math.floor(Date.now()/1000)]);
+   const rejected=await request('/api/audit?p=-1',raw);assert.equal(rejected.status,403);assert.deepEqual(rejected.body,{success:false,message:'Unauthorized, insufficient privileges',code:'AUTH_INSUFFICIENT_PRIVILEGE'});
+   const own=await request('/api/audit/self?p=-1',raw);assert.equal(own.status,200);assert.deepEqual(own.body,{success:false,message:'Invalid audit pagination'});
   });
   const other='{"op":{"action":"fixture","params":{"exact":9223372036854775807,"decimal":0.1234567890123456789}},"admin_info":{"admin_id":1},"root_info":{"hidden":true},"audit_info":{"method":"GET","route":"/api/audit","path":"/api/audit","status":200,"success":true}}';
   await db.query("INSERT INTO audit_logs(id,event_id,user_id,username,actor_role,created_at,category,action,request_id,other)VALUES(9223372036854775807,'root-fixture',$1,'source-root',100,9007199254740993,'operation','fixture','fixture-only',$2::json)",[ids.root,other]);
