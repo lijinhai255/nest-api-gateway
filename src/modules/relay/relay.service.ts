@@ -27,6 +27,18 @@ function readUsage(value: unknown): TokenUsage | undefined {
   catch { return undefined; }
 }
 
+/**
+ * 固定Go Header.Get语义的入场头：每个名称只取第一值并trim，不使用出站业务补丁。
+ * @param req 原HTTP请求；真实Node请求优先使用headersDistinct，合成边界回退headers。
+ * @returns 只在本请求内使用的冻结标量，不持久化原头值；价格编译器仍拒绝敏感凭证路径。
+ */
+function freezeBillingHeaders(req:Request):Record<string,string>{
+  // original来自原始头多值视图；pairs只保留有首值的名称，避免默认空值伪造字段存在性。
+  const original=req.headersDistinct??req.headers;const pairs:[string,string][]=[];
+  for(const [name,value]of Object.entries(original)){const first=Array.isArray(value)?value[0]:value;if(typeof first==='string')pairs.push([name.trim().toLowerCase(),first.trim()]);}
+  return Object.fromEntries(pairs);
+}
+
 /** 同步/SSE 请求的唯一编排入口，严格隔离会话与 API Key，先预留再调用。 */
 @Injectable()
 export class RelayService {
@@ -74,12 +86,17 @@ export class RelayService {
     let parsed = parseChat(req.body);
     // originalOutputBudget固定客户端已授权最大输出；任何插件重写均不能扩大预留边界。
     const originalOutputBudget = parsed.outputBudget;
+    // incomingBody只在初始校验通过后复制原JSON，保留缺省字段/group存在性；报价头在首个await前冻结。
+    const incomingBody:Record<string,unknown>=structuredClone(req.body);
+    const admissionHeaders=freezeBillingHeaders(req);
     const session = playground ? await this.auth.requireUser(req) : undefined;
     const identity = session ? { ...session, keyId: undefined, group: parsed.group ?? session.user.group } : await this.keys.authenticate(req, parsed.model);
     await this.models.assertGroup(identity.user.group, identity.group);
     // plan固定本请求配置/源码；早期ingress只取得用户/组上下文，绝不接触渠道认证。
-    const plan = await this.processing.prepare({ format: 'openai', path: req.path, model: parsed.model, group: identity.group, body: parsed.body, user: { id: identity.user.id, username: identity.user.username } });
+    const plan = await this.processing.prepare({ format: 'openai', path: req.path, model: parsed.model, group: identity.group, body: incomingBody, user: { id: identity.user.id, username: identity.user.username } });
     const ingress = checkedStage(await plan.run('ingress'));
+    // Go仅early ingress回写BodyStorage；后续映射/转换/late/outbound不能改变表达式param事实。
+    const billingBody=structuredClone(ingress.body);
     parsed = parseChat(ingress.body);
     if (parsed.outputBudget > originalOutputBudget) throw new BadRequestException('Request plugins cannot increase the output token limit');
     // prepared 只在内存复现渠道系统提示词/参数转换，不调用上游；预算必须包含注入文本。
@@ -101,9 +118,9 @@ export class RelayService {
     const replies = plan.replySession(pluginChannel);
     this.providers.preflightPrepared(prepared, egress.headers);
     const { promptBudget, outputBudget } = validateWireRequest(prepared, originalOutputBudget);
-    // quote冻结价格、用户组倍率及表达式必要上下文；不保存完整提示词/认证头。
+    // token预算仍覆盖最终wire，表达式事实单独固定Go early-ingress输入；持久快照不保存正文/认证头。
     const snapshot = await this.pricing.snapshot(parsed.model, identity.group, identity.user.group);
-    const quote = this.pricing.quote(snapshot, { promptTokens: promptBudget, maxOutputTokens: outputBudget, request: { body: prepared.body, headers: Object.fromEntries(Object.entries(req.headers).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) } });
+    const quote = this.pricing.quote(snapshot, { promptTokens: promptBudget, maxOutputTokens: outputBudget, request: { body: billingBody, headers: admissionHeaders } });
     if (cancellation.signal.aborted) return;
     const reservation = await this.billing.reserve({ userId: identity.user.id, keyId: identity.keyId, channelId: channel.id, model: parsed.model, amount: quote.amount, priceSnapshot: quote.snapshot, groupName: identity.group, stream: parsed.body.stream === true, logIdentity: { source_username: identity.user.username, source_token_name: 'keyName' in identity ? identity.keyName : '' } });
     if (cancellation.signal.aborted) {

@@ -6,7 +6,7 @@
 
 计划按Go全局→组→绑定渠道作用域稳定去重；models同时匹配原名称和连续尾部 `@key:value` 剥离后的base，真实名称中其它@保留。plugin_scope使用已确认与当前声明的交集，扩大声明不会自动扩大覆盖范围。一次请求固定实例/有效源码快照；disabled override使用registry.effective得到工厂回退。late ingress只运行早期没有覆盖的实例。
 
-真实Relay顺序为早期ingress→选渠道/模型映射与系统提示注入一次→request→厂商协议转换→late ingress→outbound→渠道参数覆盖→只读egress→最终URL/字段/预算预检→按实际wire JSON报价与预留→一次出站。JSON Patch支持RFC6902六种操作，拒绝原型路径/非法索引/超深/超量；effects按实例原子应用。ingress禁止改model/stream，outbound禁止改Go价格字段及Nest已预留max-token预算；egress只读。header.patch不能改认证/身份/连接头。失败按meta.optional决定继续或停止，记录只保留路径、类型、长度、计数，不记录原文/头值/配置/throw。
+真实Relay顺序为早期ingress→选渠道/模型映射与系统提示注入一次→request→厂商协议转换→late ingress→outbound→渠道参数覆盖→只读egress→最终URL/字段/预算预检→按最终wire上界及early ingress计费参数报价与预留→一次出站。JSON Patch支持RFC6902六种操作，拒绝原型路径/非法索引/超深/超量；effects按实例原子应用。ingress禁止改model/stream，outbound禁止改Go价格字段及Nest已预留max-token预算；egress只读。header.patch不能改认证/身份/连接头。失败按meta.optional决定继续或停止，记录只保留路径、类型、长度、计数，不记录原文/头值/配置/throw。
 
 目前实际支持原始request-filter、request-redact、auto-reasoning和同能力的自定义transform。媒体文档抽取、重新编码、utils.fetch审核、paramOverride DSL、report捕获尚未接入；相关未支持输入在预留/出站前拒绝。真实JSON和OpenAI SSE reply验证UTF-16 span并用Go的`***`遮盖，多实例读取上一个实例的释放结果；每choice首块立即检查，后续32个UTF16单位或final再检查，hold最多8192单位。安全前缀可在EOF前交付，业务metadata等待持有窗口，comment/ping立即透传。reasoning/tool/refusal等非content字段按Go保持原值，不宣称其经过文本审查。
 
@@ -29,3 +29,5 @@
 JSON已完整读取，或SSE已收到最终`[DONE]`、真实EOF及最新有效原始usage时，费用按未被插件修改的usage结算。之后reply stop/必需hook失败仍收费并阻止交付；中途停止立即取消上游，未知费用保持pending，不能因策略拒绝退款。晚内容使早usage候选失效；取消不能伪装成EOF。SSE单帧最多1MiB UTF8、总16MiB，回复队列/持有各最多2MiB、最多64个choice。每次hook仍使用独立子进程/QuickJS上下文；解释器持久IPC优化单独交付。
 
 渠道保存request_plugins时先取Go选项事务锁再取渠道行锁，检查当前实例ID存在及输入边界；原Go允许以后删除已绑定实例，因此运行时缺失/disabled插件按Go跳过，不新增永久引用约束。enabled但本节点没有实现的适用宿主能力明确失败。
+
+价格表达式param读取validated raw JSON经early ingress后的独立快照，保留缺省stream/max_tokens和group字段存在性；header读取入场首值/trim。request/late/outbound/模型映射/native转换不修改这些事实，最终wire仍负责全部预算与模态校验。初始parseChat支持范围先验不扩大。
