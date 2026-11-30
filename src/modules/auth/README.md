@@ -30,3 +30,19 @@ U2 Core把同步基础序列化与异步本人权限视图区分：`serializeUse
 本人权限只是读取时点UI视图；方法不在已持用户/session锁的深层偷偷取得策略锁，写授权须由各业务宿主在交易入口先policy shared/exclusive、再actor/凭证锁后实时检查。Root/member按Go角色短路，Admin读取当前规则；未知/损坏规则不能用旧进程缓存或默认allow降级。U2完整权限宿主与Audit由其它域同时整合，本Core不单独宣称所有资源已接线。
 
 已实现的`admin.user.*` proof前置按Go仅要求当前role>=10；`channel.key.read`仍Rootexact100并保留factor策略。PAT的admin.user proof仍精确要求`user:write`，PAT不能管理access_tokens或签登录proof。`admin.user.create`上下文只接受合法10/100，两个context单次且不可互换；允许签{role:100}不允许创建第二Root，Users仍负责目标/层级与矩阵Root gate。scope、TTL、method锁定、原凭证/version绑定及锁后实时expiry没有放宽。
+
+U2 Auth/Security 实际 producer 使用独立 `AuditStorageModule`（仅依赖 Database）和 `AuditWriterService`。成功业务事务提交后 await 一次 best-effort；审计失败不撤销已提交的会话、PAT、因子或本人变更，不重试业务。原 `security_audit_events` 私有原子安全记录仍保留，不被改名、复制为完整 GoAudit；没有补写旧账号事件或虚构登录。
+
+Go `controller/user.go` 的成功登录仅在完整主认证/MFA完成后记录 `login`；password 保留主方式，GitHub 只在审计里映射 `oauth:github`，原 session.login_method 仍是 `github`。挑战、错误口令/OTP、refresh/logout 与安全轮换不新造登录事件。`completePrimaryLogin` 内部仅构造待提交事件，异步 `writePrimaryLoginResponse` 在提交后 await Writer，并只返回原公开 bundle；内部 `loginAudit` 不进入 HTTP JSON。完整 User-Agent 在 `other.user_agent`，顶层由 Writer 截512码点；请求事实在入口首次等待前复制，不存 query/code/state/body/Bearer/Cookie。
+
+已实现安全动作按 Go owning source 明确记录：成功 `user.security_verify` 只含 method/scope（OAuth另含provider）；四个本人 factor 成功动作；Root `user.2fa_disable` 的 operation 归属操作者，admin_info 冻结入场身份，目标/真实 proof.method 只放 params。本人密码字段非空/非null（含错误类型）才记录 `user.password_change` 尝试；注销记录 `user.account_delete` 成功/失败及成功时真实被删 PAT 数。错误只保留服务器状态/固定 code，不存原异常消息或 SQL。现有口令通知 warning 行为保留，有邮箱但未投递不伪称成功；本片没有新增通知传输能力。
+
+所有本人安全事件是 `security`，无 admin_info；仅 Go 明确管理员动作是 `operation`。已验证 PAT 摘要只在本人安全事件 `other.op.params.token_ref`，不自动填写 row.token_ref，也不从 proof 哈希推导。`AuthContext.accessTokenRef`/`proofMethod` 是内部服务事实，不属于 GatewayUser 或 AuthBundle。
+
+验证使用真实 HTTP/PG 随机 schema、合成 GitHub/邮件传输及独立 OTP 计算器；涵盖真正 audit_logs 记录、MFA 单次、密码/注销结果、PAT前后 grants、业务回滚无成功审计、审计DB失败保留业务成功。不访问真实 GitHub、不发信、不触碰旧/导入账号。
+
+OAuth state/bind callbacks另沿 Go `controller/oauth.go:156–184` 的 attempt 时点：PG查验合法 bind flow 后，即使匿名或不同browser，失败事件owner仍取该PG行的user_id；actor_role取本次已验证可选browser真实角色，无有效身份为0，不读取flow旧Root角色。专用 `trustedFlowBindingAudit` 只构造审计事实，没有session/version/scopes，不能作为AuthContext/业务权限。匿名事件仅Root全站可见；不同有效browser也不能借审计facts完成绑定。凭证解析错误在对应TryUserAuth边界拒绝，不记录该callback attempt；无效/伪造state也不产生事件。成功 verify/bind 与 legacy GitHub迁移只在实际事务提交后记录；OAuth登录使用同一个最终登录出口，不重复记录。
+
+旧 GitHub username→永久subject 的审计保留 Go 公开身份依据：失败只有 legacy_id/provider_user_id/固定reason（no_matching_evidence 或 verified_emails_unavailable）；成功 verified-email 迁移增加 verified_email_matched:true，MFA后迁移增加 verification_method:2fa。邮箱清单、上游token与异常原文不记录。拒绝分支用同步observer冻结已锁server用户事实，原身份交易仍按既有错误回滚，随后才写失败审计。Root清除GitHub绑定在原事务提交后记 `user.binding_clear` operation，owner为入场操作者、目标ID/name/bindingType/真实proofMethod仅进params；不新增自助解绑或改变角色/锁/凭证策略。
+
+合法PAT命中OAuth session-only路由时，沿Go可选鉴权的匿名语义补合法bind flow失败审计（可信owner、role0、无PATref）；Node既有403 AUTH_SESSION_REQUIRED和身份拒绝完全保留。仅该已验凭证类型错误码进入此audit-only分支，401坏/过期令牌仍无attempt。没有把PAT升级为browser，合法flow也不被失败审计消费。

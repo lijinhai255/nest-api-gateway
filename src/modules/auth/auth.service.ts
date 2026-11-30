@@ -25,6 +25,8 @@ import { lockSetup, markSetup, persistSetupModes, readSetupStatus, repairSetupMa
 import type { PrimaryLoginFacts } from "../oauth/oauth.types.js";
 import { lockGithubSubjects, migrateGithubIdentity } from "../oauth/github-identity.store.js";
 import { AccountMailService } from "../notifications/account-mail.service.js";
+import { AuditWriterService, auditActorFacts, auditRequestFacts, type AuditRequestFacts } from "../audit-storage/audit-writer.service.js";
+import { captureSecurityAudit, loginAuditEvent, securityAuditEvent, securityAuditFailure, type SecurityAuditFacts, type AuthAuditAction } from "./auth-audit.js";
 import { AuthorizationService } from "../authorization/authorization.service.js";
 
 /** accessLifetime 是访问凭证有效期，单位秒。 */
@@ -130,6 +132,7 @@ export class AuthService implements OnModuleInit {
      * @param billing 首次Root固定资金的唯一写入口，不使用注册奖励宿主。
      * @param mail 共享唯一账号邮件服务，绑定/迁移提交后才发送通知。
      * @param authorization 无进程权限缓存的当前规则读取器，公开投影不取得策略锁。
+     * @param audit 独立DB-only GoAudit writer；业务提交后await一次best-effort，不反向影响业务。
      * @throws PUBLIC_ORIGIN 缺失或不是标准 HTTP(S) origin 时阻止启动。
      */
     constructor(
@@ -140,6 +143,7 @@ export class AuthService implements OnModuleInit {
         private readonly billing: BillingService,
         private readonly mail: AccountMailService,
         private readonly authorization: AuthorizationService,
+        private readonly audit: AuditWriterService,
     ) {
         // configuredOrigin 来自环境，仅允许一个精确浏览器来源。
         const configuredOrigin = process.env.PUBLIC_ORIGIN;
@@ -412,6 +416,8 @@ export class AuthService implements OnModuleInit {
      * @throws 输入无效 400，错误凭证/禁用账户 401，过多尝试 429。
      */
     async login(req: Request, response: Response, input: Record<string, unknown>) {
+        // requestFacts在首次限流/数据库等待前冻结，不保留原始请求对象。
+        const requestFacts = auditRequestFacts(req, "/api/user/login");
         this.checkOrigin(req);
         await this.critical.check(req);
         // options只来自当前加密Go选项；关闭口令登录时不继续读取密码或签发会话。
@@ -444,14 +450,9 @@ export class AuthService implements OnModuleInit {
                 )
             ).rows[0];
             if (!current) throw new UnauthorizedException("Invalid username or password");
-            return this.completePrimaryLogin(client, req, current, { method: "password" });
+            return this.completePrimaryLogin(client, req, current, { method: "password" }, requestFacts);
         });
-        if ("challenge" in issued) {
-            response.setHeader("Cache-Control", "no-store");
-            return issued.challenge;
-        }
-        this.writeCookies(response, issued.refresh, issued.bundle.session.expires_at);
-        return issued.bundle;
+        return this.writePrimaryLoginResponse(response, issued);
     }
 
     /**
@@ -622,7 +623,10 @@ export class AuthService implements OnModuleInit {
      */
     async verify(req: Request, input: Record<string, unknown>): Promise<unknown> {
         // auth 来自服务器 Bearer 认证，不使用请求体中的用户或角色字段。
+        const requestFacts = auditRequestFacts(req, "/api/verify");
         const actor = await this.requireUser(req);
+        // auditFacts是入场身份，后续proof/因素仍按原流程重验，不用审计事实授予权限。
+        const auditFacts = {...captureSecurityAudit(req, actor, "/api/verify"), request: requestFacts};
         await this.critical.check(req, { userId: actor.user.id, scope: "security-verification" });
         const auth = await this.proofIdentity(req, String(input.scope));
         if (!["password", "2fa"].includes(String(input.method)) || typeof input.scope !== "string")
@@ -663,6 +667,7 @@ export class AuthService implements OnModuleInit {
                 input.method,
             ],
         );
+        await this.recordSecurityAudit(auditFacts, "user.security_verify", {method: input.method, scope: input.scope});
         return { proof_token: proof, expires_at: expiresAt, method: input.method, scope: input.scope };
     }
 
@@ -754,7 +759,7 @@ export class AuthService implements OnModuleInit {
                 code: "SECURITY_PROOF_CONSUMED",
                 message: "This verification has already been used. Please verify again.",
             });
-        return auth;
+        return {...auth, proofMethod: String(record.method)};
     }
     /**
      * 先确认身份，按Go区分Admin用户操作、Root渠道秘密及本人操作。
@@ -921,6 +926,11 @@ export class AuthService implements OnModuleInit {
         action: (client: SqlTransaction, user: Record<string, unknown>) => Promise<Record<string, unknown>>,
         rotate = true,
     ) {
+        // 已实现factor动作与真实路由逐项绑定，不能把未知event写成成功。
+        const routes: Record<string,string> = {"user.2fa_setup":"/api/user/2fa/setup","user.2fa_enable":"/api/user/2fa/enable","user.2fa_disable_self":"/api/user/2fa/disable","user.2fa_backup_codes":"/api/user/2fa/backup_codes"};
+        const route = routes[event];
+        if (!route) throw new Error("Unsupported factor audit action");
+        const auditFacts = captureSecurityAudit(req, identity, route);
         const changed = await this.database.transaction(async (client) => {
             const user = await this.assertSecurityActor(client, identity);
             const output = await action(client, user);
@@ -935,6 +945,7 @@ export class AuthService implements OnModuleInit {
             if (identity.credentialKind === "access_token") return { output };
             return { output, issued: await this.issueSession(client, req, updated, user.session_expires_at as Date,String(user.session_login_method??'password')) };
         });
+        await this.recordSecurityAudit(auditFacts, event as AuthAuditAction);
         if (!changed.issued) return changed.output;
         this.writeCookies(response, changed.issued.refresh, changed.issued.bundle.session.expires_at);
         return { ...changed.issued.bundle, ...changed.output };
@@ -946,6 +957,8 @@ export class AuthService implements OnModuleInit {
      * @returns 完整登录AuthBundle；重放/过期/版本变化不会签发任何凭证。
      */
     async verifyLogin(req: Request, response: Response, input: Record<string, unknown>) {
+        // 两个固定alias均由服务器选择，不把query/originalUrl持久化。
+        const requestFacts = auditRequestFacts(req, req.path === "/api/user/login/2fa" ? "/api/user/login/2fa" : "/api/user/login/verify");
         this.checkOrigin(req);
         if (
             Object.keys(input).some((key) => !["flow_token", "method", "code"].includes(key)) ||
@@ -954,6 +967,8 @@ export class AuthService implements OnModuleInit {
             throw new BadRequestException("Invalid verification request");
         await this.critical.check(req);
         const user = await this.factors.loginIdentity(input.flow_token);
+        // loginActor复制本次真实主认证用户，后续事务等待不改变入场角色/名称。
+        const loginActor = auditActorFacts({user:{id:Number(user.id),username:String(user.username),role:Number(user.role)}});
         const facts = await this.factors.loginFacts(String(input.flow_token));
         await this.factors.verifyCode(Number(user.id), input.code);
         const issued = await this.database.transaction(async (client) => {
@@ -966,27 +981,51 @@ export class AuthService implements OnModuleInit {
             await client.query("UPDATE users SET last_login_at=$2 WHERE id=$1", [current.id, Math.floor(Date.now() / 1000)]);
             return {...await this.issueSession(client, req, current,undefined,facts.method),githubMigrated,user:current};
         });
-        if(issued.githubMigrated)await this.notifyGithubBinding(issued.user);
+        if(issued.githubMigrated) {
+            const notificationFailed = await this.notifyGithubBinding(issued.user);
+            await this.recordSecurityAudit({actor:loginActor,request:requestFacts}, "user.binding_bind", {provider:"github",legacy_migration:true,success:true,legacy_id:facts.pendingGithubMigration!.legacyId,provider_user_id:facts.pendingGithubMigration!.subject,verification_method:"2fa",notification_failed:notificationFailed});
+        }
         this.writeCookies(response, issued.refresh, issued.bundle.session.expires_at);
+        await this.audit.recordAfterCommit(loginAuditEvent(loginActor, requestFacts, facts.method, "2fa"));
         return issued.bundle;
     }
 
-    /** @param client 同一主认证事务。 @param req 真实登录请求。 @param user 已经验证并锁定的活跃用户。 @param facts 服务器固定主认证方法和可选延迟迁移。 @returns 待提交会话或MFA挑战，事务失败不得写Cookie。 */
-    async completePrimaryLogin(client: SqlTransaction, req: Request, user: Record<string, unknown>, facts: PrimaryLoginFacts) {
+    /** @param client 同一主认证事务。 @param req 真实登录请求。 @param user 已经验证并锁定的活跃用户。 @param facts 服务器固定主认证方法和可选延迟迁移。 @param requestFacts 入场冻结事实，缺省从当前真实请求复制；密码/OAuth宿主应在等待前提供。 @returns 待提交会话或MFA挑战，事务失败不得写Cookie。 */
+    async completePrimaryLogin(client: SqlTransaction, req: Request, user: Record<string, unknown>, facts: PrimaryLoginFacts, requestFacts: AuditRequestFacts = auditRequestFacts(req, facts.method === "github" ? "/api/oauth/:provider" : "/api/user/login")) {
         if (!client.manager.queryRunner?.isTransactionActive || client.manager.dataSource !== this.database.dataSource || user.status !== 1 || user.deleted_at)
             throw new UnauthorizedException('Authentication required');
+        // admissionActor在因子/会话等待前复制；只用于成功后的审计，不改变任何授权判断。
+        const admissionActor = auditActorFacts({user:{id:Number(user.id),username:String(user.username),role:Number(user.role)}});
         const challenge = await this.factors.startLogin(client, user, facts);
         if (challenge)
             return { challenge };
         if (facts.pendingGithubMigration)
             factorError('SECURITY_METHOD_UNAVAILABLE', 'This verification method is currently unavailable.');
         await client.query('UPDATE users SET last_login_at=$2 WHERE id=$1', [user.id, Math.floor(Date.now() / 1000)]);
-        return this.issueSession(client, req, user, undefined, facts.method);
+        return {...await this.issueSession(client, req, user, undefined, facts.method), loginAudit:loginAuditEvent(admissionActor,requestFacts,facts.method)};
     }
 
     /** @param response 已提交事务后的响应。 @param result 服务器主认证结果，不能从HTTP body传入。 @returns 真实bundle或challenge；只在bundle分支设置原安全Cookie。 */
-    writePrimaryLoginResponse(response: Response, result: Awaited<ReturnType<AuthService['completePrimaryLogin']>>) { response.setHeader('Cache-Control', 'no-store'); if ('challenge' in result)
-        return result.challenge; this.writeCookies(response, result.refresh, result.bundle.session.expires_at); return result.bundle; }
+    async writePrimaryLoginResponse(response: Response, result: Awaited<ReturnType<AuthService['completePrimaryLogin']>>) {
+        response.setHeader('Cache-Control', 'no-store');
+        if ('challenge' in result) return result.challenge;
+        this.writeCookies(response, result.refresh, result.bundle.session.expires_at);
+        await this.audit.recordAfterCommit(result.loginAudit);
+        return result.bundle;
+    }
+
+    /**
+     * 已提交安全动作的唯一Auth审计出口；不得在未提交SqlTransaction中调用。
+     * @param facts 入场冻结actor/request/PAT引用。
+     * @param action 已实现服务器动作；不接受任意HTTP动作名。
+     * @param params 逐项构造的业务结果白名单，省略为空；不能含密码/proof/body。
+     * @param status 最终HTTP状态，省略200。
+     * @param managed 来源明确带管理员投影时true，缺省普通security。
+     * @returns await一次Writer best-effort完成；业务结果不因审计存储失败改变。
+     */
+    async recordSecurityAudit(facts:SecurityAuditFacts, action:AuthAuditAction, params:Readonly<Record<string,unknown>>={}, status=200, managed=false):Promise<void> {
+        await this.audit.recordAfterCommit(securityAuditEvent(facts,action,params,status,managed));
+    }
 
     /** @param req 原browser bearer。 @param scope 实际操作范围。 @param context 原操作上下文。 @returns 已规范操作与身份，不能使用PAT完成OAuth。 */
     async prepareOAuthVerification(req: Request, scope: string, context: unknown) { const identity = await this.requireBrowserUser(req); await this.proofIdentity(req, scope); const operation = JSON.parse(canonicalContext(scope, context)) as Record<string, unknown>; const method = (await this.factors.methods(identity.user.id, scope)).find(entry => entry.method === 'oauth'); if (!method?.available)
@@ -1017,8 +1056,10 @@ export class AuthService implements OnModuleInit {
 
     /** @param req root与绑定目标proof；@param target 用户ID；锁内重验root身份并重置目标factor；Go允许root管理自身。 */
     async adminDisableFactor(req: Request, target: number) {
-        await this.requireRoot(req);
-        const targetUser = (await this.database.query("SELECT id,role FROM users WHERE id=$1 AND deleted_at IS NULL", [target]))
+        const requestFacts = auditRequestFacts(req,"/api/user/:id/2fa");
+        const admission = await this.requireRoot(req);
+        const auditFacts = {...captureSecurityAudit(req,admission,"/api/user/:id/2fa"),request:requestFacts};
+        const targetUser = (await this.database.query("SELECT id,role,username FROM users WHERE id=$1 AND deleted_at IS NULL", [target]))
             .rows[0];
         if (!targetUser) throw new NotFoundException("User not found");
         const identity = await this.consumeProof(req, "admin.user.2fa.disable", { user_id: target });
@@ -1037,6 +1078,7 @@ export class AuthService implements OnModuleInit {
                 [identity.user.id, JSON.stringify({ target_user_id: target })],
             );
         });
+        await this.recordSecurityAudit(auditFacts,"user.2fa_disable",{username:String(targetUser.username),verification_method:identity.proofMethod,...(target!==admission.user.id?{target_user_id:target}:{})},200,true);
     }
 
     /**
@@ -1047,11 +1089,15 @@ export class AuthService implements OnModuleInit {
      * @returns 新 AuthBundle；邮件未配置时如有通知邮箱明确标记 warning。
      */
     async changeOwnPassword(req: Request, response: Response, input: Record<string, unknown>) {
+        const requestFacts = auditRequestFacts(req,"/api/user/self");
         const allowed = ["password", "original_password", "display_name", "username"];
-        if (Object.keys(input).some((key) => !allowed.includes(key)))
-            throw new BadRequestException("Unsupported password change field");
         // 首次设置由当前真实密码状态决定，客户端不能选set分支来绕过旧密码。
         const currentIdentity=await this.requireUser(req),firstPassword=!currentIdentity.user.has_password;
+        const auditFacts = {...captureSecurityAudit(req,currentIdentity,"/api/user/self"),request:requestFacts};
+        // Go只对非空/非null password字段（含错误非字符串类型）记录口令尝试。
+        const passwordRequested = input.password !== undefined && input.password !== null && input.password !== "";
+        try {
+        if (Object.keys(input).some((key) => !allowed.includes(key))) throw new BadRequestException("Unsupported password change field");
         if (
             typeof input.password !== "string" ||
             [...input.password].length < 8 ||
@@ -1096,9 +1142,17 @@ export class AuthService implements OnModuleInit {
                 ? { user: await this.projectSelfUser(updated, client) }
                 : this.issueSession(client, req, updated, row.session_expires_at as Date,String(row.session_login_method??'password'));
         });
-        if ("user" in issued) return { has_password: true, notification_warning: Boolean(issued.user.email) };
+        // 现有宿主有邮箱但未投递口令通知时真实warning保留，不伪称通知成功。
+        const notificationFailed = Boolean("user" in issued ? issued.user.email : issued.bundle.user.email);
+        await this.recordSecurityAudit(auditFacts,"user.password_change",{success:true,notification_failed:notificationFailed});
+        if ("user" in issued) return { has_password: true, notification_warning: notificationFailed };
         this.writeCookies(response, issued.refresh, issued.bundle.session.expires_at);
-        return { ...issued.bundle, has_password: true, notification_warning: Boolean(issued.bundle.user.email) };
+        return { ...issued.bundle, has_password: true, notification_warning: notificationFailed };
+        } catch (error) {
+            const failure = securityAuditFailure(error);
+            if (passwordRequested) await this.recordSecurityAudit(auditFacts,"user.password_change",{success:false,notification_failed:false,...(failure.code?{code:failure.code}:{})},failure.status);
+            throw error;
+        }
     }
 
     /**
@@ -1108,14 +1162,17 @@ export class AuthService implements OnModuleInit {
      * @returns 事务提交后完成；root 始终拒绝注销。
      */
     async deleteOwnAccount(req: Request, response: Response): Promise<void> {
+        const requestFacts = auditRequestFacts(req,"/api/user/self");
         const identity = await this.requireUser(req);
+        const auditFacts = {...captureSecurityAudit(req,identity,"/api/user/self"),request:requestFacts};
+        try {
         if (identity.user.role === 100)
             throw new BadRequestException({
                 code: "ROOT_ACCOUNT_DELETE_FORBIDDEN",
                 message: "Cannot delete super administrator account",
             });
         await this.consumeProof(req, "account.delete", {});
-        await this.database.transaction(async (client) => {
+        const revoked = await this.database.transaction(async (client) => {
             // 事务内重验并锁定身份；不能让已被密码轮换撤销的旧会话完成注销。
             await this.assertSecurityActor(client, identity);
             const result = await client.query(
@@ -1127,11 +1184,18 @@ export class AuthService implements OnModuleInit {
             await client.query("UPDATE api_keys SET deleted_at=now() WHERE user_id=$1 AND deleted_at IS NULL", [
                 identity.user.id,
             ]);
-            await client.query("DELETE FROM user_access_tokens WHERE user_id=$1", [identity.user.id]);
+            const deletedTokens = await client.query("DELETE FROM user_access_tokens WHERE user_id=$1 RETURNING id", [identity.user.id]);
             await client.query("INSERT INTO security_audit_events(user_id,event_key) VALUES($1,'user.account_delete')", [
                 identity.user.id,
             ]);
+            return deletedTokens.rowCount;
         });
+        await this.recordSecurityAudit(auditFacts,"user.account_delete",{success:true,revoked_access_tokens:revoked});
         if (identity.credentialKind !== "access_token") this.clearCookies(response);
+        } catch(error) {
+            const failure = securityAuditFailure(error);
+            await this.recordSecurityAudit(auditFacts,"user.account_delete",{success:false,...(failure.code?{code:failure.code}:{})},failure.status);
+            throw error;
+        }
     }
 }

@@ -4,6 +4,8 @@ import type { Request } from 'express';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
 import { integer, object } from '../../common/input.js';
 import { keyHash } from '../../common/secrets.service.js';
+import { auditRequestFacts } from '../audit-storage/audit-writer.service.js';
+import { captureSecurityAudit } from '../auth/auth-audit.js';
 import { AuthService } from '../auth/auth.service.js';
 import { AuthorizationService } from '../authorization/authorization.service.js';
 import type { SqlTransaction } from '../../infrastructure/database/database.types.js';
@@ -48,7 +50,10 @@ export class AccessTokensService {
    * @returns 一次性原始nap_令牌和脱敏item。
    */
   async create(req: Request, input: unknown) {
+    // requestFacts在任何认证/数据库等待前冻结，只含服务器白名单。
+    const requestFacts = auditRequestFacts(req,'/api/user/access_tokens');
     const identity = await this.auth.requireBrowserUser(req);
+    const auditFacts = {...captureSecurityAudit(req,identity,'/api/user/access_tokens'),request:requestFacts};
     await this.auth.limitCritical(req, identity.user.id, 'access-token');
     const body = object(input);
     if (Object.keys(body).some((key) => !['name', 'scopes', 'expires_at'].includes(key))) throw new BadRequestException('Unexpected access token field');
@@ -79,7 +84,10 @@ export class AccessTokensService {
       await client.query("INSERT INTO security_audit_events(user_id,event_key,params_json) VALUES($1,'access_token.generate',$2)", [identity.user.id, JSON.stringify({ token_id: Number(inserted.id), name, scopes, expires_at: expiresAt, token_ref: keyHash(token) })]);
       return this.readStored(client, Number(inserted.id), expected);
     });
-    return { token, item: this.present(row) };
+    // 只有真实提交且最终回读一致后记录，token明文从不进入审计。
+    const item = this.present(row);
+    await this.auth.recordSecurityAudit(auditFacts,'access_token.generate',{token_id:item.id,name:item.name,scopes:item.scopes,expires_at:item.expires_at,token_ref:item.token_ref});
+    return { token, item };
   }
 
   /**
@@ -90,7 +98,10 @@ export class AccessTokensService {
    * @returns 更新后的脱敏item。
    */
   async update(req: Request, tokenId: number, input: unknown) {
+    // requestFacts在任何认证/数据库等待前冻结，只含服务器白名单。
+    const requestFacts = auditRequestFacts(req,'/api/user/access_tokens/:id');
     const identity = await this.auth.requireBrowserUser(req);
+    const auditFacts = {...captureSecurityAudit(req,identity,'/api/user/access_tokens/:id'),request:requestFacts};
     await this.auth.limitCritical(req, identity.user.id, 'access-token');
     const body = object(input);
     if (Object.keys(body).some((key) => !['name', 'scopes'].includes(key))) throw new BadRequestException('Unexpected access token field');
@@ -98,7 +109,7 @@ export class AccessTokensService {
     await this.owned(identity.user.id, tokenId);
     const scopes = body.scopes === undefined ? undefined : normalizeTokenScopes(body.scopes, identity.user.role, identity.user.permissions.admin_permissions);
     const authorized = scopes ? await this.auth.consumeProof(req, 'access_token.update', { token_id: tokenId, scopes }) : identity;
-    return this.database.transaction(async (client) => {
+    const changed = await this.database.transaction(async (client) => {
       await this.authorization.lockPolicy(client, 'shared');
       // actor当前凭证、status/version/实时expiry在策略锁之后重验，保留原stored scopes。
       const actor = await this.auth.assertSecurityActor(client, authorized);
@@ -113,8 +124,12 @@ export class AccessTokensService {
       if (result.rowCount !== 1 || result.rows.length !== 1 || !result.rows[0]) throw new Error('Access token update was not applied');
       this.assertFields(result.rows[0], expected);
       await client.query('INSERT INTO security_audit_events(user_id,event_key,params_json) VALUES($1,$2,$3)', [identity.user.id, scopes ? 'access_token.update' : 'access_token.rename', JSON.stringify({ token_id: tokenId, name, ...(scopes ? { scopes } : {}) })]);
-      return this.present(await this.readStored(client, tokenId, expected));
+      return {item:this.present(await this.readStored(client, tokenId, expected)),previousScopes:existing.scopes as string[]};
     });
+    // 新旧grant取锁内真实行，不从客户端补造previous_scopes或token_ref。
+    const item = changed.item;
+    await this.auth.recordSecurityAudit(auditFacts,scopes?'access_token.update':'access_token.rename',{token_id:item.id,name:item.name,...(scopes?{scopes:item.scopes,previous_scopes:changed.previousScopes,token_ref:item.token_ref}:{})});
+    return item;
   }
 
   /**
@@ -150,16 +165,21 @@ export class AccessTokensService {
 
   /** @param req 浏览器身份及access_token.revoke proof；@param tokenId 本人令牌，成功后立即失效。 */
   async revoke(req: Request, tokenId: number) {
+    // requestFacts在任何认证/数据库等待前冻结，只含服务器白名单。
+    const requestFacts = auditRequestFacts(req,'/api/user/access_tokens/:id');
     const identity = await this.auth.requireBrowserUser(req);
+    const auditFacts = {...captureSecurityAudit(req,identity,'/api/user/access_tokens/:id'),request:requestFacts};
     await this.auth.limitCritical(req, identity.user.id, 'access-token');
     await this.owned(identity.user.id, tokenId);
     const authorized = await this.auth.consumeProof(req, 'access_token.revoke', { token_id: tokenId });
-    await this.database.transaction(async (client) => {
+    const revoked = await this.database.transaction(async (client) => {
       await this.auth.assertSecurityActor(client, authorized);
-      const result = await client.query('DELETE FROM user_access_tokens WHERE id=$1 AND user_id=$2 RETURNING token_hash', [tokenId, identity.user.id]);
+      const result = await client.query('DELETE FROM user_access_tokens WHERE id=$1 AND user_id=$2 RETURNING token_hash,name', [tokenId, identity.user.id]);
       if (!result.rows[0]) throw new NotFoundException('Access token not found');
       await client.query("INSERT INTO security_audit_events(user_id,event_key,params_json) VALUES($1,'access_token.revoke',$2)", [identity.user.id, JSON.stringify({ token_id: tokenId, token_ref: result.rows[0].token_hash })]);
+      return result.rows[0];
     });
+    await this.auth.recordSecurityAudit(auditFacts,'access_token.revoke',{token_id:tokenId,name:String(revoked.name),token_ref:String(revoked.token_hash)});
   }
 
   /** @param req 浏览器身份；未导入旧凭证不伪造撤销成功，也不消费用户proof。 */

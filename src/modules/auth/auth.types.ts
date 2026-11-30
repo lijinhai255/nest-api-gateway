@@ -46,6 +46,8 @@ export interface AuthContext {
   /** 当前凭证类型；PAT 不得提升为浏览器会话。 */ credentialKind?: 'session' | 'access_token';
   /** 仅长期凭证身份携带的数据库主键。 */ accessTokenId?: number;
   /** 鉴权时观察到的认证版本，用于 proof/敏感事务重验。 */ authVersion?: number;
+  /** 仅已验证PAT的SHA256引用，安全审计写op.params使用；不出现在本人DTO。 */ accessTokenRef?: string;
+  /** 单次proof实际存储的验证方法，仅供已授权操作审计，不来自header/body。 */ proofMethod?: string;
   /** PAT 数据库原始授予的 resource:action 集合；不得替换成有效权限交集，否则锁内凭证绑定会失真。 */ scopes?: string[];
 }
 

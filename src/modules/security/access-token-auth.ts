@@ -41,5 +41,5 @@ export async function authenticatePersonalToken(database: DatabaseService, req: 
   if (!Number.isSafeInteger(tokenId) || tokenId < 1 || !Number.isSafeInteger(authVersion)) throw new Error('Unsafe token identity');
   // 只有通过scope规则后更新访问元数据；IP通过入口可信代理策略的req.ip解析，不手动信任转发头。
   await database.query('UPDATE user_access_tokens SET last_used_at=$2,last_used_ip=$3 WHERE id=$1 AND (last_used_at=0 OR last_used_at<$2-60)', [tokenId, now, String(req.ip ?? req.socket?.remoteAddress ?? '').slice(0, 64)]);
-  return { user: await serialize(row), sessionId: `pat:${tokenId}`, credentialKind: 'access_token', accessTokenId: tokenId, authVersion, scopes: row.token_scopes };
+  return { user: await serialize(row), sessionId: `pat:${tokenId}`, credentialKind: 'access_token', accessTokenRef: keyHash(raw), accessTokenId: tokenId, authVersion, scopes: row.token_scopes };
 }

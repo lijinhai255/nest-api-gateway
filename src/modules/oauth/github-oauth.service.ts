@@ -7,6 +7,8 @@ import { DatabaseService } from '../../infrastructure/database/database.service.
 import type { SqlTransaction } from '../../infrastructure/database/database.types.js';
 import { SecretsService } from '../../common/secrets.service.js';
 import { GO_OPTIONS_LOCK, readGoOptions } from '../../infrastructure/settings/go-options.js';
+import { auditActorFacts, auditRequestFacts } from '../audit-storage/audit-writer.service.js';
+import { captureSecurityAudit, securityAuditFailure, trustedFlowBindingAudit, type SecurityAuditFacts } from '../auth/auth-audit.js';
 import { AuthService } from '../auth/auth.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
 import { BillingService } from '../billing/billing.service.js';
@@ -25,6 +27,8 @@ export class GithubOAuthService {
     constructor(private readonly database: DatabaseService, private readonly auth: AuthService, private readonly secrets: SecretsService, private readonly billing: BillingService, private readonly client: GithubClient, private readonly flows: OAuthFlowStore, private readonly critical: CriticalRateLimitService) { }
     /** @param req 发起请求。 @param res 提交后写nonce。 @param input 原前端body。 @returns 原flow_token/Unix到期，不强制PKCE或改变前端URL。 */
     async start(req: Request, res: Response, input: Record<string, unknown>) {
+        // auditRequest在首次等待前冻结，绝不保留code/state/query或凭证。
+        const auditRequest = auditRequestFacts(req,"/api/oauth/state");
         this.auth.checkOrigin(req);
         await this.critical.check(req);
         await this.flows.limit(req);
@@ -33,7 +37,14 @@ export class GithubOAuthService {
             oauthError('INVALID_PARAMETERS', 'Invalid parameters');
         // actor由原Bearer认证，payload不接受客户端user/role/subject。
         let identity: AuthContext | undefined, method: string | undefined, scope: string | undefined, context: Record<string, unknown> | undefined;
-        if (intent !== 'login') this.sessionHint(req, await this.auth.requireBrowserUser(req));
+        // bindingAudit只在真实browser身份通过后建立，失败不能用body指定owner/role。
+        let bindingAudit: SecurityAuditFacts | undefined;
+        if (intent !== 'login') {
+            const admission = await this.auth.requireBrowserUser(req);
+            this.sessionHint(req,admission);
+            if (intent === 'bind') bindingAudit = {...captureSecurityAudit(req,admission,"/api/oauth/state"),request:auditRequest};
+        }
+        try {
         if (intent === 'bind') {
             const authorized = await this.auth.consumeGithubBindingProof(req);
             identity = authorized.identity;
@@ -60,13 +71,19 @@ export class GithubOAuthService {
             return this.flows.create(tx, req, res, intent as OAuthIntent, payload, identity);
         });
         created.writeCookie();
+        if (bindingAudit) await this.auth.recordSecurityAudit(bindingAudit,"user.binding_start",{provider:"github",success:true});
         return created.data;
+        } catch(error) {
+            const failure = securityAuditFailure(error);
+            if (bindingAudit) await this.auth.recordSecurityAudit(bindingAudit,"user.binding_start",{provider:"github",success:false,...(failure.code?{code:failure.code}:{})},failure.status);
+            throw error;
+        }
     }
-    /** @param req 回调请求。 @param flow 服务器state。 @returns 同一browser actor；匿名login不继承Bearer身份。 */
-    private async actor(req: Request, flow: OAuthFlow): Promise<AuthContext | undefined> {
+    /** @param req 回调请求。 @param flow 服务器state。 @param verified 可选本次已验证browser身份；省略时沿原流程认证，不授予额外权限。 @returns 同一browser actor；匿名login不继承Bearer身份。 */
+    private async actor(req: Request, flow: OAuthFlow, verified?: AuthContext): Promise<AuthContext | undefined> {
         if (flow.intent === 'login') return undefined;
         if (!req.headers.authorization) oauthError('OAUTH_STATE_INVALID', 'State parameter is empty or mismatched', 403);
-        const actor = await this.auth.requireBrowserUser(req), original = flow.payload.identity;
+        const actor = verified ?? await this.auth.requireBrowserUser(req), original = flow.payload.identity;
         this.sessionHint(req, actor);
         if (!original || actor.user.id !== original.user.id || actor.sessionId !== original.sessionId || actor.authVersion !== original.authVersion)
             oauthError('OAUTH_STATE_INVALID', 'State parameter is empty or mismatched', 403);
@@ -80,9 +97,31 @@ export class GithubOAuthService {
     }
     /** @param req 原前端回调请求。 @param res 提交后写session/Cookie。 @param query code/state或拒绝字段。 @returns 按服务器intent区分bundle/challenge/bind/proof。 */
     async callback(req: Request, res: Response, query: Record<string, unknown>) {
+        // Go动态provider路由模板，不将授权码/state等query放入审计。
+        const auditRequest = auditRequestFacts(req,"/api/oauth/:provider");
         this.auth.checkOrigin(req);
         await this.critical.check(req);
-        const flow = await this.flows.read(req, query.state), actor = await this.actor(req, flow), state = String(query.state);
+        const flow = await this.flows.read(req, query.state), state = String(query.state);
+        // 凭证解析错误在Go TryUserAuth阶段就拒绝，不进入合法flow的defer attempt审计。
+        let optionalActor: AuthContext | undefined;
+        try {
+            if (flow.intent !== 'login' && req.headers.authorization) optionalActor = await this.auth.requireBrowserUser(req);
+        } catch(error) {
+            const failure = securityAuditFailure(error);
+            // 合法PAT命中session-only时，Go TryUserAuth按匿名进入bind失败defer；Node原403不变。
+            // 该错误码只在PAT已验身份/期限之后产生；401坏/过期凭证不构造任何attempt。
+            if (flow.intent === 'bind' && failure.code === 'AUTH_SESSION_REQUIRED') {
+                await this.auth.recordSecurityAudit(trustedFlowBindingAudit(Number(flow.user_id),auditRequest),"user.binding_bind",{provider:"github",success:false,notification_failed:false,code:failure.code},failure.status);
+            }
+            throw error;
+        }
+        // 仅审计可将可信flow owner与本次角色分开；此facts绝不参与下面actor/session校验。
+        const bindingAttempt = flow.intent === 'bind' ? trustedFlowBindingAudit(Number(flow.user_id),auditRequest,optionalActor?auditActorFacts(optionalActor):undefined) : undefined;
+        // 旧绑定证据拒绝在transaction回滚后才审计；observer只同步复制已锁server用户事实。
+        const legacyAudit: {rejected?:{facts:SecurityAuditFacts;params:Record<string,unknown>}} = {};
+        try {
+        const actor = await this.actor(req, flow, optionalActor);
+        const auditFacts = actor ? {...captureSecurityAudit(req,actor,"/api/oauth/:provider"),request:auditRequest} : undefined;
         assertGithubConfiguration(await readGoOptions(this.database, this.secrets), flow.payload.config);
         if (typeof query.error === 'string' && query.error) {
             await this.database.transaction(tx => this.flows.consume(tx, flow));
@@ -97,6 +136,8 @@ export class GithubOAuthService {
             cancel.abort(); };
         res.once('close', closed);
         let token: string, profile: GithubProfile, emails: string[] | undefined;
+        // 此布尔仅保留Go审计reason，不记录邮箱清单/网络异常或改变原验证结果。
+        let verifiedEmailsUnavailable = false;
         try {
             token = await this.client.exchange(await readGoOptions(this.database, this.secrets), query.code, cancel.signal);
             profile = await this.client.profile(token, cancel.signal);
@@ -110,6 +151,7 @@ export class GithubOAuthService {
                         }
                         catch {
                             emails = [];
+                            verifiedEmailsUnavailable = true;
                         }
                     }
                 }
@@ -151,7 +193,9 @@ export class GithubOAuthService {
                 await tx.query("INSERT INTO security_audit_events(user_id,event_key,params_json)VALUES($1,'user.binding_bind',$2)", [actor.user.id, JSON.stringify({ provider: 'github', success: true })]);
                 return { kind: 'bind' as const, user };
             }
-            const resolved = await this.loginUser(tx, profile, flow, options, emails), login = await this.auth.completePrimaryLogin(tx, req, resolved.user, resolved.facts);
+            const resolved = await this.loginUser(tx, profile, flow, options, emails, (user,reason) => {
+                legacyAudit.rejected = {facts:{actor:auditActorFacts({user:{id:Number(user.id),username:String(user.username),role:Number(user.role)}}),request:auditRequest},params:{provider:"github",legacy_migration:true,success:false,legacy_id:profile.login,provider_user_id:profile.subject,reason}};
+            }, verifiedEmailsUnavailable), login = await this.auth.completePrimaryLogin(tx, req, resolved.user, resolved.facts, auditRequest);
             // 只有本事务新建账号携带expectedNewPreferences；Auth最后写last_login_at/会话后再核真正持久值。
             if ('expectedNewPreferences' in resolved) {
                 const persisted = (await tx.query('SELECT setting FROM users WHERE id=$1', [resolved.user.id])).rows[0];
@@ -159,16 +203,29 @@ export class GithubOAuthService {
             }
             return { kind: 'login' as const, login, user: resolved.user, migrated: resolved.migrated };
         });
-        if (result.kind === 'verify')
+        if (result.kind === 'verify') {
+            await this.auth.recordSecurityAudit(auditFacts!,"user.security_verify",{method:"oauth",scope:flow.payload.scope,provider:"github"});
             return result.data;
-        if (result.kind === 'bind')
-            return { action: 'bind', notification_warning: await this.auth.notifyGithubBinding(result.user) };
-        if (result.migrated)
-            await this.auth.notifyGithubBinding(result.user);
-        return this.auth.writePrimaryLoginResponse(res, result.login);
+        }
+        if (result.kind === 'bind') {
+            const notificationFailed = await this.auth.notifyGithubBinding(result.user);
+            await this.auth.recordSecurityAudit(auditFacts!,"user.binding_bind",{provider:"github",success:true,notification_failed:notificationFailed});
+            return { action: 'bind', notification_warning: notificationFailed };
+        }
+        if (result.migrated) {
+            const notificationFailed = await this.auth.notifyGithubBinding(result.user);
+            await this.auth.recordSecurityAudit({actor:auditActorFacts({user:{id:Number(result.user.id),username:String(result.user.username),role:Number(result.user.role)}}),request:auditRequest},"user.binding_bind",{provider:"github",legacy_migration:true,success:true,legacy_id:profile.login,provider_user_id:profile.subject,verified_email_matched:true,notification_failed:notificationFailed});
+        }
+        return await this.auth.writePrimaryLoginResponse(res, result.login);
+        } catch(error) {
+            const failure = securityAuditFailure(error);
+            if (bindingAttempt) await this.auth.recordSecurityAudit(bindingAttempt,"user.binding_bind",{provider:"github",success:false,notification_failed:false,...(failure.code?{code:failure.code}:{})},failure.status);
+            if (legacyAudit.rejected) await this.auth.recordSecurityAudit(legacyAudit.rejected.facts,"user.binding_bind",legacyAudit.rejected.params,failure.status);
+            throw error;
+        }
     }
-    /** @param tx 设置/邮箱/provider锁事务。 @param profile GitHub资料。 @param flow 匿名state。 @param options 当前配置。 @param emails 旧迁移verified证据。 @returns 已锁用户和主认证事实，只有新建调用Billing。 */
-    private async loginUser(tx: SqlTransaction, profile: GithubProfile, flow: OAuthFlow, options: Record<string, string>, emails?: string[]) {
+    /** @param tx 设置/邮箱/provider锁事务。 @param profile GitHub资料。 @param flow 匿名state。 @param options 当前配置。 @param emails 旧迁移verified证据。 @param onLegacyRejected 审计observer，仅同步冻结server用户/固定reason，不做I/O或改变身份。 @param verifiedEmailsUnavailable 上游证据读取失败事实，仅用于固定reason。 @returns 已锁用户和主认证事实，只有新建调用Billing。 */
+    private async loginUser(tx: SqlTransaction, profile: GithubProfile, flow: OAuthFlow, options: Record<string, string>, emails?: string[], onLegacyRejected?: (user:Record<string,unknown>,reason:'no_matching_evidence'|'verified_emails_unavailable')=>void, verifiedEmailsUnavailable=false) {
         const numeric = await githubOwner(tx, profile.subject);
         if (numeric) {
             const user = await this.activeUser(tx, Number(numeric.id));
@@ -181,8 +238,10 @@ export class GithubOAuthService {
                 const user = await this.activeUser(tx, Number(legacy.id)), factor = (await tx.query('SELECT 1 FROM two_fas WHERE user_id=$1 AND is_enabled AND deleted_at IS NULL', [user.id])).rows[0];
                 if (factor)
                     return { user, facts: { method: 'github', pendingGithubMigration: { legacyId: profile.login, subject: profile.subject } } as PrimaryLoginFacts, migrated: false };
-                if (!user.email || !emails?.some(email => normalizeEmail(email) === normalizeEmail(String(user.email))))
+                if (!user.email || !emails?.some(email => normalizeEmail(email) === normalizeEmail(String(user.email)))) {
+                    onLegacyRejected?.(user,user.email&&verifiedEmailsUnavailable?'verified_emails_unavailable':'no_matching_evidence');
                     oauthError('OAUTH_LEGACY_UNCONFIRMED', 'This GitHub account cannot be linked to an existing account automatically, please sign in or register another way and then link GitHub in account settings');
+                }
                 const migrated = await migrateGithubIdentity(tx, Number(user.id), profile.login, profile.subject);
                 if (migrated)
                     user.github_id = profile.subject;
@@ -222,11 +281,33 @@ export class GithubOAuthService {
     private async activeUser(tx: SqlTransaction, id: number) { const user = (await tx.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [id])).rows[0]; if (!user || user.deleted_at)
         oauthError('OAUTH_USER_DELETED', 'User has been deleted'); if (user.status !== 1)
         oauthError('OAUTH_USER_DISABLED', 'User has been banned'); return user; }
-    /** @param req root与目标proof。 @param id 用户主键。 @returns 只清GitHub列/claim，保留源已有session，不增加自助解绑。 */
-    async clearBinding(req: Request, id: number): Promise<void> { await this.auth.requireRoot(req); const actor = await this.auth.consumeProof(req, 'admin.user.binding.clear', { user_id: id, binding_type: 'github' }), target = (await this.database.query('SELECT github_id FROM users WHERE id=$1 AND deleted_at IS NULL', [id])).rows[0]; if (!target)
-        oauthError('USER_NOT_FOUND', 'User not found', 404); await this.database.transaction(async (tx) => { await tx.query('SELECT pg_advisory_xact_lock_shared($1)', [GO_OPTIONS_LOCK]); await lockGithubSubjects(tx, [String(target.github_id)]); const rows = (await tx.query('SELECT * FROM users WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE', [[actor.user.id, id]])).rows, current = await this.auth.assertSecurityActor(tx, actor), user = rows.find(row => Number(row.id) === id); if (current.role !== 100)
-        oauthError('FORBIDDEN', 'Root permission required', 403); if (!user || user.deleted_at)
-        oauthError('USER_NOT_FOUND', 'User not found', 404); if (user.github_id !== target.github_id)
-        oauthError('OAUTH_ACCOUNT_CHANGED', 'Account bindings have changed. Start this operation again.'); await tx.query("DELETE FROM oauth_identity_claims WHERE provider='github' AND user_id=$1", [id]); const updated = await tx.query("UPDATE users SET github_id='' WHERE id=$1 RETURNING github_id", [id]); if (updated.rowCount !== 1 || updated.rows[0]?.github_id !== '')
-        throw new Error('GitHub binding was not cleared'); await tx.query("INSERT INTO security_audit_events(user_id,event_key,params_json)VALUES($1,'user.binding_clear',$2)", [id, JSON.stringify({ provider: 'github', actor_id: actor.user.id })]); }); }
+    /**
+     * Root清除目标GitHub绑定，提交后才记录Go operation；不变更原凭证/角色策略。
+     * @param req Root浏览器/PAT与目标绑定proof，不能从body指定审计actor。
+     * @param id 经过路由校验的目标主键。
+     * @returns 提交并await一次best-effort审计后完成；保留源已有session，不新增自助解绑。
+     */
+    async clearBinding(req: Request, id: number): Promise<void> {
+        // request/actor来自入场服务器事实；目标字段仅进入operation params。
+        const request = auditRequestFacts(req,"/api/user/:id/bindings/:binding_type");
+        const admission = await this.auth.requireRoot(req);
+        const auditFacts = {...captureSecurityAudit(req,admission,"/api/user/:id/bindings/:binding_type"),request};
+        const actor = await this.auth.consumeProof(req,'admin.user.binding.clear',{user_id:id,binding_type:'github'});
+        const target = (await this.database.query('SELECT github_id,username FROM users WHERE id=$1 AND deleted_at IS NULL',[id])).rows[0];
+        if (!target) oauthError('USER_NOT_FOUND','User not found',404);
+        await this.database.transaction(async(tx)=>{
+            await tx.query('SELECT pg_advisory_xact_lock_shared($1)',[GO_OPTIONS_LOCK]);
+            await lockGithubSubjects(tx,[String(target.github_id)]);
+            const rows = (await tx.query('SELECT * FROM users WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE',[[actor.user.id,id]])).rows;
+            const current = await this.auth.assertSecurityActor(tx,actor),user = rows.find(row=>Number(row.id)===id);
+            if(current.role!==100)oauthError('FORBIDDEN','Root permission required',403);
+            if(!user||user.deleted_at)oauthError('USER_NOT_FOUND','User not found',404);
+            if(user.github_id!==target.github_id)oauthError('OAUTH_ACCOUNT_CHANGED','Account bindings have changed. Start this operation again.');
+            await tx.query("DELETE FROM oauth_identity_claims WHERE provider='github' AND user_id=$1",[id]);
+            const updated = await tx.query("UPDATE users SET github_id='' WHERE id=$1 RETURNING github_id",[id]);
+            if(updated.rowCount!==1||updated.rows[0]?.github_id!=='')throw new Error('GitHub binding was not cleared');
+            await tx.query("INSERT INTO security_audit_events(user_id,event_key,params_json)VALUES($1,'user.binding_clear',$2)",[id,JSON.stringify({provider:'github',actor_id:actor.user.id})]);
+        });
+        await this.auth.recordSecurityAudit(auditFacts,'user.binding_clear',{bindingType:'github',username:String(target.username),verification_method:actor.proofMethod,...(id!==admission.user.id?{target_user_id:id}:{})},200,true);
+    }
 }

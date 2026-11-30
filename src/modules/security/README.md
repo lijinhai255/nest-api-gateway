@@ -46,3 +46,7 @@ U2 Core更新PAT目录：完整`scopes`字典不随用户失权消失；`catalog
 `AuthContext.scopes`始终保存DB原grant向量，不能替换为当前有效交集；原向量用于锁内t.scopes精确重验。generate/update按policy shared→Auth当前user/credential/version/实时expiry→Authorization.assertPermissions空required验证同池真锁/READ COMMITTED并返回实时matrix→重新校验grant。Root撤权先提交则等待中的授予失败，授予先持shared则撤权等本交易提交。非READ COMMITTED属于内部部署合同错误、整笔失败；不静默修改隔离配置或借RR旧快照mint。proof此前已按来源消费，失败不假称proof未消费。
 
 INSERT/UPDATE必须真实影响恰一行，RETURNING与所有写入（含当前producer）后的最终存储回读都需匹配服务器冻结的owner/name/hash/hint/scopes/expiry/created_at；BEFORE抑制/改写及AFTER篡改使交易回滚，不返回原始新token、不留成功审计或半更新。此片保留现security_audit_events producer，不把它重命名成完整GoAudit，历史迁移/Reader/Writer由Root另片负责。
+
+U2 producer 后续片已把真正 GoAudit 接到 Auth/PAT 完成点，旧 private `security_audit_events` 原子安全记录继续保留。PAT generate/rename/update/revoke 成功提交且最终行回读一致后才 await 独立 Writer；类别按 Go `controller/access_token.go` 的 `recordUserSecurityAudit` 为 security。generate 参数为实际 token_id/name/scopes/expires_at/token_ref；update 另带锁内旧 previous_scopes；rename 只有 id/name；revoke 取真实 DELETE RETURNING 的 name/hash。token_ref 只是已验证SHA引用，不是原始nap_令牌，row.token_ref不自动赋值；原始凭证只交付原一次性HTTP响应。失败/回滚不产生生命周期成功事件，Writer失败不撤销已提交变更。factor/password/login/OAuth对应清单见 Auth README，未实现 provider/legacy 操作不伪造事件。
+
+`requireUser(req,minRole=1)` 和 PAT helper 的服务端角色门按 Go middleware/auth.go 先当前角色、后静态route scope；双失败先403 AUTH_INSUFFICIENT_PRIVILEGE，拒绝前不更新 last_used。0/NaN/非正安全整数 minRole 是内部配置错误，不能关闭角色门。requireRoot 先100门后保留 exact100，锁后凭证/实时expiry/原grant与权限规则重验均保留。
