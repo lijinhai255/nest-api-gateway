@@ -1,0 +1,31 @@
+test/integration/audit-writer.test.mjs
+  s_e6eaad37b04dd0::t_594516129f14ad 35-39
+  s_e6eaad37b04dd0::t_c9c6ace4de775e 1-34,40-41
+test/unit/audit-writer.test.mjs
+  s_e6eaad37b04dd0::t_594516129f14ad 15
+  s_e6eaad37b04dd0::t_8c8d9b0073cd70 42
+  s_e6eaad37b04dd0::t_e11c08bc8adeb3 44-51
+  s_e6eaad37b04dd0::t_ca83e3727fa75d 1-14,16-41,43
+src/modules/audit-storage/audit-writer.service.ts
+  s_e6eaad37b04dd0::t_e11c08bc8adeb3 57-58,66-71,76-78,100-103
+  s_e6eaad37b04dd0::t_7808e3fc0e9cbd 32,109-110
+  s_e6eaad37b04dd0::t_3f603d0ede60ec 1-31,33-56,59-65,72-75,79-99,104-108,111-114
+src/modules/audit-storage/audit-storage.module.ts
+  s_e6eaad37b04dd0::t_3f603d0ede60ec 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "743b3505df194100c4810f3fe77e7c4969849f58",
+  "prompts": {},
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
