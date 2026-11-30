@@ -1,0 +1,51 @@
+package controller
+import(
+ "encoding/json"
+ "os"
+ "testing"
+ "net/http/httptest"
+ "strings"
+ "github.com/QuantumNous/new-api/common"
+ "github.com/QuantumNous/new-api/model"
+ "github.com/QuantumNous/new-api/i18n"
+ "github.com/QuantumNous/new-api/service/authz"
+ "github.com/gin-gonic/gin"
+ "github.com/glebarez/sqlite"
+ "github.com/stretchr/testify/require"
+ "gorm.io/gorm"
+ "gorm.io/gorm/logger"
+)
+// TestChannelPermissionsGolden直接调用固定生产classifier和原UpdateChannel，不写原Go、不调用main或外部网络。
+func TestChannelPermissionsGolden(t *testing.T){
+ require.Nil(t,model.DB);require.NoError(t,i18n.Init());gin.SetMode(gin.TestMode)
+ common.RedisEnabled=false;common.MemoryCacheEnabled=false;common.SetDatabaseTypes(common.DatabaseTypeSQLite,common.DatabaseTypeSQLite)
+ raw,err:=os.ReadFile("/audit/vectors.json");require.NoError(t,err)
+ var vectors []struct{Name string `json:"name"`;Input json.RawMessage `json:"input"`};require.NoError(t,json.Unmarshal(raw,&vectors))
+ base,setting,settings,param:="https://example.invalid",` {"system_prompt":"fixed"} `,`{}`,`{}`
+ origin:=model.Channel{Id:1,Type:1,Key:"old-fixture-key",Name:"fixture",Models:"fixture",Group:"default",BaseURL:&base,Setting:&setting,ParamOverride:&param,OtherSettings:settings}
+ cases:=[]map[string]any{}
+ for _,vector:=range vectors{
+  var patch PatchChannel;var request map[string]any;err:=common.Unmarshal(vector.Input,&patch);require.NoError(t,common.Unmarshal(vector.Input,&request))
+  row:=map[string]any{"name":vector.Name,"input":vector.Input,"decode_error":err!=nil,"status_present":false}
+  _,row["status_present"]=request["status"]
+  if err==nil{row["sensitive"]=channelHasSensitiveChanges(&patch,&origin,request)}
+  cases=append(cases,row)
+ }
+ database,err:=gorm.Open(sqlite.Open(":memory:"),&gorm.Config{Logger:logger.Default.LogMode(logger.Silent)});require.NoError(t,err);sqlDB,err:=database.DB();require.NoError(t,err);sqlDB.SetMaxOpenConns(1);defer sqlDB.Close()
+ model.DB=database;model.LOG_DB=database;defer func(){model.DB=nil;model.LOG_DB=nil}()
+ require.NoError(t,database.AutoMigrate(&model.Channel{},&model.Ability{},&model.User{},&model.AuditLog{},&model.CasbinRule{},&model.AuthzRole{},&model.SystemTask{}));require.NoError(t,authz.Init(database))
+ require.NoError(t,database.Create(&origin).Error)
+ handlers:=[]map[string]any{}
+ for _,entry:=range []struct{name,body string}{
+  {"sensitive-denied",`{"id":1,"type":1,"key":"changed-fixture-key"}`},
+  {"bind-denied",`{"id":1,"type":1,"setting":"{\"task_plugin_key\":\"not-registered-but-type1\"}"}`},
+  {"status-null",`{"id":1,"status":null}`},
+  {"status-same",`{"id":1,"status":1}`},
+ }{
+  recorder:=httptest.NewRecorder();context,_:=gin.CreateTestContext(recorder);context.Set("id",7);context.Set("role",10);context.Request=httptest.NewRequest("PUT","/api/channel/",strings.NewReader(entry.body));context.Request.Header.Set("Content-Type","application/json")
+  UpdateChannel(context)
+  var body map[string]any;require.NoError(t,json.Unmarshal(recorder.Body.Bytes(),&body));var stored model.Channel;require.NoError(t,database.First(&stored,1).Error);require.Equal(t,origin.Key,stored.Key);require.Equal(t,*origin.Setting,*stored.Setting)
+  handlers=append(handlers,map[string]any{"name":entry.name,"input":json.RawMessage(entry.body),"status":recorder.Code,"body":body,"stored_unchanged":true})
+ }
+ output,err:=json.MarshalIndent(map[string]any{"source":"f7561205e2b0da1ce72b885cd917b8baf07ffac0","boundary":"actual channelHasSensitiveChanges and actual UpdateChannel handler; synthetic direct Gin role context, SQLite only; no AdminAuth router invocation","origin":map[string]any{"type":1,"key":"old-fixture-key","base_url":base,"openai_organization":nil,"header_override":nil,"param_override":param,"setting":setting,"other":"","settings":settings},"cases":cases,"handlers":handlers},"","  ");require.NoError(t,err);require.NoError(t,os.WriteFile("/audit/output/channel-golden.json",append(output,'\n'),0600))
+}

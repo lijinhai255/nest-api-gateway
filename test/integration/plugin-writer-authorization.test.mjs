@@ -1,0 +1,28 @@
+import 'reflect-metadata';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import test from 'node:test';
+import {Pool} from 'pg';
+import {NestFactory} from '@nestjs/core';
+const root=process.env.CHANNEL_AUTHZ_DIST??'../../dist';
+const {RequestProcessingModule}=await import(`${root}/modules/request-processing/request-processing.module.js`),{DatabaseService}=await import(`${root}/infrastructure/database/database.service.js`),{AuthService}=await import(`${root}/modules/auth/auth.service.js`),{PluginEngineService}=await import(`${root}/modules/plugins/runtime/plugin-engine.service.js`),{ApiErrorFilter}=await import(`${root}/common/api-error.filter.js`),{GO_OPTIONS_LOCK}=await import(`${root}/infrastructure/settings/go-options.js`);
+/** 现有Root writer在锁外编译后重新验证；保存选项不能把抑制写入当成功。 */
+test('Root plugin writers recheck the original credential after preparation and verify encrypted option storage',async suite=>{
+ const saved=Object.fromEntries(['DATABASE_URL','PUBLIC_ORIGIN','CRITICAL_RATE_LIMIT_ENABLE'].map(key=>[key,process.env[key]])),schema='plugin_writer_'+randomUUID().replaceAll('-',''),admin=new Pool({connectionString:saved.DATABASE_URL,max:1});await admin.query(`CREATE SCHEMA "${schema}"`);const url=new URL(saved.DATABASE_URL);url.searchParams.set('options',`-c search_path=${schema}`);url.searchParams.set('application_name',schema);process.env.DATABASE_URL=url.href;process.env.PUBLIC_ORIGIN='http://127.0.0.1:5173';process.env.CRITICAL_RATE_LIMIT_ENABLE='false';let app;
+ try{
+  app=await NestFactory.create(RequestProcessingModule,{logger:false});app.useGlobalFilters(new ApiErrorFilter());await app.listen(0,'127.0.0.1');const base=await app.getUrl(),db=app.get(DatabaseService),auth=app.get(AuthService),engine=app.get(PluginEngineService),password='Synthetic Root plugin writer!',hash=await auth.hashPassword(password),userId=Number((await db.query("INSERT INTO users(username,password_hash,role)VALUES('root-plugin-writer',$1,100)RETURNING id",[hash])).rows[0].id);
+  const request=async(path,{method='GET',body,token=rootToken}={})=>{const response=await fetch(base+path,{method,headers:{Origin:process.env.PUBLIC_ORIGIN,'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:body===undefined?undefined:JSON.stringify(body)});return{status:response.status,body:await response.json()};};let rootToken;rootToken=(await request('/api/user/login',{method:'POST',token:'',body:{username:'root-plugin-writer',password}})).body.data.access_token;
+  await suite.test('bounded compile preparation holds no global/policy/user locks; downgraded Root cannot commit it',async()=>{
+   const inspect=engine.inspect.bind(engine);let release,entered;const gate=new Promise(resolve=>release=resolve),started=new Promise(resolve=>entered=resolve);engine.inspect=async source=>{entered();await gate;return inspect(source);};let pending;
+   try{pending=request('/api/plugin/task',{method:'POST',body:{source:'export const meta={apiVersion:1,key:"fixture_writergate",name:"Fixture",version:"1.0.0",author:{name:"Fixture"}};export function ingress(ctx,req){return {action:"continue"}}'}});await started;await db.transaction(async client=>{await client.query('SELECT pg_advisory_xact_lock($1)',[GO_OPTIONS_LOCK]);await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE NOWAIT',[userId]);await client.query('UPDATE users SET role=10 WHERE id=$1',[userId]);});release();const denied=await pending;assert.equal(denied.status,403);assert.deepEqual(denied.body,{success:false,message:'Unauthorized, insufficient privileges',code:'AUTH_INSUFFICIENT_PRIVILEGE'});assert.equal((await db.query("SELECT id FROM task_plugins WHERE key='fixture_writergate'")).rowCount,0);}finally{release();engine.inspect=inspect;await pending;await db.query('UPDATE users SET role=100 WHERE id=$1',[userId]);}
+  });
+  await suite.test('suppressed and altered setting writes fail atomically rather than reporting saved instances or sources',async()=>{
+   assert.equal((await request('/api/request_plugin/instances',{method:'PUT',body:{instances:[]}})).status,200);assert.equal((await request('/api/plugin/task/marketplace/sources',{method:'PUT',body:[]})).status,200);
+   const before=(await db.query('SELECT key,value FROM gateway_settings ORDER BY key')).rows;
+   for(const triggerBody of ["RETURN NULL;","NEW.value=OLD.value;RETURN NEW;"]){await db.query(`CREATE FUNCTION suppress_setting() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${triggerBody} END $$`);await db.query('CREATE TRIGGER suppress_setting BEFORE UPDATE ON gateway_settings FOR EACH ROW EXECUTE FUNCTION suppress_setting()');try{
+     const response=await request('/api/request_plugin/instances',{method:'PUT',body:{instances:[{id:'disabled-fixture',name:'Disabled',plugin:'not-installed',enabled:false,config:{fixture:'private-config-marker'}}]}});assert.equal(response.status,500);assert.equal(JSON.stringify(response.body).includes('private-config-marker'),false);assert.deepEqual((await db.query('SELECT key,value FROM gateway_settings ORDER BY key')).rows,before);
+     assert.equal((await request('/api/plugin/task/marketplace/sources',{method:'PUT',body:[{name:'Official Fixture',index_url:'https://www.newapi.ai/api/v1/plugins/index.json'}]})).status,500);assert.deepEqual((await db.query('SELECT key,value FROM gateway_settings ORDER BY key')).rows,before);
+    }finally{await db.query('DROP TRIGGER suppress_setting ON gateway_settings');await db.query('DROP FUNCTION suppress_setting()');}}
+  });
+ }finally{await app?.close();await admin.query(`DROP SCHEMA "${schema}" CASCADE`);await admin.end();for(const[key,value]of Object.entries(saved))if(value===undefined)delete process.env[key];else process.env[key]=value;}
+});

@@ -122,11 +122,11 @@ export function parseChannelInput(input: Input, secrets: SecretsService, existin
   catch { throw new BadRequestException('Invalid channel base URL or host not allowed'); }
   const key = string({ key: input.key ?? '' }, 'key', '', 16384);
   if (/[\r\n]/u.test(key)) unsupported('Multi-key channels are not supported');
-  if ((!key.trim() || key === '********') && !existingKey) throw new BadRequestException('Channel key is required');
+  if (key === '' && !existingKey) throw new BadRequestException('Channel key is required');
   return {
     type, name: string(input, 'name', undefined, 128), status: input.status === 0 ? 2 : integer(input.status, 1, 1, preserveAutomaticStatus ? 3 : 2), base_url: baseUrl, models, group_names: groups,
     priority: input.priority === null ? null : integer(input.priority, 0, -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
-    key_ciphertext: !key.trim() || key === '********' ? existingKey! : secrets.encrypt(key),
+    key_ciphertext: key === '' ? existingKey! : secrets.encrypt(key),
     payload: { setting, settings, model_mapping: mapping, status_code_mapping: statusMapping, param_override: parameterOverrides, header_override: headerOverrides,
       weight: integer(input.weight ?? undefined, 0, 0, 1_000_000_000), auto_ban: integer(input.auto_ban ?? undefined, 1, 0, 1),
       openai_organization: string({ value: input.openai_organization ?? '' }, 'value', '', 128), test_model: string({ value: input.test_model ?? '' }, 'value', '', 256),

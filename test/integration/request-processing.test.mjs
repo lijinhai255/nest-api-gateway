@@ -21,6 +21,8 @@ test('request processing instances and actual ordered dry runs', async (suite) =
   /** 所有配置和Bearer仅在内存中，失败信息不得回显秘密。 */
   const request = async (path, { token = tokens.root, method = 'GET', body } = {}) => { const response = await fetch(origin + path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }); return { status: response.status, json: await response.json() }; };
   const hash = await auth.hashPassword('request plugin long fixture pass!'); for (const [username, role] of [['root', 100], ['admin', 10], ['normal', 1]]) { await database.query('INSERT INTO users(username,password_hash,role) VALUES($1,$2,$3)', [username, hash, role]); tokens[username] = (await request('/api/user/login', { token: null, method: 'POST', body: { username, password: 'request plugin long fixture pass!' } })).json.data.access_token; }
+  // 原Go绑定读取需显式task_plugin.bind；不能将旧预览Admin角色直通当新合同。
+  await database.query("INSERT INTO authorization_policy_rules(subject,resource,action,effect) SELECT 'user:'||id::text,'task_plugin','bind','allow' FROM users WHERE username='admin'");
   const instance = (id, plugin, config = {}, extra = {}) => ({ id, name: id, plugin, enabled: true, global: true, groups: [], models: [], config, ...extra });
   const dryrun = (body, extra = {}) => request('/api/request_plugin/dry_run', { method: 'POST', body: { format: 'openai', model: 'm', body, ...extra } });
   await suite.test('instance endpoints enforce root mutations and remove non-root config', async () => {

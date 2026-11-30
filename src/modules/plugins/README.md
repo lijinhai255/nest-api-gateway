@@ -24,4 +24,10 @@ Node24子进程只运行受信宿主，QuickJS WASM运行插件；无node:vm、�
 
 ## 后续切片
 
-有序request_plugin实例配置、schema验证、dry_run与Relay处理接口，以及独立持久job/lease/实际上游任务调度将在后续小提交交付。当前已有task/provider协议未被注册，调用不能假成功；渠道DB仍限定1/24/26/45，任务60/61类型与Billing/worker装配需下一迁移协调。历史13条任务可展示，但不会因导入自动恢复执行。
+有序request_plugin实例配置、schema验证、dry_run与Relay接口已由RequestProcessingModule提供。PluginsModule单独装配时仅有已实现transform；主App装配TaskRuntime后仅由其真实支持谓词注册的JSON任务宿主获得task能力，见相邻task-runtime文档。本U2不增加任务/厂商执行能力；provider/login/refresh与渠道60/61仍未迁移，不能因声明或bind授权假称可执行。历史任务不会因导入自动恢复执行。
+
+U2仅将`GET /api/task_plugin_options`接入源`AdminAuth + task_plugin.bind`：入口先当前角色10再静态PAT声明scope；同池GO shared/policy shared/current actor交易检查当前user规则，列表只含现有可执行绑定metadata，不输出source/source_hash/私有config。`request_plugin/instances`遵循同样规则。默认Admin未被授予bind，不因前端能打开编辑器即自动允许。
+
+原`/api/plugin/task`源码、安装、市场、版本、启停、删除及实例保存/调试继续Root，不随bind开放。有界编译、市场HTTP、QuickJS校验不持全局/策略/actor锁；原mutator提交交易现在固定 `GO exclusive → policy shared → plugin advisory → 当前Root与原credential → 版本/渠道行`，Root已降级/撤销/凭证到期则不能提交。没有可由客户端传入的trusted boolean旁路。本域加密选项writer（来源、实例与工厂禁用集合）提交前同client回读，抑制或改写不伪造保存成功。管理写按Go已存在的generic审计fallback提交后best-effort，不把安装源码、市场URL、实例配置或错误内容写审计；审计失败不让客户端重发已提交安装。
+
+本U2触及的插件安装/更新、激活、开关和删除均验证实际RETURNING及最终整版本集合；只切换active/enabled时，使用PG内SHA256摘要保护其它完整行配置，不把全版本大源码/图标装进Node。新/更新的单版本先按已编译白名单计划核对源码、摘要、meta、hooks和标量；抑制、改写、后续版本AFTER回改旧版本、删除后无法切回fallback均整笔回滚。级联渠道和工厂禁用选项在全部版本DML结束后再最终核对，不能报告未生效的disabled/unbound计数或success审计。这是现有管理宿主的存储守恒，不代表新增type60/61宿主或插件市场能力。

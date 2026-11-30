@@ -1,0 +1,34 @@
+import 'reflect-metadata';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import test from 'node:test';
+import {Pool} from 'pg';
+import {NestFactory} from '@nestjs/core';
+const root=process.env.CHANNEL_AUTHZ_DIST??'../../dist';
+const {RequestProcessingModule}=await import(`${root}/modules/request-processing/request-processing.module.js`),{DatabaseService}=await import(`${root}/infrastructure/database/database.service.js`),{AuthService}=await import(`${root}/modules/auth/auth.service.js`),{ApiErrorFilter}=await import(`${root}/common/api-error.filter.js`);
+/** Go管理producer只写提交后的白名单；失败审计不能导致已提交渠道被重发。 */
+test('channel and existing plugin management audit keeps source actions, false envelopes and private fields separated',async suite=>{
+ const saved=Object.fromEntries(['DATABASE_URL','PUBLIC_ORIGIN','CHANNEL_ALLOWED_HOSTS','CRITICAL_RATE_LIMIT_ENABLE'].map(key=>[key,process.env[key]])),schema='channel_audit_'+randomUUID().replaceAll('-',''),admin=new Pool({connectionString:saved.DATABASE_URL,max:1});await admin.query(`CREATE SCHEMA "${schema}"`);const url=new URL(saved.DATABASE_URL);url.searchParams.set('options',`-c search_path=${schema}`);process.env.DATABASE_URL=url.href;process.env.PUBLIC_ORIGIN='http://127.0.0.1:5173';process.env.CHANNEL_ALLOWED_HOSTS='127.0.0.1';process.env.CRITICAL_RATE_LIMIT_ENABLE='false';let app;
+ try{
+  app=await NestFactory.create(RequestProcessingModule,{logger:false});app.useGlobalFilters(new ApiErrorFilter());await app.listen(0,'127.0.0.1');const base=await app.getUrl(),db=app.get(DatabaseService),auth=app.get(AuthService),password='Synthetic Channel Audit!',hash=await auth.hashPassword(password);await db.query("INSERT INTO users(username,password_hash,role)VALUES('root-audit-channel',$1,100),('admin-audit-channel',$1,10)",[hash]);
+  const request=async(path,{method='GET',body,token}={})=>{const response=await fetch(base+path,{method,headers:{Origin:process.env.PUBLIC_ORIGIN,'User-Agent':'synthetic-audit-agent','Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:body===undefined?undefined:JSON.stringify(body)});return{status:response.status,body:await response.json()};},login=async username=>(await request('/api/user/login',{method:'POST',body:{username,password}})).body.data.access_token,rootToken=await login('root-audit-channel'),adminToken=await login('admin-audit-channel');
+  const logs=async()=> (await db.query("SELECT * FROM audit_logs WHERE category='operation' ORDER BY id")).rows,create=async name=>request('/api/channel',{method:'POST',token:rootToken,body:{mode:'single',channel:{type:1,name,key:'audit-upstream-secret-marker',base_url:'http://127.0.0.1:1',models:'old',setting:' {"system_prompt":"private-raw-marker"} '}}});let id;
+  await suite.test('successful create/update use actual safe action facts and zero key/raw/credential copies',async()=>{
+   const created=await create('audit-channel');assert.equal(created.status,200);id=created.body.data.ids[0];let rows=await logs();assert.equal(rows.length,1);assert.equal(rows[0].action,'channel.create');assert.deepEqual(rows[0].other.op.params,{name:'audit-channel',type:1,count:1});assert.equal(rows[0].token_ref,'');assert.equal(rows[0].user_id,(await db.query("SELECT id FROM users WHERE username='root-audit-channel'")).rows[0].id);
+   const updated=await request('/api/channel',{method:'PUT',token:rootToken,body:{id,name:'renamed',models:'new',key:'changed-audit-secret-marker'}});assert.equal(updated.status,200);rows=await logs();assert.equal(rows.length,2);assert.equal(rows[1].action,'channel.update');assert.equal(rows[1].success,true);assert.deepEqual(rows[1].other.op.params.changed_fields,['models','key']);assert.equal(rows[1].other.admin_info.admin_username,'root-audit-channel');assert.equal(rows[1].other.admin_info.admin_role,100);
+   const text=JSON.stringify(rows);for(const marker of ['audit-upstream-secret-marker','changed-audit-secret-marker','private-raw-marker',rootToken,'go_form_ciphertext'])assert.equal(text.includes(marker),false,marker);
+  });
+  await suite.test('conditional HTTP200 failure and static403 produce generic failure, reads produce none',async()=>{
+   const count=(await logs()).length;await request(`/api/channel/${id}`,{token:adminToken});assert.equal((await logs()).length,count);
+   const denied=await request('/api/channel',{method:'PUT',token:adminToken,body:{id,key:'cannot-use-this-secret'}});assert.equal(denied.status,200);assert.equal(denied.body.success,false);let last=(await logs()).at(-1);assert.equal(last.action,'generic');assert.equal(last.status,200);assert.equal(last.success,false);assert.equal(last.other.audit_info.success,false);assert.deepEqual(last.other.op.params,{method:'PUT',route:'/api/channel/'});
+   await request('/api/channel',{method:'POST',token:adminToken,body:{mode:'single',channel:{}}});last=(await logs()).at(-1);assert.equal(last.action,'generic');assert.equal(last.status,403);assert.equal(last.success,false);assert.equal(JSON.stringify(last).includes('cannot-use-this-secret'),false);
+  });
+  await suite.test('existing Root plugin writes keep generic source fallback without source/config data',async()=>{
+   const result=await request('/api/plugin/task/marketplace/sources',{method:'PUT',token:rootToken,body:[]});assert.equal(result.status,200);let last=(await logs()).at(-1);assert.equal(last.action,'generic');assert.equal(last.success,true);assert.deepEqual(last.other.op.params,{method:'PUT',route:'/api/plugin/task/marketplace/sources'});
+   const failed=await request('/api/request_plugin/instances',{method:'PUT',token:rootToken,body:{instances:[{config:{secret_marker:'must-not-log-private-config'}}]}});assert.equal(failed.status,400);last=(await logs()).at(-1);assert.equal(last.success,false);assert.equal(last.route,'/api/request_plugin/instances');assert.equal(JSON.stringify(await logs()).includes('must-not-log-private-config'),false);
+  });
+  await suite.test('audit insert suppression leaves committed channel once and does not turn it into retriable business failure',async()=>{
+   const count=(await logs()).length;await db.query('CREATE FUNCTION suppress_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$');await db.query('CREATE TRIGGER suppress_audit BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION suppress_audit()');try{assert.equal((await create('committed-despite-audit')).status,200);assert.equal((await db.query("SELECT id FROM channels WHERE name='committed-despite-audit'")).rowCount,1);assert.equal((await logs()).length,count);}finally{await db.query('DROP TRIGGER suppress_audit ON audit_logs');await db.query('DROP FUNCTION suppress_audit()');}
+  });
+ }finally{await app?.close();await admin.query(`DROP SCHEMA "${schema}" CASCADE`);await admin.end();for(const[key,value]of Object.entries(saved))if(value===undefined)delete process.env[key];else process.env[key]=value;}
+});

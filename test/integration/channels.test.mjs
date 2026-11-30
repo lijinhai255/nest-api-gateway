@@ -69,6 +69,7 @@ test('channels enforce root access, encrypted persistence and working upstream r
     };
     await request('/api/setup', { method: 'POST', body: { username: 'root', password, confirmPassword: password } });
     token = (await request('/api/user/login', { method: 'POST', body: { username: 'root', password } })).body.data.access_token;
+    const identity=await auth.requireUser({headers:{authorization:`Bearer ${token}`}});
     const channel = { type: 1, name: 'Fixture channel', base_url: `http://127.0.0.1:${fixture.address().port}/v1`, key: 'channels-fixture-secret', models: 'public-model,second', group: 'default', model_mapping: '{"public-model":"wire-model"}', priority: 5, setting: '{}', settings: '{}' };
 
     await suite.test('channel endpoints reject anonymous and ordinary-user management', async () => {
@@ -123,7 +124,7 @@ test('channels enforce root access, encrypted persistence and working upstream r
     await suite.test('automatic disable only handles configured upstream authentication failures', async () => {
       const { ChannelService } = await import(`${compiledRoot}/modules/channels/channel.service.js`);
       const channels = app.get(ChannelService);
-      await channels.update(channelId, { auto_ban: 1 });
+      await channels.update(channelId, { auto_ban: 1 },identity);
       // 原Go默认不开启自动禁用；配置启用后才匹配管理员定义范围。
       await channels.recordFailure(channelId, 401);
       assert.equal((await channels.get(channelId)).status, 1);
@@ -136,17 +137,17 @@ test('channels enforce root access, encrypted persistence and working upstream r
       assert.equal((await channels.get(channelId)).status, 1);
       await channels.recordFailure(channelId, 401);
       assert.equal((await channels.get(channelId)).status, 3);
-      await channels.update(channelId, { remark: 'Keep automatic disable while editing metadata' });
+      await channels.update(channelId, { remark: 'Keep automatic disable while editing metadata' },identity);
       assert.equal((await channels.get(channelId)).status, 3);
       await assert.rejects(channels.select('public-model', 'default'), (error) => error.getStatus() === 503);
-      await channels.setStatus(channelId, 1);
-      await channels.setStatus(channelId, 2);
+      await channels.setStatus(channelId, 1,identity);
+      await channels.setStatus(channelId, 2,identity);
       assert.equal((await channels.get(channelId)).status, 2);
-      await channels.setStatus(channelId, 1);
-      await channels.update(channelId, { auto_ban: 0 });
+      await channels.setStatus(channelId, 1,identity);
+      await channels.update(channelId, { auto_ban: 0 },identity);
       await channels.recordFailure(channelId, 403);
       assert.equal((await channels.get(channelId)).status, 1);
-      await channels.update(channelId, { auto_ban: 1 });
+      await channels.update(channelId, { auto_ban: 1 },identity);
     });
     await suite.test('single-use channel proof is mandatory and bound to target', async () => {
       assert.equal((await request(`/api/channel/${channelId}/key`, { method: 'POST' })).status, 403);

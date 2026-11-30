@@ -1,7 +1,9 @@
+import type {SqlTransaction} from '../../infrastructure/database/database.types.js';
+import type {AuthContext} from '../auth/auth.types.js';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { integer, object, string, type Input } from '../../common/input.js';
-import { readGoOptions, writeGoOptions } from '../../infrastructure/settings/go-options.js';
+import { readGoOptions } from '../../infrastructure/settings/go-options.js';
 import { PluginsService } from '../plugins/plugins.service.js';
 import type { PluginVersion } from '../plugins/plugin.types.js';
 import { ConfigValidationService } from './config-validation.service.js';
@@ -24,9 +26,23 @@ export class RequestProcessingService {
  /** @param plugins 真实版本和原子配置事务。 @param configs 隔离schema/validateConfig校验。 */
  constructor(private readonly plugins: PluginsService, private readonly configs: ConfigValidationService) {}
  /** @param options 可选同一设置快照。 @returns 原有有序实例，不把损坏JSON当空成功。 */
- private async stored(options?: Record<string, string>): Promise<RequestPluginInstance[]> { const parsed: unknown = JSON.parse((options ?? await this.plugins.registry.options())[instancesOption] ?? '[]'); if (!Array.isArray(parsed)) throw new Error('Invalid stored request plugin instances'); return parsed.map((value) => { const row = object(value); return { ...row, groups: row.groups ?? [], models: row.models ?? [], config: row.config ?? {} } as unknown as RequestPluginInstance; }); }
+ private async stored(options?:Record<string,string>):Promise<RequestPluginInstance[]>{
+  const parsed:unknown=JSON.parse((options??await this.plugins.registry.options())[instancesOption]??'[]');
+  if(!Array.isArray(parsed))throw new Error('Invalid stored request plugin instances');
+  return parsed.map(value=>{
+   const row=object(value),output:Input={};
+   // Go Instance为typed struct，外层未知属性不能借config之外的字段向Admin泄密。
+   for(const field of ['id','name','plugin']){const text=row[field]??'';if(typeof text!=='string')throw new Error('Invalid stored request plugin instances');output[field]=text;}
+   for(const field of ['enabled','global']){const flag=row[field]??false;if(typeof flag!=='boolean')throw new Error('Invalid stored request plugin instances');output[field]=flag;}
+   for(const field of ['groups','models']){const values=row[field]??[];if(!Array.isArray(values)||values.some(entry=>typeof entry!=='string'))throw new Error('Invalid stored request plugin instances');output[field]=[...values];}
+   output.config=row.config??{};
+   if(row.plugin_scope!==undefined&&row.plugin_scope!==null){const saved=object(row.plugin_scope),models=saved.models??[],channels=saved.channel_types??[];if(!Array.isArray(models)||models.some(entry=>typeof entry!=='string')||!Array.isArray(channels)||channels.some(entry=>!Number.isSafeInteger(entry)))throw new Error('Invalid stored request plugin instances');output.plugin_scope={models:[...models],channel_types:[...channels]};}
+   return output as unknown as RequestPluginInstance;
+  });
+ }
+
  /** @param role 服务端已验证角色。 @returns root完整配置；普通管理员config=null以免泄露服务凭证。 */
- async list(role: number) { const rows = await this.stored(); return { instances: role >= 100 ? rows : rows.map((row) => ({ ...row, config: null })) }; }
+ async list(role:number,client?:SqlTransaction) { const rows = await this.stored(await this.plugins.registry.options(client)); return { instances: role >= 100 ? rows : rows.map((row) => ({ ...row, config: null })) }; }
  /**
   * 验证完整有序列表并应用schema默认值；长词表仍只存加密字符串，hook使用计数视图。
   * @param input 外部实例数组。
@@ -53,7 +69,7 @@ export class RequestProcessingService {
   return { instances, snapshots };
  }
  /** @param input Go的{instances:[...]}完整有序列表。 @returns 原子保存后的实例；并发插件版本变化409。 */
- async save(input: unknown) { const body = object(input); const options = await this.plugins.registry.options(); const normalized = await this.normalize(body.instances, await this.stored(options), options); await this.plugins.transaction(async (client) => { const current = await readGoOptions(client, this.plugins.registry.secrets); for (const [key, plugin] of normalized.snapshots) if ((await this.plugins.registry.effective(key, current, client))?.source_hash !== plugin.source_hash) throw new ConflictException('Plugin version changed; review settings again'); await writeGoOptions(client, this.plugins.registry.secrets, { [instancesOption]: JSON.stringify(normalized.instances) }); }); return { instances: normalized.instances }; }
+ async save(input:unknown,identity:AuthContext) { const body = object(input); const options = await this.plugins.registry.options(); const normalized = await this.normalize(body.instances, await this.stored(options), options); await this.plugins.transaction(async (client) => { const current = await readGoOptions(client, this.plugins.registry.secrets); for (const [key, plugin] of normalized.snapshots) if ((await this.plugins.registry.effective(key, current, client))?.source_hash !== plugin.source_hash) throw new ConflictException('Plugin version changed; review settings again'); await this.plugins.writeOptions(client, { [instancesOption]: JSON.stringify(normalized.instances) }); },identity); return { instances: normalized.instances }; }
  /**
   * 在请求开始固定实例/源码快照；没有实例返回空计划，绝不伪造hook结果。
   * @param input 服务端已经验证的模型/协议/组/本人信息。

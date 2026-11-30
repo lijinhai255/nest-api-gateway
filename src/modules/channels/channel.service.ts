@@ -1,8 +1,16 @@
 import { BadGatewayException, BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { GO_OPTIONS_LOCK, readGoOptions } from '../../infrastructure/settings/go-options.js';
+import {channelAuditResult} from './channel-management-audit.service.js';
+import {ChannelAuthorizationService,type ChannelAccess} from './channel-authorization.service.js';
+import type {AuthContext} from '../auth/auth.types.js';
+import {captureChannelMutation,channelSensitiveChanges,channelRequiresBind,channelNonRawPatch,channelTaskBindings} from './channel-permission.policy.js';
+import {captureChannelSourcePatch,projectChannelSource,decodeChannelSourceForm,encodeChannelSourceForm,resolveChannelSourceCreate,resolveChannelSourceUpdate,channelSourceUpdateWrites,type KnownSourceValues} from '../../common/channel-source-form.js';
+import {assertChannelStored,readChannelStored} from './channel-write-integrity.js';
+import {channelOperationFingerprint,createChannelOperation,consumeChannelOperation,type ChannelOperation} from './channel-operation-admission.js';
+import {ConflictException} from '@nestjs/common';
 import { parseStatusRanges } from '../settings/settings.validation.js';
 import { performance } from 'node:perf_hooks';
-import { channelConfigured, editableChannel, parseChannelInput, settingsSupported } from './channel.input.js';
+import { channelConfigured, editableChannel, parseChannelInput, channelJson, settingsSupported } from './channel.input.js';
 import { validateParameterOverrides } from '../providers/provider.options.js';
 import { chooseChannel } from './channel-selection.js';
 import type { SqlTransaction } from '../../infrastructure/database/database.types.js';
@@ -43,7 +51,7 @@ export class ChannelService {
    * @param secrets 凭证加解密服务。
    * @param provider 无自动重试的上游 HTTP 适配器。
    */
-  constructor(private readonly database: DatabaseService, private readonly secrets: SecretsService, private readonly provider: ProviderService) {}
+  constructor(private readonly database: DatabaseService, private readonly secrets: SecretsService, private readonly provider: ProviderService, private readonly management:ChannelAuthorizationService) {}
 
   /**
    * 读取渠道内部记录，不对外返回密文字段。
@@ -51,7 +59,8 @@ export class ChannelService {
    * @returns 唯一渠道记录。
    * @throws NotFoundException ID 不存在时返回 404。
    */
-  private async row(channelId: number): Promise<ChannelRow> {
+  private async row(channelId: number,client?:SqlTransaction): Promise<ChannelRow> {
+    if(client){const row=(await client.query<ChannelRow>('SELECT * FROM channels WHERE id=$1',[channelId])).rows[0];if(!row)throw new NotFoundException('Channel not found');return row;}
     // row 通过实体 Repository 查询精确主键，仍只经业务白名单序列化输出。
     const row = await this.database.repository(ChannelEntity).findOneBy({ id: channelId });
     if (!row) throw new NotFoundException('Channel not found');
@@ -92,17 +101,33 @@ export class ChannelService {
    * @returns 新增渠道 ID 数组；不返回凭证。
    * @throws 不支持批量/多密钥模式时返回 501，输入无效时返回 400。
    */
-  async create(body: Input): Promise<{ ids: number[] }> {
-    if (body.mode !== 'single' || channelConfigured(body.multi_key_mode) || channelConfigured(body.batch_add_set_key_prefix_2_name)) unsupported('Only single-key, single-channel creation is supported');
-    // channel 来自 HTTP body，先做严格字段校验再执行单次 INSERT。
-    const channel = parseChannelInput(object(body.channel), this.secrets);
-    return this.database.transaction(async(client)=>{
-      // 创建也先锁配置；不能以验证前的旧实例快照向管理员报告绑定保存成功。
-      await client.query('SELECT pg_advisory_xact_lock($1)',[GO_OPTIONS_LOCK]);
-      await this.assertRequestBindings(client,object(channel.payload.setting??{}));
-      const result = await client.query('INSERT INTO channels(type,name,status,base_url,models,group_names,priority,key_ciphertext,payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) RETURNING id', [channel.type, channel.name, channel.status, channel.base_url, channel.models, channel.group_names, channel.priority, channel.key_ciphertext, JSON.stringify(channel.payload)]);
-      return { ids: [Number(result.rows[0]!.id)] };
+  async create(body: Input,identity:AuthContext): Promise<{ ids: number[] }> {
+    // snapshot在首次await前固定，SQL只接白名单；新基线与配置必须一起提交。
+    const snapshot=structuredClone(body);
+    return this.management.run(identity,[{resource:'channel',action:'sensitive_write'}],async access=>{
+      const {client}=access;
+      if(snapshot.mode!=='single'||channelConfigured(snapshot.multi_key_mode)||channelConfigured(snapshot.batch_add_set_key_prefix_2_name))unsupported('Only single-key, single-channel creation is supported');
+      const input=object(snapshot.channel),raw=captureChannelSourcePatch(input);
+      if(input.type===61||channelTaskBindings(channelJson(raw.setting?.value)).length)await this.management.require(access,[{resource:'task_plugin',action:'bind'}]);
+      const channel=parseChannelInput(input,this.secrets);
+      const candidateSetting=object(channel.payload.setting);
+      if(candidateSetting.task_plugin_key||Array.isArray(candidateSetting.task_extend_plugin_keys)&&candidateSetting.task_extend_plugin_keys.length)await this.management.require(access,[{resource:'task_plugin',action:'bind'}]);
+      await this.assertRequestBindings(client,candidateSetting);
+      const result=await client.query<ChannelRow>('INSERT INTO channels(type,name,status,base_url,models,group_names,priority,key_ciphertext,payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) RETURNING *',[channel.type,channel.name,channel.status,channel.base_url,channel.models,channel.group_names,channel.priority,channel.key_ciphertext,JSON.stringify(channel.payload)]);
+      if(result.rowCount!==1||result.rows.length!==1)throw new Error('Channel creation was not applied');
+      const inserted=result.rows[0]!,expected={...inserted,...channel};assertChannelStored(expected,inserted);
+      const stored=await readChannelStored(client,expected),projection=projectChannelSource({base_url:channel.base_url,payload:channel.payload});
+      const known=resolveChannelSourceCreate({submitted:raw,expectedAfter:projection,storedAfter:projectChannelSource(stored as unknown as {base_url:string;payload:Input})});
+      await this.sealSource(client,stored,known);return channelAuditResult({ids:[Number(stored.id)]},'channel.create',{name:channel.name,type:channel.type,count:1});
     });
+  }
+
+  /** @param client 活动交易。 @param row 已核实配置行。 @param known 实际Go stored raw。 @returns 已验证私有列写入；故障整笔回滚。 */
+  private async sealSource(client:SqlTransaction,row:Input,known:KnownSourceValues):Promise<void>{
+    const ciphertext=encodeChannelSourceForm({channelId:Number(row.id),createdTime:Number(row.created_time)},projectChannelSource(row as unknown as {base_url:string;payload:Input}),known,this.secrets);
+    const updated=await client.query('UPDATE channels SET go_form_ciphertext=$2 WHERE id=$1 RETURNING go_form_ciphertext',[row.id,ciphertext]);
+    if(updated.rowCount!==1||updated.rows[0]?.go_form_ciphertext!==ciphertext)throw new Error('Channel source form was not applied');
+    const stored=await readChannelStored(client,{...row,go_form_ciphertext:ciphertext});if(stored.go_form_ciphertext!==ciphertext)throw new Error('Channel source form was not applied');
   }
 
   /**
@@ -110,7 +135,7 @@ export class ChannelService {
    * @param channelId 已校验主键。
    * @returns 密钥固定掩码的渠道对象。
    */
-  async get(channelId: number): Promise<Input> { return this.serialize(await this.row(channelId)); }
+  async get(channelId: number,client?:SqlTransaction): Promise<Input> { return this.serialize(await this.row(channelId,client)); }
 
   /**
    * 更新已有渠道，省略字段保持不变，空密钥不替换。
@@ -119,22 +144,42 @@ export class ChannelService {
    * @returns 提交后的掩码渠道对象。
    * @throws ID 不存在 404，输入无效 400，未实现选项 501。
    */
-  async update(channelId: number, input: Input): Promise<Input> {
-    return this.database.transaction(async (client) => {
-      // 锁顺序固定Go配置→渠道行，与实例配置替换/插件管理事务一致。
-      await client.query('SELECT pg_advisory_xact_lock($1)',[GO_OPTIONS_LOCK]);
-      // result/old 在事务行锁下读取，避免并发编辑导致密钥或元数据丢失。
-      const result = await client.query<ChannelRow>('SELECT * FROM channels WHERE id=$1 FOR UPDATE', [channelId]);
-      const old = result.rows[0];
-      if (!old) throw new NotFoundException('Channel not found');
-      // merged 只合并可编辑字段；统计/健康字段不从客户端接受。
-      const merged = { ...editableChannel(old), ...input };
-      const channel = parseChannelInput(merged, this.secrets, old.key_ciphertext, old.status === 3 && input.status === undefined);
+  async update(channelId: number,input:Input,identity:AuthContext):Promise<Input>{
+    // 原presence与有效保存patch分离；null的权限条件不得被Go零值skip删除。
+    const snapshot=structuredClone(input);
+    return this.management.run(identity,[{resource:'channel',action:'write'}],async access=>{
+      const {client}=access,mutation=captureChannelMutation(snapshot);
+      const old=(await client.query<ChannelRow>('SELECT * FROM channels WHERE id=$1 FOR UPDATE',[channelId])).rows[0];if(!old)throw new NotFoundException('Channel not found');
+      const before=projectChannelSource(old),hasRaw=Object.keys(mutation.raw).length>0,previous=decodeChannelSourceForm(hasRaw?old.go_form_ciphertext as string|null:null,{channelId:Number(old.id),createdTime:Number(old.created_time)},before,this.secrets);
+      // Go任务绑定Can先于敏感字段Can，保留两种固定业务拒绝的优先级。
+      if(channelRequiresBind(mutation,object(old.payload.setting??{})))await this.management.require(access,[{resource:'task_plugin',action:'bind'}]);
+      if(channelSensitiveChanges(mutation,Number(old.type),this.secrets.decrypt(old.key_ciphertext),previous))await this.management.require(access,[{resource:'channel',action:'sensitive_write'}]);
+      const effective=channelNonRawPatch(mutation),writes=channelSourceUpdateWrites(mutation.raw);
+      for(const [field,fact]of Object.entries(writes))effective[field]=fact.value;
+      // Go原ChannelInfo由服务器复制，不以请求对象替换多key运行状态。
+      delete effective.channel_info;
+      const channel=parseChannelInput({...editableChannel(old),...effective},this.secrets,old.key_ciphertext,Number(old.status)===3);
       await this.assertRequestBindings(client,object(channel.payload.setting??{}));
-      await client.query('UPDATE channels SET type=$2,name=$3,status=$4,base_url=$5,models=$6,group_names=$7,priority=$8,key_ciphertext=$9,payload=$10::jsonb WHERE id=$1', [channelId, channel.type, channel.name, channel.status, channel.base_url, channel.models, channel.group_names, channel.priority, channel.key_ciphertext, JSON.stringify({ ...old.payload, ...channel.payload })]);
-      // updated 使用事务内新记录，响应不会混入并发写入的数据。
-      const updated = await client.query<ChannelRow>('SELECT * FROM channels WHERE id=$1', [channelId]);
-      return this.serialize(updated.rows[0]!);
+      const payload:Input={...old.payload,...channel.payload};
+      // 未写的raw配置保留真实canonical值，不能因重新校验默认值意外改配置或使基线失效。
+      for(const field of ['openai_organization','header_override','param_override','setting','other','settings'] as const)if(!Object.hasOwn(writes,field)){if(Object.hasOwn(old.payload,field))payload[field]=old.payload[field];else delete payload[field];}
+      const expected={...old,...channel,base_url:Object.hasOwn(writes,'base_url')?channel.base_url:old.base_url,payload};
+      const result=await client.query('UPDATE channels SET type=$2,name=$3,status=$4,base_url=$5,models=$6,group_names=$7,priority=$8,key_ciphertext=$9,payload=$10::jsonb WHERE id=$1 RETURNING *',[channelId,channel.type,channel.name,channel.status,expected.base_url,channel.models,channel.group_names,channel.priority,channel.key_ciphertext,JSON.stringify(expected.payload)]);
+      if(result.rowCount!==1)throw new Error('Channel update was not applied');assertChannelStored(expected,result.rows[0]);
+      const stored=await readChannelStored(client,expected),after=projectChannelSource(expected);
+      if(hasRaw){const known=resolveChannelSourceUpdate({previous,submitted:mutation.raw,before,expectedAfter:after,storedAfter:projectChannelSource(stored as unknown as {base_url:string;payload:Input})});await this.sealSource(client,stored,known);}
+      // Go Channel.Update在审计前First重读，比较实际落库配置；不以请求零值发明变更。
+      const changed:string[]=[];
+      if((stored.models as string[]).join(',')!==old.models.join(','))changed.push('models');
+      if((stored.group_names as string[]).join(',')!==old.group_names.join(','))changed.push('group');
+      if(Number(stored.type)!==Number(old.type))changed.push('type');
+      if(Object.hasOwn(writes,'base_url')){
+        // 只有本次确实写URL才需旧Go指针；legacy未知不能猜null/空串，改走generic。
+        if(previous.base_url.state!=='known')return this.serialize(stored as ChannelRow);
+        if(writes.base_url!.value!==previous.base_url.value)changed.push('base_url');
+      }
+      if(this.secrets.decrypt(stored.key_ciphertext as string)!==this.secrets.decrypt(old.key_ciphertext))changed.push('key');
+      return channelAuditResult(this.serialize(stored as ChannelRow),'channel.update',{id:channelId,name:stored.name,changed_fields:changed});
     });
   }
 
@@ -144,11 +189,15 @@ export class ChannelService {
    * @param status Go的2手动禁用或1启用，旧0作为2的兼容别名。
    * @returns true 表示记录已更新。
    */
-  async setStatus(channelId: number, status: unknown): Promise<boolean> {
-    // result 用受影响行数区分不存在的渠道。
-    const result = await this.database.query('UPDATE channels SET status=$2 WHERE id=$1 RETURNING id', [channelId, status === 0 ? 2 : integer(status, -1, 1, 2)]);
-    if (!result.rowCount) throw new NotFoundException('Channel not found');
-    return true;
+  async setStatus(channelId:number,status:unknown,identity:AuthContext):Promise<boolean>{
+    const next=status===0?2:integer(status,-1,1,2);
+    return this.management.run(identity,[{resource:'channel',action:'operate'}],async({client})=>{
+      const old=(await client.query('SELECT * FROM channels WHERE id=$1 FOR UPDATE',[channelId])).rows[0];if(!old)throw new NotFoundException('Channel not found');
+      // Go单key状态相同时不写、不声称changed；不会改私有基线或健康。
+      if(Number(old.status)===next)return false;
+      const result=await client.query('UPDATE channels SET status=$2 WHERE id=$1 RETURNING *',[channelId,next]);if(result.rowCount!==1)throw new Error('Channel status was not applied');
+      const expected={...old,status:next};assertChannelStored(expected,result.rows[0]);await readChannelStored(client,expected);return true;
+    });
   }
 
   /**
@@ -169,10 +218,12 @@ export class ChannelService {
    * @returns 删除成功后完成。
    * @throws NotFoundException 渠道不存在时返回 404。
    */
-  async delete(channelId: number): Promise<void> {
-    // result 只执行精确主键删除，不级联业务日志。
-    const result = await this.database.query('DELETE FROM channels WHERE id=$1 RETURNING id', [channelId]);
-    if (!result.rowCount) throw new NotFoundException('Channel not found');
+  async delete(channelId:number,identity:AuthContext):Promise<{name:string}>{
+    return this.management.run(identity,[{resource:'channel',action:'sensitive_write'}],async({client})=>{
+      const old=(await client.query('SELECT id,name FROM channels WHERE id=$1 FOR UPDATE',[channelId])).rows[0];if(!old)throw new NotFoundException('Channel not found');
+      const deleted=await client.query('DELETE FROM channels WHERE id=$1 RETURNING id',[channelId]);if(deleted.rowCount!==1||(await client.query('SELECT id FROM channels WHERE id=$1',[channelId])).rowCount)throw new Error('Channel deletion was not applied');
+      return channelAuditResult({name:String(old.name)},'channel.delete',{id:channelId,name:old.name});
+    });
   }
 
   /**
@@ -180,7 +231,8 @@ export class ChannelService {
    * @param query 来自 HTTP URL 的前端筛选参数。
    * @returns 含总数、分页元数据和掩码列表的前端结构。
    */
-  async list(query: Record<string, string>) {
+  async list(query: Record<string, string>,client?:SqlTransaction) {
+    const reader=client??this.database;
     // paging 统一限制每页最多 100；params/where 仅拼接服务定义的 SQL 片段。
     const paging = pagination(query);
     const params: unknown[] = [];
@@ -212,18 +264,18 @@ export class ChannelService {
     if (query.tag_mode === 'true') {
       // Go标签模式按标签分页，再返回这些标签下全部渠道；无标签记录不进入标签页。
       const tagCondition = `${condition}${condition ? ' AND' : 'WHERE'} COALESCE(payload->>'tag','')<>''`;
-      const total = await this.database.query(`SELECT count(DISTINCT payload->>'tag')::int AS total FROM channels ${tagCondition}`, params);
-      const selected = await this.database.query(`SELECT DISTINCT payload->>'tag' AS tag FROM channels ${tagCondition} ORDER BY tag LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, paging.page_size, paging.offset]);
+      const total = await reader.query(`SELECT count(DISTINCT payload->>'tag')::int AS total FROM channels ${tagCondition}`, params);
+      const selected = await reader.query(`SELECT DISTINCT payload->>'tag' AS tag FROM channels ${tagCondition} ORDER BY tag LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, paging.page_size, paging.offset]);
       const tags = selected.rows.map(row => row.tag);
-      const rows = await this.database.query<ChannelRow>(`SELECT * FROM channels ${tagCondition} AND payload->>'tag'=ANY($${params.length + 1}::text[]) ORDER BY payload->>'tag',${sort} ${direction},id ASC LIMIT 10001`, [...params, tags]);
+      const rows = await reader.query<ChannelRow>(`SELECT * FROM channels ${tagCondition} AND payload->>'tag'=ANY($${params.length + 1}::text[]) ORDER BY payload->>'tag',${sort} ${direction},id ASC LIMIT 10001`, [...params, tags]);
       if (rows.rows.length > 10000) throw new BadRequestException('Tag page contains too many channels');
-      const counts = await this.database.query(`SELECT type,count(*)::int AS count FROM channels ${condition} GROUP BY type`, params);
+      const counts = await reader.query(`SELECT type,count(*)::int AS count FROM channels ${condition} GROUP BY type`, params);
       return { items: rows.rows.map(row => this.serialize(row)), total: total.rows[0]!.total, page: paging.page, page_size: paging.page_size, type_counts: Object.fromEntries(counts.rows.map(row => [String(row.type), row.count])) };
     }
     // total 与 rows 使用同一筛选条件，不向查询结果输出密钥。
-    const total = await this.database.query(`SELECT count(*)::int AS total FROM channels ${condition}`, params);
-    const rows = await this.database.query<ChannelRow>(`SELECT * FROM channels ${condition} ORDER BY ${sort} ${direction},id ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, paging.page_size, paging.offset]);
-    const counts = await this.database.query(`SELECT type,count(*)::int AS count FROM channels ${condition} GROUP BY type`, params);
+    const total = await reader.query(`SELECT count(*)::int AS total FROM channels ${condition}`, params);
+    const rows = await reader.query<ChannelRow>(`SELECT * FROM channels ${condition} ORDER BY ${sort} ${direction},id ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, paging.page_size, paging.offset]);
+    const counts = await reader.query(`SELECT type,count(*)::int AS count FROM channels ${condition} GROUP BY type`, params);
     return { items: rows.rows.map((row) => this.serialize(row)), total: total.rows[0]!.total, page: paging.page, page_size: paging.page_size, type_counts: Object.fromEntries(counts.rows.map(row => [String(row.type), row.count])) };
   }
 
@@ -232,7 +284,7 @@ export class ChannelService {
    * @param channelId proof 绑定的渠道主键。
    * @returns 仅包含本次授权密钥的对象；控制器设置 no-store。
    */
-  async revealKey(channelId: number): Promise<{ key: string }> { return { key: this.secrets.decrypt((await this.row(channelId)).key_ciphertext) }; }
+  async revealKey(channelId:number,identity:AuthContext):Promise<{key:string}>{return this.management.run(identity,[],async({client})=>{const row=await this.row(channelId,client);return channelAuditResult({key:this.secrets.decrypt(row.key_ciphertext)},'channel.key_view',{id:channelId,name:row.name});},{go:'shared',root:true});}
 
   /**
    * 将内部渠道记录转换为出站配置，明文仅保存在请求生命周期内。
@@ -268,9 +320,10 @@ export class ChannelService {
    * @param group 默认为 default；只读取该组启用渠道。
    * @returns 唯一模型名数组，无渠道时为空数组。
    */
-  async listModels(group = 'default'): Promise<string[]> {
+  async listModels(group = 'default',client?:SqlTransaction): Promise<string[]> {
+    const reader=client??this.database;
     // result 在 SQL 层展开模型数组并去重，不依赖尚未建立的模型/费率表。
-    const result = await this.database.query<{ model: string }>('SELECT DISTINCT unnest(models) AS model FROM channels WHERE status=1 AND $1=ANY(group_names) ORDER BY model', [group]);
+    const result = await reader.query<{ model: string }>('SELECT DISTINCT unnest(models) AS model FROM channels WHERE status=1 AND $1=ANY(group_names) ORDER BY model', [group]);
     return result.rows.map((row) => row.model);
   }
 
@@ -280,69 +333,62 @@ export class ChannelService {
    * @returns 上游真实模型 ID。
    * @throws BadGatewayException 上游失败时仅返回去敏错误。
    */
-  async fetchModels(channelId: number): Promise<string[]> {
-    // channel 必须存在；404 不被转换为上游失败。
-    const channel = this.providerChannel(await this.row(channelId));
-    try { return await this.provider.listModels(channel); }
-    catch { throw new BadGatewayException('Upstream model discovery failed'); }
+  async fetchModels(channelId:number,identity:AuthContext,signal?:AbortSignal):Promise<string[]>{
+    const command=await this.management.run(identity,[{resource:'channel',action:'operate'}],async({client})=>{
+      const row=await this.row(channelId,client);return createChannelOperation(this.providerChannel(row),channelOperationFingerprint(row),channelId);
+    },{go:'shared'});
+    const admitted=consumeChannelOperation(command,signal);
+    let models:string[];try{models=await this.provider.listModels(admitted.channel,admitted.signal);}catch{throw new BadGatewayException('Upstream model discovery failed');}
+    await this.finishOperation(admitted);return models;
   }
 
-  /**
-   * 查询未保存渠道的实际模型；可在root授权下复用已有渠道凭证。
-   * @param input 草稿类型/地址/密钥，或用于复用密钥的channel_id。
-   * @returns 真实模型列表，不保存草稿且不返回凭证。
-   * @throws 输入非法400，未知渠道404，未支持能力501，上游失败502。
-   */
-  async fetchDraftModels(input: Input): Promise<string[]> {
-    // old 只按明确ID查询；空草稿key可以复用服务端密文，仍重新校验目标host。
-    const old = input.channel_id === undefined ? undefined : await this.row(integer(input.channel_id, 0, 1));
-    const candidate = parseChannelInput({ type: input.type ?? old?.type ?? 1, name: 'Model discovery draft', models: 'discovery', group: 'default', base_url: input.base_url ?? old?.base_url,
-      key: input.key ?? '', header_override: input.header_override, setting: JSON.stringify({ proxy: input.proxy ?? '' }),
-      ...((input.task_plugin_key || input.advanced_custom) ? { task_plugin_key: input.task_plugin_key, advanced_custom: input.advanced_custom } : {}) }, this.secrets, old?.key_ciphertext);
-    try { return await this.provider.listModels({ type: candidate.type, base_url: candidate.base_url, key: this.secrets.decrypt(candidate.key_ciphertext) }); }
-    catch { throw new BadGatewayException('Upstream model discovery failed'); }
+  /** @param input 草稿。 @param identity 真实actor。 @param signal 客户端取消。 @returns 真实模型；借用凭证须sensitive并固定原配置。 */
+  async fetchDraftModels(input:Input,identity:AuthContext,signal?:AbortSignal):Promise<string[]>{
+    const snapshot=structuredClone(input);
+    const command=await this.management.run(identity,[{resource:'channel',action:'sensitive_write'}],async({client})=>{
+      const old=snapshot.channel_id===undefined?undefined:await this.row(integer(snapshot.channel_id,0,1),client);
+      const candidate=parseChannelInput({type:snapshot.type??old?.type??1,name:'Model discovery draft',models:'discovery',group:'default',base_url:snapshot.base_url??old?.base_url,key:snapshot.key??'',header_override:snapshot.header_override,setting:JSON.stringify({proxy:snapshot.proxy??''}),...((snapshot.task_plugin_key||snapshot.advanced_custom)?{task_plugin_key:snapshot.task_plugin_key,advanced_custom:snapshot.advanced_custom}:{})},this.secrets,old?.key_ciphertext);
+      return createChannelOperation({type:candidate.type,base_url:candidate.base_url,key:this.secrets.decrypt(candidate.key_ciphertext)},old?channelOperationFingerprint(old):'',old?Number(old.id):undefined);
+    },{go:'shared'});
+    const admitted=consumeChannelOperation(command,signal);
+    let models:string[];try{models=await this.provider.listModels(admitted.channel,admitted.signal);}catch{throw new BadGatewayException('Upstream model discovery failed');}
+    await this.finishOperation(admitted);return models;
   }
 
-  /**
-   * 对指定渠道发起一次最小非流式聊天测试，记录实际完成耗时。
-   * @param channelId root 明确指定的渠道。
-   * @param query 来自测试按钮的 model/endpoint_type/stream 参数。
-   * @returns 秒单位 time 与毫秒 response_time；只在有效成功响应后报告成功。
-   * @throws 未支持端点/流测试 501，无效输入 400，上游失败 502。
-   */
-  async test(channelId: number, query: Record<string, string>) {
-    if ((query.stream && query.stream !== 'false') || (query.endpoint_type && query.endpoint_type !== 'chat_completions')) unsupported('Only non-stream chat completion tests are supported');
-    // row/model 来源于渠道配置或管理员显式测试参数，保留模型映射能力。
-    const row = await this.row(channelId);
-    const model = string({ model: query.model ?? (row.payload.test_model || row.models[0]) }, 'model');
-    const started = performance.now();
-    try {
-      // response 限制为 8 个输出 token；解析前额外限制 64 KiB，防止诊断接口无限读入。
-      const response = await this.provider.complete(this.providerChannel(row), { model, messages: [{ role: 'user', content: 'Reply OK.' }], max_tokens: 8, stream: false });
-      const reader = response.body?.getReader();
-      if (!reader) throw new Error('Missing body');
-      const chunks: Uint8Array[] = [];
-      let bytes = 0;
-      try {
-        while (true) {
-          // chunk/bytes 记录真实响应读取；上游超时信号持续生效。
-          const chunk = await reader.read();
-          if (chunk.done) break;
-          bytes += chunk.value.byteLength;
-          if (bytes > 65_536) { await reader.cancel(); throw new Error('Response too large'); }
-          chunks.push(chunk.value);
-        }
-      } finally { reader.releaseLock(); }
-      // document 必须是非错误 OpenAI 聊天对象，避免上游以 HTTP 200 返回业务失败。
-      const document: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      if (!document || typeof document !== 'object' || !('choices' in document) || !Array.isArray(document.choices) || !document.choices.length || 'error' in document) throw new Error('Invalid chat response');
-      // elapsed 使用单调时钟，单位毫秒；test_time 使用 Unix 秒。
-      const elapsed = Math.max(0, Math.round(performance.now() - started));
-      await this.database.query('UPDATE channels SET test_time=$2,response_time=$3 WHERE id=$1', [channelId, Math.floor(Date.now() / 1000), elapsed]);
-      return { success: true, message: '', time: elapsed / 1000, data: { response_time: elapsed } };
-    } catch {
-      await this.database.query('UPDATE channels SET test_time=$2 WHERE id=$1', [channelId, Math.floor(Date.now() / 1000)]);
-      throw new BadGatewayException('Channel upstream test failed');
+  /** @param admitted 此进程一次性准入事实。 @param timing 测试结果；省略表示fetch仅验证原配置仍匹配。 @returns 有界短交易CAS；不持policy/user锁跨网络。 */
+  private async finishOperation(admitted:ReturnType<typeof consumeChannelOperation>,timing?:{time:number;elapsed?:number}):Promise<void>{
+    if(admitted.channelId===undefined)return;
+    await this.database.transaction(async client=>{
+      const old=(await client.query('SELECT * FROM channels WHERE id=$1 FOR UPDATE',[admitted.channelId])).rows[0];
+      if(!old||channelOperationFingerprint(old)!==admitted.fingerprint)throw new ConflictException('Channel configuration changed during the operation');
+      if(!timing)return;
+      const expected={...old,test_time:timing.time,...(timing.elapsed===undefined?{}:{response_time:timing.elapsed})};
+      const result=await client.query('UPDATE channels SET test_time=$2,response_time=$3 WHERE id=$1 RETURNING *',[old.id,expected.test_time,expected.response_time]);
+      if(result.rowCount!==1)throw new Error('Channel test result was not applied');assertChannelStored(expected,result.rows[0]);await readChannelStored(client,expected);
+    });
+  }
+
+  /** @param channelId 明确测试目标。 @param query 固定测试参数。 @param identity actor。 @param signal 客户端取消。 @returns 实测结果，不伪造成功/usage。 */
+  async test(channelId:number,query:Record<string,string>,identity:AuthContext,signal?:AbortSignal){
+    const snapshot=structuredClone(query);
+    const prepared=await this.management.run(identity,[{resource:'channel',action:'operate'}],async({client})=>{
+      if(snapshot.stream&&snapshot.stream!=='false'||snapshot.endpoint_type&&snapshot.endpoint_type!=='chat_completions')unsupported('Only non-stream chat completion tests are supported');
+      const row=await this.row(channelId,client),model=string({model:snapshot.model??(row.payload.test_model||row.models[0])},'model');
+      return{command:createChannelOperation(this.providerChannel(row),channelOperationFingerprint(row),channelId),model};
+    },{go:'shared'});
+    const admitted=consumeChannelOperation(prepared.command,signal),started=performance.now();let elapsed:number|undefined;
+    try{
+      const response=await this.provider.complete(admitted.channel,{model:prepared.model,messages:[{role:'user',content:'Reply OK.'}],max_tokens:8,stream:false},admitted.signal),reader=response.body?.getReader();
+      if(!reader)throw new Error('Missing body');
+      const chunks:Uint8Array[]=[];let bytes=0;
+      try{while(true){const chunk=await reader.read();if(chunk.done)break;bytes+=chunk.value.byteLength;if(bytes>65536)throw new Error('Response too large');chunks.push(chunk.value);}}finally{await reader.cancel().catch(()=>undefined);reader.releaseLock();}
+      const document:unknown=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if(!document||typeof document!=='object'||!('choices'in document)||!Array.isArray(document.choices)||!document.choices.length||'error'in document)throw new Error('Invalid chat response');
+      elapsed=Math.max(0,Math.round(performance.now()-started));
+    }catch{
+      await this.finishOperation(admitted,{time:Math.floor(Date.now()/1000)});throw new BadGatewayException('Channel upstream test failed');
     }
+    await this.finishOperation(admitted,{time:Math.floor(Date.now()/1000),elapsed});
+    return{success:true,message:'',time:elapsed/1000,data:{response_time:elapsed}};
   }
 }

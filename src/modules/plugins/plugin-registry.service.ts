@@ -49,7 +49,7 @@ export class PluginRegistryService implements OnModuleInit {
   */
  async effective(key: string, options?: Record<string, string>, client: Pick<SqlTransaction, 'query'> = this.database): Promise<PluginVersion | undefined> { const row = (await client.query('SELECT * FROM task_plugins WHERE key=$1 AND active', [key])).rows[0]; return this.select(key, row, options ?? await readGoOptions(client, this.secrets)); }
  /** @returns 当前Go设置，未保存值由各调用方应用明确Go缺省。 */
- options(): Promise<Record<string, string>> { return readGoOptions(this.database, this.secrets); }
+ options(client?:SqlTransaction): Promise<Record<string, string>> { return readGoOptions(client??this.database, this.secrets); }
  /** @param supports 已装配JSON任务宿主的严格能力谓词。 @returns 注册后只有通过谓词的版本获得task能力。 */
  registerTaskHost(supports: (plugin: PluginVersion) => boolean): void { this.taskHost = supports; }
  /** @param plugin 实际版本。 @param options 可选Go设置快照。 @returns 已装配能力，主开关只影响task/provider，不影响transform。 */
@@ -78,9 +78,9 @@ export class PluginRegistryService implements OnModuleInit {
  /** @param channel 只包含安全渠道配置的行。 @param key 要检查的插件。 @returns 是否实际绑定主/扩展插件。 */
  bound(channel: Input, key: string): boolean { const settings = ((channel.payload as Input)?.setting ?? {}) as Input; return settings.task_plugin_key === key || Array.isArray(settings.task_extend_plugin_keys) && settings.task_extend_plugin_keys.includes(key); }
  /** @returns 与Go相同绑定选项字段，仅列实际可执行版本。 */
- async bindOptions() {
+ async bindOptions(snapshot?:Record<string,string>,client?:SqlTransaction) {
   // 绑定选项来自真正服务层；管理列表仍展示active override和factory_meta两层。
-  const rows = (await this.database.query('SELECT * FROM task_plugins WHERE active ORDER BY key')).rows; const options = await this.options();
+  const rows=(await (client??this.database).query('SELECT * FROM task_plugins WHERE active ORDER BY key')).rows;const options=snapshot??await this.options(client);
   const keys = [...new Set([...this.factories.keys(), ...rows.map((row) => String(row.key))])];
   const plugins = keys.map((key) => this.select(key, rows.find((row) => row.key === key), options)).filter((plugin): plugin is PluginVersion => Boolean(plugin && this.executable(plugin, options)));
   return plugins.map((plugin) => { const meta = plugin.meta; const parts = this.availableParts(plugin, options); return { key: meta.key, name: meta.name, ...(meta.name_i18n ? { name_i18n: meta.name_i18n } : {}), description: meta.description ?? null, icon: meta.icon ?? '', hasIcon: Boolean(plugin.icon), baseUrl: meta.baseUrl ?? '', sortPriority: meta.sortPriority, website: meta.website ?? '', models: meta.models, channelTypes: meta.channelTypes, upstreams: meta.upstreams ?? null, usageSchema: meta.usageSchema ?? null, usageProfiles: meta.usageProfiles ?? null, configSchema: meta.configSchema ?? null, task: parts.task, provider: parts.provider, transform: parts.transform, transform_hooks: parts.transform_hooks, samples: meta.samples ?? [], optional: meta.optional ?? false, scope: meta.scope ?? null, login: false, refresh: false, channelConfig: meta.channelConfig ?? null, keyHint: null, checkKey: false, balance: false, relayPaths: [], relayRoutes: [], responsesWebsocket: false }; }).sort((a, b) => Number(b.sortPriority) - Number(a.sortPriority) || String(a.key).localeCompare(String(b.key)));

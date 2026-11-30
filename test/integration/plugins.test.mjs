@@ -27,6 +27,8 @@ test('plugin registry and task history enforce the Go management contract', asyn
   const request = async (path, { token = tokens.root, method = 'GET', body } = {}) => { const response = await fetch(origin + path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }); return { status: response.status, json: await response.json() }; };
   const hash = await auth.hashPassword('plugin fixture long passphrase!');
   for (const [name, role] of [['root', 100], ['admin', 10], ['normal', 1], ['other', 1]]) { ids[name] = Number((await database.query('INSERT INTO users(username,password_hash,role) VALUES($1,$2,$3) RETURNING id', [name, hash, role])).rows[0].id); tokens[name] = (await request('/api/user/login', { token: null, method: 'POST', body: { username: name, password: 'plugin fixture long passphrase!' } })).json.data.access_token; }
+  // U2源task_plugin.bind默认不授予Admin；本套旧正例明确提供绑定权限。
+  await database.query("INSERT INTO authorization_policy_rules(subject,resource,action,effect)VALUES($1,'task_plugin','bind','allow')",[`user:${ids.admin}`]);
   /** 合成可执行源码，不使用真实上游凭证。 */
   const plugin = (version, extra = '') => `export const meta={apiVersion:1,key:"alice_fixture",name:"Fixture",version:"${version}",author:{name:"Alice"},configSchema:{type:"object",properties:{}}}; export function ingress(ctx,req){return {action:"continue",seen:req.body.text}} ${extra}`;
   await suite.test('all management routes require root while binding options allow administrator', async () => {

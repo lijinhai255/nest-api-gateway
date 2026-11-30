@@ -1,8 +1,16 @@
+import {channelAuditResult} from './channel-management-audit.service.js';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
 import { integer, object, string, unsupported, type Input } from '../../common/input.js';
 import { planPriorityMove, priorityRevision, type PriorityItem, type PriorityMove } from './channel-priority.js';
 import { channelConfigured, editableChannel, parseChannelInput } from './channel.input.js';
+import {ChannelAuthorizationService} from './channel-authorization.service.js';
+import type {AuthContext} from '../auth/auth.types.js';
+import type {SqlTransaction} from '../../infrastructure/database/database.types.js';
+import {channelTagSensitive} from './channel-permission.policy.js';
+import {assertChannelStored,readChannelStored,readChannelCollection,persistChannelSource} from './channel-write-integrity.js';
+import {decodeChannelSourceForm,projectChannelSource,CHANNEL_SOURCE_FIELDS,type KnownSourceValues} from '../../common/channel-source-form.js';
+import {readGoOptions} from '../../infrastructure/settings/go-options.js';
 import { SecretsService } from '../../common/secrets.service.js';
 
 /** 不涉及协议调用的渠道管理事务：优先级、批量、标签、复制和一致性检查。 */
@@ -13,25 +21,28 @@ export class ChannelOperationsService {
    * @param database 带事务的PostgreSQL访问服务。
    * @param secrets 仅供重新校验配置时保留现有密文，不将明文带入批量响应。
    */
-  constructor(private readonly database: DatabaseService, private readonly secrets: SecretsService) {}
+  constructor(private readonly database: DatabaseService, private readonly secrets: SecretsService,private readonly management:ChannelAuthorizationService) {}
 
   /**
    * 返回当前真实的无重试/鉴权失败禁用策略，支持渠道auto_ban叠加。
    * @param query 前端可选auto_ban布尔文本。
    * @returns 当前执行策略，不伪称存在尚未接入的通用重试规则引擎。
    */
-  ops(query: Record<string, string>) {
-    if (query.auto_ban !== undefined && query.auto_ban !== 'true' && query.auto_ban !== 'false') throw new BadRequestException('Invalid auto_ban');
-    return { retry_times: 0, request_policy: { automatic_disable: query.auto_ban !== 'false', source: query.auto_ban === 'false' ? 'channel' : 'gateway_401_403_only' } };
+  async ops(query:Record<string,string>,client?:SqlTransaction){
+    // 来源ParseBool的正反别名；省略auto_ban只显示全局策略。
+    const booleans:Record<string,boolean>={'1':true,t:true,T:true,true:true,TRUE:true,True:true,'0':false,f:false,F:false,false:false,FALSE:false,False:false};
+    if(query.auto_ban!==undefined&&!Object.hasOwn(booleans,query.auto_ban))throw new BadRequestException('Invalid auto_ban');
+    const options=await readGoOptions(client??this.database,this.secrets),enabled=options.AutomaticDisableChannelEnabled==='true',provided=query.auto_ban!==undefined,autoBan=provided?booleans[query.auto_ban!]:true;
+    return{retry_times:0,request_policy:{automatic_disable:enabled&&autoBan,source:enabled&&provided?(autoBan?'global_and_channel':'channel'):'global'}};
   }
 
   /**
    * 读取全局优先级版本，不包含密钥或其他渠道配置。
    * @returns 按ID升序排列的完整快照和空changes。
    */
-  async priorityOrder() {
+  async priorityOrder(client?:SqlTransaction) {
     // records 仅选路由优先级；BIGINT安全转换在生成revision之前完成。
-    const records = await this.database.query('SELECT id,priority FROM channels ORDER BY id');
+    const records = await (client??this.database).query('SELECT id,priority FROM channels ORDER BY id');
     const items = this.priorityItems(records.rows);
     return { revision: priorityRevision(items), items, changes: [] };
   }
@@ -51,7 +62,10 @@ export class ChannelOperationsService {
    * @returns 新快照及可逆修改；预览和相同提交产生完全相同结果。
    * @throws ConflictException 版本或撤销previous过时；BadRequestException 输入非法。
    */
-  async reorder(input: Input) {
+  async reorder(input:Input,identity:AuthContext){
+    const frozen=structuredClone(input);
+    return this.management.run(identity,[{resource:'channel',action:'write'}],async({client})=>{
+    input=frozen;
     // move 保持Go原字段语义，禁止将字符串布尔值当作preview执行。
     if (input.preview !== undefined && typeof input.preview !== 'boolean') throw new BadRequestException('Invalid priority preview');
     const move: PriorityMove = { revision: string(input, 'revision', undefined, 128), preview: input.preview === true };
@@ -66,16 +80,20 @@ export class ChannelOperationsService {
         return { id: integer(change.id, 0, 1), previous: change.previous === null ? null : integer(change.previous, 0, -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER), priority: change.priority === null ? null : integer(change.priority, 0, -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER) };
       });
     }
-    return this.database.transaction(async client => {
-      // preview与Go一样不锁；写入时行锁串行化两个相同revision的并发提交。
-      const records = await client.query(`SELECT id,priority FROM channels ORDER BY id${move.preview ? '' : ' FOR UPDATE'}`);
+      // preview不取行锁；写入时行锁串行化两个相同revision的并发提交。
+      // DB内摘要避免优先级操作把全表密钥/大配置载入Node；摘要只用于同交易终态守恒。
+      const snapshotSQL="SELECT id,priority,encode(sha256(convert_to((to_jsonb(channels)-'priority')::text,'UTF8')),'hex')AS config_fingerprint FROM channels ORDER BY id";
+      const records=await client.query(move.preview?'SELECT id,priority FROM channels ORDER BY id':snapshotSQL+' FOR UPDATE');
       const items = this.priorityItems(records.rows);
       if (move.revision !== priorityRevision(items)) throw new ConflictException('Channel priorities changed. Refresh and try again.');
       const changes = planPriorityMove(items, move);
       const byId = new Map(items.map(item => [item.id, item]));
       for (const change of changes) {
         byId.get(change.id)!.priority = change.priority;
-        if (!move.preview) await client.query('UPDATE channels SET priority=$2 WHERE id=$1', [change.id, change.priority]);
+        if(!move.preview){const result=await client.query('UPDATE channels SET priority=$2 WHERE id=$1 RETURNING id,priority',[change.id,change.priority]);if(result.rowCount!==1||Number(result.rows[0]?.id)!==change.id||(change.priority===null?result.rows[0]?.priority!==null:Number(result.rows[0]?.priority)!==change.priority))throw new Error('Channel priority was not applied');}
+      }
+      if(!move.preview){const final=(await client.query(snapshotSQL)).rows,stored=this.priorityItems(final);if(priorityRevision(stored)!==priorityRevision(items))throw new Error('Channel priority persistence mismatch');
+        const initial=new Map(records.rows.map(row=>[Number(row.id),row.config_fingerprint]));for(const row of final){assertChannelStored({id:row.id,priority:byId.get(Number(row.id))!.priority},row);if(row.config_fingerprint!==initial.get(Number(row.id)))throw new Error('Channel priority configuration mismatch');}
       }
       return { revision: priorityRevision(items), items, changes };
     });
@@ -97,17 +115,25 @@ export class ChannelOperationsService {
    * @param action 控制器固定选择的操作，不来自任意客户端SQL。
    * @returns 实际修改的唯一渠道数量。
    */
-  async batch(input: Input, action: 'status' | 'tag' | 'delete'): Promise<number> {
-    const ids = this.ids(input.ids);
-    const status = action === 'status' ? input.status === 0 ? 2 : integer(input.status, -1, 1, 2) : undefined;
-    const tag = action === 'tag' ? string({ tag: input.tag ?? '' }, 'tag', '', 128) : undefined;
-    return this.database.transaction(async client => {
-      const records = await client.query('SELECT id FROM channels WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE', [ids]);
-      if (records.rowCount !== ids.length) throw new NotFoundException('One or more channels were not found');
-      if (action === 'delete') await client.query('DELETE FROM channels WHERE id=ANY($1::bigint[])', [ids]);
-      else if (action === 'status') await client.query('UPDATE channels SET status=$2 WHERE id=ANY($1::bigint[])', [ids, status]);
-      else await client.query("UPDATE channels SET payload=jsonb_set(payload,'{tag}',to_jsonb($2::text),true) WHERE id=ANY($1::bigint[])", [ids, tag]);
-      return ids.length;
+  async batch(input:Input,action:'status'|'tag'|'delete',identity:AuthContext):Promise<number>{
+    const frozen=structuredClone(input);
+    return this.management.run(identity,[{resource:'channel',action:action==='status'?'operate':action==='tag'?'write':'sensitive_write'}],async({client})=>{
+      const ids=this.ids(frozen.ids).sort((a,b)=>a-b),status=action==='status'?(frozen.status===0?2:integer(frozen.status,-1,1,2)):undefined,tag=action==='tag'?string({tag:frozen.tag??''},'tag','',128):undefined;
+      const records=await client.query('SELECT * FROM channels WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE',[ids]);if(records.rowCount!==ids.length)throw new NotFoundException('One or more channels were not found');
+      let changed=0;const planned:Input[]=[];
+      for(const old of records.rows){
+        // 同Go只计真正状态变化；其它批量动作仍返回实际目标数量。
+        if(action==='status'&&Number(old.status)===status){planned.push(old);continue;}
+        if(action==='delete'){const result=await client.query('DELETE FROM channels WHERE id=$1 RETURNING id',[old.id]);if(result.rowCount!==1||(await client.query('SELECT id FROM channels WHERE id=$1',[old.id])).rowCount)throw new Error('Channel deletion was not applied');}
+        else{const expected:Input=action==='status'?{...old,status}:{...old,payload:{...object(old.payload),tag}};
+          const result=action==='status'?await client.query('UPDATE channels SET status=$2 WHERE id=$1 RETURNING *',[old.id,status]):await client.query('UPDATE channels SET payload=$2::jsonb WHERE id=$1 RETURNING *',[old.id,JSON.stringify(expected.payload)]);
+          if(result.rowCount!==1)throw new Error('Channel batch write was not applied');assertChannelStored(expected,result.rows[0]);await readChannelStored(client,expected);planned.push(expected);
+        }
+        changed++;
+      }
+      // 后续行的AFTER trigger仍可能回改先前行或重建已删除行，最后统一核验。
+      if(action==='delete'){if((await client.query('SELECT id FROM channels WHERE id=ANY($1::bigint[])',[ids])).rowCount)throw new Error('Channel batch deletion persistence mismatch');}else await readChannelCollection(client,planned);
+      return action==='status'?changed:ids.length;
     });
   }
 
@@ -115,7 +141,11 @@ export class ChannelOperationsService {
    * 删除全部手动或自动禁用渠道，保留历史账务引用ID。
    * @returns 实际删除条数；没有禁用渠道时为0。
    */
-  async deleteDisabled(): Promise<number> { return (await this.database.query('DELETE FROM channels WHERE status<>1')).rowCount ?? 0; }
+  async deleteDisabled(identity:AuthContext):Promise<number>{return this.management.run(identity,[{resource:'channel',action:'sensitive_write'}],async({client})=>{
+    const records=await client.query('SELECT id FROM channels WHERE status<>1 ORDER BY id FOR UPDATE');
+    if(!records.rows.length)return 0;const ids=records.rows.map(row=>Number(row.id));
+    const removed=await client.query('DELETE FROM channels WHERE id=ANY($1::bigint[]) RETURNING id',[ids]);if(removed.rowCount!==ids.length||(await client.query('SELECT id FROM channels WHERE id=ANY($1::bigint[])',[ids])).rowCount)throw new Error('Channel deletion was not applied');return ids.length;
+  });}
 
   /**
    * 复制渠道和加密凭证，默认重置余额与用量；不向响应暴露密文。
@@ -123,15 +153,23 @@ export class ChannelOperationsService {
    * @param query 可选suffix和reset_balance。
    * @returns 新渠道主键。
    */
-  async copy(channelId: number, query: Record<string, string>): Promise<{ id: number }> {
-    const suffix = string(query, 'suffix', '_copy', 64);
-    if (query.reset_balance !== undefined && !['true', 'false'].includes(query.reset_balance)) throw new BadRequestException('Invalid reset_balance');
-    const row = (await this.database.query('SELECT name FROM channels WHERE id=$1', [channelId])).rows[0];
-    if (!row) throw new NotFoundException('Channel not found');
-    if (String(row.name).length + suffix.length > 128) throw new BadRequestException('Copied channel name is too long');
-    const result = await this.database.query("INSERT INTO channels(type,name,status,key_ciphertext,base_url,models,group_names,priority,payload) SELECT type,name||$2,status,key_ciphertext,base_url,models,group_names,priority,CASE WHEN $3::boolean THEN payload||'{\"balance\":0,\"used_quota\":0,\"balance_detail\":null}'::jsonb ELSE payload END FROM channels WHERE id=$1 RETURNING id", [channelId, suffix, query.reset_balance !== 'false']);
-    if (!result.rows[0]) throw new NotFoundException('Channel not found');
-    return { id: Number(result.rows[0].id) };
+  async copy(channelId:number,query:Record<string,string>,identity:AuthContext):Promise<{id:number}>{
+    const frozen=structuredClone(query);
+    return this.management.run(identity,[{resource:'channel',action:'sensitive_write'}],async access=>{
+      const {client}=access,suffix=string(frozen,'suffix','_copy',64);
+      if(frozen.reset_balance!==undefined&&!['true','false'].includes(frozen.reset_balance))throw new BadRequestException('Invalid reset_balance');
+      const old=(await client.query('SELECT * FROM channels WHERE id=$1 FOR UPDATE',[channelId])).rows[0];if(!old)throw new NotFoundException('Channel not found');
+      const settings=object(object(old.payload).setting??{});
+      if(old.type===61||settings.task_plugin_key||Array.isArray(settings.task_extend_plugin_keys)&&settings.task_extend_plugin_keys.length)await this.management.require(access,[{resource:'task_plugin',action:'bind'}]);
+      const name=String(old.name)+suffix;if(name.length>128)throw new BadRequestException('Copied channel name is too long');
+      const previous=decodeChannelSourceForm(old.go_form_ciphertext as string|null,{channelId:Number(old.id),createdTime:Number(old.created_time)},projectChannelSource(old as unknown as {base_url:string;payload:Input}),this.secrets);
+      const payload=frozen.reset_balance!=='false'?{...object(old.payload),balance:0,used_quota:0,balance_detail:null}:old.payload;
+      const result=await client.query('INSERT INTO channels(type,name,status,key_ciphertext,base_url,models,group_names,priority,payload)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)RETURNING *',[old.type,name,old.status,old.key_ciphertext,old.base_url,old.models,old.group_names,old.priority,JSON.stringify(payload)]);
+      if(result.rowCount!==1||!result.rows[0])throw new Error('Channel copy was not applied');
+      const expected={...old,go_form_ciphertext:null,id:result.rows[0].id,created_time:result.rows[0].created_time,test_time:0,response_time:0,balance_updated_time:0,name,payload};assertChannelStored(expected,result.rows[0]);
+      const stored=await readChannelStored(client,expected),known=Object.fromEntries(CHANNEL_SOURCE_FIELDS.filter(field=>previous[field].state==='known').map(field=>[field,{value:(previous[field] as {state:'known';value:string|null}).value}])) as KnownSourceValues;
+      await persistChannelSource(client,stored,known,this.secrets);await readChannelStored(client,old);return channelAuditResult({id:Number(stored.id)},'channel.copy',{sourceId:channelId,id:Number(stored.id),name});
+    });
   }
 
   /**
@@ -139,9 +177,9 @@ export class ChannelOperationsService {
    * @param tag 非空标签名。
    * @returns CSV模型字符串，无匹配渠道为空字符串。
    */
-  async tagModels(tag: string): Promise<string> {
+  async tagModels(tag:string,client?:SqlTransaction):Promise<string>{
     string({ tag }, 'tag', undefined, 128);
-    const row = (await this.database.query("SELECT models FROM channels WHERE payload->>'tag'=$1 ORDER BY cardinality(models) DESC,id ASC LIMIT 1", [tag])).rows[0];
+    const row = (await (client??this.database).query("SELECT models FROM channels WHERE payload->>'tag'=$1 ORDER BY cardinality(models) DESC,id ASC LIMIT 1", [tag])).rows[0];
     return row ? (row.models as string[]).join(',') : '';
   }
 
@@ -151,9 +189,11 @@ export class ChannelOperationsService {
    * @param status 控制器固定Go状态2或1。
    * @returns 实际更新数量，不存在标签时为0。
    */
-  async tagStatus(tag: string, status: 2 | 1): Promise<number> {
-    string({ tag }, 'tag', undefined, 128);
-    return (await this.database.query("UPDATE channels SET status=$2 WHERE payload->>'tag'=$1", [tag, status])).rowCount ?? 0;
+  async tagStatus(tag:string,status:2|1,identity:AuthContext):Promise<number>{
+    return this.management.run(identity,[{resource:'channel',action:'operate'}],async({client})=>{
+      string({tag},'tag',undefined,128);const records=await client.query("SELECT * FROM channels WHERE payload->>'tag'=$1 ORDER BY id FOR UPDATE",[tag]);
+      const planned:Input[]=[];for(const old of records.rows){const expected={...old,status},result=await client.query('UPDATE channels SET status=$2 WHERE id=$1 RETURNING *',[old.id,status]);if(result.rowCount!==1)throw new Error('Channel status was not applied');assertChannelStored(expected,result.rows[0]);await readChannelStored(client,expected);planned.push(expected);}await readChannelCollection(client,planned);return records.rows.length;
+    });
   }
 
   /**
@@ -162,7 +202,12 @@ export class ChannelOperationsService {
    * @returns 实际更新数量；无匹配标签时为0。
    * @throws 不支持字段501，配置非法400，所有修改在任一步失败时回滚。
    */
-  async editTag(input: Input): Promise<number> {
+  async editTag(input:Input,identity:AuthContext):Promise<number>{
+    const frozen=structuredClone(input);
+    return this.management.run(identity,[{resource:'channel',action:'write'}],async access=>{
+    const {client}=access;input=frozen;
+    if(channelTagSensitive(input))await this.management.require(access,[{resource:'channel',action:'sensitive_write'}]);
+    if(['param_override','header_override'].some(field=>Object.hasOwn(input,field)&&input[field]!==null))unsupported('Tag override changes are not supported');
     const tag = string(input, 'tag', undefined, 128);
     const allowed = new Set(['tag', 'new_tag', 'priority', 'weight', 'models', 'groups', 'model_mapping']);
     for (const [field, value] of Object.entries(input)) if (!allowed.has(field) && channelConfigured(value)) unsupported(`Tag option ${field} is not supported`);
@@ -171,13 +216,13 @@ export class ChannelOperationsService {
     for (const field of ['priority', 'weight', 'models', 'model_mapping']) if (input[field] !== undefined) updates[field] = input[field];
     if (input.new_tag !== undefined) updates.tag = string(input, 'new_tag', '', 128);
     if (input.groups !== undefined) updates.group = input.groups;
-    return this.database.transaction(async client => {
       const records = await client.query("SELECT * FROM channels WHERE payload->>'tag'=$1 ORDER BY id FOR UPDATE", [tag]);
+      const planned:Input[]=[];
       for (const row of records.rows) {
         const channel = parseChannelInput({ ...editableChannel(row), ...updates }, this.secrets, String(row.key_ciphertext), Number(row.status) === 3);
-        await client.query('UPDATE channels SET priority=$2,models=$3,group_names=$4,payload=$5::jsonb WHERE id=$1', [row.id, channel.priority, channel.models, channel.group_names, JSON.stringify({ ...object(row.payload), ...channel.payload })]);
+        const expected={...row,priority:channel.priority,models:channel.models,group_names:channel.group_names,payload:{...object(row.payload),...channel.payload}},result=await client.query('UPDATE channels SET priority=$2,models=$3,group_names=$4,payload=$5::jsonb WHERE id=$1 RETURNING *',[row.id,channel.priority,channel.models,channel.group_names,JSON.stringify(expected.payload)]);if(result.rowCount!==1)throw new Error('Channel tag write was not applied');assertChannelStored(expected,result.rows[0]);await readChannelStored(client,expected);planned.push(expected);
       }
-      return records.rows.length;
+      await readChannelCollection(client,planned);return records.rows.length;
     });
   }
 
@@ -185,8 +230,9 @@ export class ChannelOperationsService {
    * 验证直接从channels派生的路由配置；本实现没有可失同步的abilities副本。
    * @returns success为有效渠道数，fails为缺少模型/分组的真实异常记录数。
    */
-  async verifyRouting() {
-    const row = (await this.database.query('SELECT count(*) FILTER(WHERE cardinality(models)>0 AND cardinality(group_names)>0)::int AS success,count(*) FILTER(WHERE cardinality(models)=0 OR cardinality(group_names)=0)::int AS fails FROM channels')).rows[0];
+  async verifyRouting(identity:AuthContext){return this.management.run(identity,[{resource:'channel',action:'operate'}],async({client})=>{
+    const row = (await client.query('SELECT count(*) FILTER(WHERE cardinality(models)>0 AND cardinality(group_names)>0)::int AS success,count(*) FILTER(WHERE cardinality(models)=0 OR cardinality(group_names)=0)::int AS fails FROM channels')).rows[0];
     return { success: Number(row.success), fails: Number(row.fails) };
+    });
   }
 }

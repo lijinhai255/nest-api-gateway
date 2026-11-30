@@ -1,0 +1,366 @@
+{
+  "boundary": "actual channelHasSensitiveChanges and actual UpdateChannel handler; synthetic direct Gin role context, SQLite only; no AdminAuth router invocation",
+  "cases": [
+    {
+      "decode_error": false,
+      "input": {},
+      "name": "vector-00",
+      "sensitive": false,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "name": "next",
+        "models": "next",
+        "group": "vip",
+        "priority": 5
+      },
+      "name": "vector-01",
+      "sensitive": false,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "key": ""
+      },
+      "name": "vector-02",
+      "sensitive": false,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "key": null
+      },
+      "name": "vector-03",
+      "sensitive": false,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "key": "old-fixture-key"
+      },
+      "name": "vector-04",
+      "sensitive": false,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "key": "********"
+      },
+      "name": "vector-05",
+      "sensitive": true,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "key": " "
+      },
+      "name": "vector-06",
+      "sensitive": true,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "key": "new-fixture-key"
+      },
+      "name": "vector-07",
+      "sensitive": true,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "type": 0
+      },
+      "name": "vector-08",
+      "sensitive": true,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "type": null
+      },
+      "name": "vector-09",
+      "sensitive": true,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "base_url": "https://example.invalid"
+      },
+      "name": "vector-10",
+      "sensitive": false,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "base_url": null
+      },
+      "name": "vector-11",
+      "sensitive": true,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "openai_organization": null
+      },
+      "name": "vector-12",
+      "sensitive": false,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "openai_organization": ""
+      },
+      "name": "vector-13",
+      "sensitive": true,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "setting": " {\"system_prompt\":\"fixed\"} "
+      },
+      "name": "vector-14",
+      "sensitive": false,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "setting": "{\"system_prompt\":\"fixed\"}"
+      },
+      "name": "vector-15",
+      "sensitive": true,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "setting": null
+      },
+      "name": "vector-16",
+      "sensitive": true,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "settings": null
+      },
+      "name": "vector-17",
+      "sensitive": true,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "key_mode": null
+      },
+      "name": "vector-18",
+      "sensitive": false,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "key_mode": ""
+      },
+      "name": "vector-19",
+      "sensitive": true,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "unknown": null
+      },
+      "name": "vector-20",
+      "sensitive": true,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "unknown": false
+      },
+      "name": "vector-21",
+      "sensitive": true,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "unknown": 0
+      },
+      "name": "vector-22",
+      "sensitive": true,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "unknown": ""
+      },
+      "name": "vector-23",
+      "sensitive": true,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "multi_key_mode": "random"
+      },
+      "name": "vector-24",
+      "sensitive": false,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "response_time": 2,
+        "used_quota": 9,
+        "balance": 2.5
+      },
+      "name": "vector-25",
+      "sensitive": false,
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "status": null
+      },
+      "name": "vector-26",
+      "sensitive": false,
+      "status_present": true
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "status": 1
+      },
+      "name": "vector-27",
+      "sensitive": false,
+      "status_present": true
+    },
+    {
+      "decode_error": true,
+      "input": {
+        "key": 12
+      },
+      "name": "vector-28",
+      "status_present": false
+    },
+    {
+      "decode_error": true,
+      "input": {
+        "type": "1"
+      },
+      "name": "vector-29",
+      "status_present": false
+    },
+    {
+      "decode_error": true,
+      "input": {
+        "models": []
+      },
+      "name": "vector-30",
+      "status_present": false
+    },
+    {
+      "decode_error": false,
+      "input": {
+        "setting": "{\"request_plugins\":[\"changed\"]}"
+      },
+      "name": "vector-31",
+      "sensitive": true,
+      "status_present": false
+    }
+  ],
+  "handlers": [
+    {
+      "body": {
+        "message": "Unauthorized, insufficient privileges",
+        "message_key": "Unauthorized, insufficient privileges",
+        "success": false
+      },
+      "input": {
+        "id": 1,
+        "type": 1,
+        "key": "changed-fixture-key"
+      },
+      "name": "sensitive-denied",
+      "status": 200,
+      "stored_unchanged": true
+    },
+    {
+      "body": {
+        "message": "task plugin channels require the task_plugin.bind permission",
+        "success": false
+      },
+      "input": {
+        "id": 1,
+        "type": 1,
+        "setting": "{\"task_plugin_key\":\"not-registered-but-type1\"}"
+      },
+      "name": "bind-denied",
+      "status": 200,
+      "stored_unchanged": true
+    },
+    {
+      "body": {
+        "message": "Invalid parameters",
+        "message_key": "Invalid parameters",
+        "success": false
+      },
+      "input": {
+        "id": 1,
+        "status": null
+      },
+      "name": "status-null",
+      "status": 200,
+      "stored_unchanged": true
+    },
+    {
+      "body": {
+        "message": "Invalid parameters",
+        "message_key": "Invalid parameters",
+        "success": false
+      },
+      "input": {
+        "id": 1,
+        "status": 1
+      },
+      "name": "status-same",
+      "status": 200,
+      "stored_unchanged": true
+    }
+  ],
+  "origin": {
+    "base_url": "https://example.invalid",
+    "header_override": null,
+    "key": "old-fixture-key",
+    "openai_organization": null,
+    "other": "",
+    "param_override": "{}",
+    "setting": " {\"system_prompt\":\"fixed\"} ",
+    "settings": "{}",
+    "type": 1
+  },
+  "source": "f7561205e2b0da1ce72b885cd917b8baf07ffac0",
+  "harness_sha256": "86ac11a69ebd30af7b295bb5449b2668e1e31717aa7f32978a1b28e421a94abf",
+  "vectors_sha256": "e93e2104f12d5b55e8f5b8480fc8de4dc580f4fcfb212c1c1328a56f48074a29"
+}

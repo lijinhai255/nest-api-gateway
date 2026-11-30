@@ -33,3 +33,5 @@ JSON已完整读取，或SSE已收到最终`[DONE]`、真实EOF及最新有效�
 非空finish_reason按Go立即把该choice交给final检查；若此时stop且尚未读取最终usage/DONE/EOF，则账务pending。无显式finish的输出仅在物理终态确认后final flush，此时策略stop仍按真实usage收费。
 
 价格表达式param读取validated raw JSON经early ingress后的独立快照，保留缺省stream/max_tokens和group字段存在性；header读取入场首值/trim。request/late/outbound/模型映射/native转换不修改这些事实，最终wire仍负责全部预算与模态校验。初始parseChat支持范围先验不扩大。
+
+U2绑定读取必须先当前Admin(10)和静态`task_plugin:bind` PAT scope，再在同池 `GO shared → policy shared → 当前actor/credential` 交易检查当前user的`task_plugin.bind`。默认Admin没有此权限，显式授予后才可读；非Root返回config:null，未知外层属性按Go typed Instance丢弃，不能借其泄漏私有配置。保存/调试仍Root，绑定权限不开放实例修改。Root保存的有界schema/QuickJS校验在锁外完成，提交时 `GO exclusive → policy shared → plugin → 当前Root actor/credential` 复核原凭证和真实源码hash，再写入加密选项并回读核对；失败整体回滚。管理写提交后使用共享AuditWriter generic fallback，保留真实false/status且不记录实例config。干运行不持这些交易锁跨QuickJS执行。
