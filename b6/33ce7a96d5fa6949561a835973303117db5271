@@ -1,0 +1,26 @@
+src/modules/auth/auth.types.ts
+  s_e6eaad37b04dd0::t_dac591c8b20e34 19-24
+test/unit/auth-recovery-policy.test.mjs
+  s_e6eaad37b04dd0::t_6d7a8a56c2ff2a 1-25
+  s_e6eaad37b04dd0::t_daaa4e4444b709 26-35
+src/modules/auth/auth.service.ts
+  s_e6eaad37b04dd0::t_dac591c8b20e34 6-7,69,72,109,234-236
+src/modules/auth/README.md
+  s_e6eaad37b04dd0::t_daaa4e4444b709 9-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b633ce7a96d5fa6949561a835973303117db5271",
+  "prompts": {},
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
