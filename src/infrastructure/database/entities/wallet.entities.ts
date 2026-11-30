@@ -17,12 +17,16 @@ export const WalletTopUpEntity=new EntitySchema<Record<string,unknown>>({name:'W
 }});
 /** 钱包资金审计，独立于模型预留，金额前后值在同一事务中固定。 */
 export const WalletTransactionEntity=new EntitySchema<Record<string,unknown>>({name:'WalletTransaction',tableName:'wallet_transactions',columns:{
- /** 服务端UUID与真实owner/actor，不允许级联删除。 */id:{type:'uuid',primary:true},user_id:bigintColumn(),actor_id:bigintColumn(),
- /** redemption或affiliate_transfer；amount是实际正额度增量。 */kind:{type:'text'},amount:bigintColumn(),
+ /** 服务端UUID与真实owner/actor，不允许级联删除。 */id:{type:'uuid',primary:true},user_id:bigintColumn(),actor_id:bigintColumn({nullable:true}),
+ /** user为真实用户操作；system_policy代表自动注册策略，不伪造管理员。 */actor_kind:{type:'text',default:'user'},
+ /** 创建额度与推广奖励对应的原子幂等收据，旧钱包事件为NULL。 */creation_id:{type:'uuid',nullable:true},
+ /** 兑换、推广转入或创建奖励；amount是本次对应资产的正额度增量。 */kind:{type:'text'},amount:bigintColumn(),
  /** 用户可用额度变更前后，均为安全整数。 */balance_before:bigintColumn(),balance_after:bigintColumn(),
  /** 推广转入专用前后值，兑换码事件为NULL。 */affiliate_before:bigintColumn({nullable:true}),affiliate_after:bigintColumn({nullable:true}),
+ /** 邀请奖励累计额度和邀请人数前后值，其他钱包事件均为NULL。 */affiliate_history_before:bigintColumn({nullable:true}),affiliate_history_after:bigintColumn({nullable:true}),affiliate_count_before:bigintColumn({nullable:true}),affiliate_count_after:bigintColumn({nullable:true}),
  /** 兑换码和轮次；推广事件为NULL，同一轮次最多一笔资金交易。 */redemption_id:bigintColumn({nullable:true}),redemption_generation:bigintColumn({nullable:true}),created_at:{type:'timestamptz',default:()=> 'now()'},
 },relations:{
- /** 资金owner和actor始终对应真实账号；软删除不移除交易。 */user:{type:'many-to-one',target:'GatewayUser',joinColumn:{name:'user_id'},nullable:false,onDelete:'NO ACTION',cascade:false},actor:{type:'many-to-one',target:'GatewayUser',joinColumn:{name:'actor_id'},nullable:false,onDelete:'NO ACTION',cascade:false},
+ /** 资金owner对应真实账号；system_policy的actor为空，软删除不移除交易。 */user:{type:'many-to-one',target:'GatewayUser',joinColumn:{name:'user_id'},nullable:false,onDelete:'NO ACTION',cascade:false},actor:{type:'many-to-one',target:'GatewayUser',joinColumn:{name:'actor_id'},nullable:true,onDelete:'NO ACTION',cascade:false},
+ /** 自动创建策略收据不级联删除；手动钱包事件无收据。 */creation:{type:'many-to-one',target:'AccountCreationReceipt',joinColumn:{name:'creation_id'},nullable:true,onDelete:'NO ACTION',cascade:false},
  /** 兑换码只软删除，历史交易保持关联。 */redemption:{type:'many-to-one',target:'Redemption',joinColumn:{name:'redemption_id'},nullable:true,onDelete:'NO ACTION',cascade:false},
 }});

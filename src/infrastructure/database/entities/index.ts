@@ -1,3 +1,4 @@
+import { AccountCreationReceiptEntity } from '../../../modules/billing/account-creation.entity.js';
 import { AccountVerificationEntity } from '../../../modules/recovery/recovery.entities.js';
 import { UserEntity, SessionEntity, ProofEntity, ThrottleEntity, SettingEntity } from './identity.entities.js';
 import { ChannelEntity } from './channel.entities.js';
@@ -12,9 +13,9 @@ import { RedemptionEntity, WalletTopUpEntity, WalletTransactionEntity } from './
 import { PluginJobEntity } from '../../../modules/task-runtime/task-jobs.entity.js';
 import { pluginEntities } from '../../../modules/plugins/plugins.entities.js';
 
-export { UserEntity, SessionEntity, ProofEntity, ThrottleEntity, SettingEntity, ChannelEntity, ApiKeyEntity, ModelPriceEntity, LedgerEntity, UsageLogEntity };
+export { AccountCreationReceiptEntity, UserEntity, SessionEntity, ProofEntity, ThrottleEntity, SettingEntity, ChannelEntity, ApiKeyEntity, ModelPriceEntity, LedgerEntity, UsageLogEntity };
 export type { UserRow } from './identity.entities.js';
 export type { ChannelRow } from './channel.entities.js';
 export type { ApiKeyRow } from './key.entities.js';
 /** gatewayEntities 是唯一 DataSource 的明确实体清单；不包含 ORM 自己创建的迁移表。 */
-export const gatewayEntities = [UserEntity, SessionEntity, ProofEntity, ThrottleEntity, SettingEntity, ChannelEntity, ApiKeyEntity, ModelPriceEntity, LedgerEntity, UsageLogEntity, GoImportEntity, GoSourceEntity, GoQuotaEntity, GoPerformanceEntity, ...catalogEntities, SecurityAuditEventEntity, AccessTokenEntity, TwoFactorEntity, TwoFactorBackupCodeEntity, AuthFlowEntity, ...pluginEntities, PluginJobEntity, AccountVerificationEntity, RedemptionEntity, WalletTopUpEntity, WalletTransactionEntity];
+export const gatewayEntities = [UserEntity, SessionEntity, ProofEntity, ThrottleEntity, SettingEntity, ChannelEntity, ApiKeyEntity, ModelPriceEntity, LedgerEntity, UsageLogEntity, GoImportEntity, GoSourceEntity, GoQuotaEntity, GoPerformanceEntity, ...catalogEntities, SecurityAuditEventEntity, AccessTokenEntity, TwoFactorEntity, TwoFactorBackupCodeEntity, AuthFlowEntity, ...pluginEntities, AccountCreationReceiptEntity, PluginJobEntity, AccountVerificationEntity, RedemptionEntity, WalletTopUpEntity, WalletTransactionEntity];

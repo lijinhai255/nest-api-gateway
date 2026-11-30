@@ -60,3 +60,16 @@ test('active Resend settings are validated before replacing working mail configu
  assert.equal(validation.normalizeOption('EmailProvider','resend',options),'resend');assert.throws(()=>validation.normalizeOption('ResendApiKey',' ',options));assert.throws(()=>validation.normalizeOption('ResendFrom','not-an-email',options));assert.throws(()=>validation.normalizeOption('ResendApiKey','key\r\ninjected',options));
  assert.equal(validation.normalizeOption('ResendFrom','inactive draft',{EmailProvider:'smtp'}),'inactive draft');
 });
+
+/** 注册奖励已通过Billing真实接线，配置必须保留独立分支和安全整数上限。 */
+test('account creation amounts are supported and invitation activation requires current compliance',()=>{
+ assert.equal(validation.normalizeOption('QuotaForNewUser','37',{}),'37');
+ assert.equal(validation.normalizeOption('QuotaForNewUser','9007199254740991',{}),'9007199254740991');
+ for(const key of ['QuotaForNewUser','QuotaForInviter','QuotaForInvitee'])for(const value of ['-1','9007199254740992','1.5'])assert.throws(()=>validation.normalizeOption(key,value,{}));
+ for(const key of ['QuotaForInviter','QuotaForInvitee']){
+  assert.throws(()=>validation.normalizeOption(key,'1',{}));
+  assert.throws(()=>validation.normalizeOption(key,'1',{'payment_setting.compliance_confirmed':'true','payment_setting.compliance_terms_version':'old'}));
+  assert.equal(validation.normalizeOption(key,'0',{}),'0');
+  assert.equal(validation.normalizeOption(key,'7',{'payment_setting.compliance_confirmed':'true','payment_setting.compliance_terms_version':'v1'}),'7');
+ }
+});

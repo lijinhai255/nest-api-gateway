@@ -87,7 +87,7 @@ export class UsersController {
    */
   @Post('user')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Create an ordinary user with zero quota (root only); delegated admins return 501' })
+  @ApiOperation({ summary: 'Create an ordinary user with atomic configured signup credit (root only); delegated admins return 501' })
   @ApiBody({ schema: { ...userForm, required: ['username', 'password'] } })
   @ApiResponse({ status: 200, schema: userResponse })
   async create(@Req() req: Request, @Body() body: unknown) { return { success: true, message: '', data: await this.users.create(req, body) }; }

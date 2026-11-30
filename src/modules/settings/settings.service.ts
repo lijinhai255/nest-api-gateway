@@ -109,7 +109,7 @@ export class SettingsService {
    system_name:options.SystemName,logo:options.Logo,version:'0.3.0-compat-preview',start_time:Math.floor(Date.now()/1000-process.uptime()),
    footer_html:options.Footer+(process.env.PUBLIC_FOOTER_HTML??''),server_address:options.ServerAddress,
    password_login_enabled:bool('PasswordLoginEnabled'),password_login_encryption_enabled:false,
-   register_enabled:bool('RegisterEnabled')&&options.TurnstileCheckEnabled!=='true'&&['QuotaForNewUser','QuotaForInviter','QuotaForInvitee'].every(key=>Number(options[key]??0)===0)&&!['1','true','TRUE','True','t','T'].includes(process.env.GENERATE_DEFAULT_TOKEN??'false'),password_register_enabled:bool('PasswordRegisterEnabled'),email_verification:bool('EmailVerificationEnabled'),oauth_register_enabled:false,
+   register_enabled:bool('RegisterEnabled')&&options.TurnstileCheckEnabled!=='true'&&!['1','true','TRUE','True','t','T'].includes(process.env.GENERATE_DEFAULT_TOKEN??'false'),password_register_enabled:bool('PasswordRegisterEnabled'),email_verification:bool('EmailVerificationEnabled'),oauth_register_enabled:false,
    github_oauth:false,discord_oauth:false,oidc_enabled:false,linuxdo_oauth:false,telegram_oauth:false,wechat_login:false,passkey_login:false,turnstile_check:false,custom_oauth_providers:[],
    demo_site_enabled:false,self_use_mode_enabled:bool('SelfUseModeEnabled'),
    api_info_enabled:bool('console_setting.api_info_enabled'),announcements_enabled:bool('console_setting.announcements_enabled'),faq_enabled:bool('console_setting.faq_enabled'),uptime_kuma_enabled:false,

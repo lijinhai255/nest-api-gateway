@@ -81,7 +81,8 @@ export function normalizeOption(key:string,input:unknown,options:Record<string,s
   if(['SMTPPort','log_setting.max_range_days','MinTopUp','QuotaForNewUser','QuotaForInviter','QuotaForInvitee'].includes(key)){
     const number=Number(value);if(!/^[+-]?\d+$/u.test(value)||!Number.isSafeInteger(number)||number<(['SMTPPort','log_setting.max_range_days','MinTopUp'].includes(key)?1:0)||key==='SMTPPort'&&number>65535)throw new BadRequestException('Invalid integer setting');
     value=String(number);
-    if(['QuotaForNewUser','QuotaForInviter','QuotaForInvitee'].includes(key)&&number!==0)throw new NotImplementedException('Automatic signup and referral rewards are not implemented');
+    // 两种邀请奖励沿用Go启用门控；基础注册额度独立，不要求支付声明。
+    if(['QuotaForInviter','QuotaForInvitee'].includes(key)&&number>0&&(options['payment_setting.compliance_confirmed']!=='true'||options['payment_setting.compliance_terms_version']!=='v1'))throw new BadRequestException('Invitation rewards require current payment compliance confirmation');
   }
   if(['USDExchangeRate','Price','general_setting.custom_currency_exchange_rate'].includes(key)){const number=Number(value);if(!value.trim()||!Number.isFinite(number)||number<=0)throw new BadRequestException('Exchange rate must be positive');}
   if(key==='EmailProvider'&&!['smtp','resend'].includes(value))throw new BadRequestException('Unknown email provider');

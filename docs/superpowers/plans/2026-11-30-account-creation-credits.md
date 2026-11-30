@@ -47,3 +47,6 @@ Root下一批：App/index/Entity注册、WalletTransaction actor_kind/creation_i
 验证全部使用远程专属`nest-creation-credits-review`容器与`nest-gateway-verification:current-deps-20261130`镜像、临时verification-pg随机schema。未访问Go库，不发送邮件/支付/厂商请求；HTTP验证码只替换外部投递边界，生成/HMAC/事务消费使用真实代码。
 
 新增金融12子测试+HTTP7子测试，与旧recovery12和zero奖励8及父套件汇总43/43通过。另兼容性56/56通过。自有Entity仅fixture显式注册、验证Repository映射，不冒充Root index已接线。022只用于合成schema，真实业务库/历史导入不重发额度。
+
+
+Root整合：b97feb99冻结完成实体/钱包关系、设置gate及公开能力声明；206单测、8契约、305真实PG/HTTP及5启动检查全绿。独立审查旧021历史升级后不补发，22/22通过，未发现阻塞项。默认Key/Root setup保持独立后续片，不包含在本次声明。

@@ -26,9 +26,9 @@ NestJS 12 / TypeORM 1.1.3 / TypeScript ESM / Node.js 24 实现的 AI 网关兼�
 | 导出 | 与Go列表共享筛选/身份投影，逐行NDJSON、完成标记、每用户PG锁、只读cursor、背压/中断与故障清理 |
 | 文档 | 实际控制器生成的Swagger与OpenAPI；路由审计区分路径存在和业务验收 |
 
-**全量迁移仍在进行，本分支尚不能替换Go全部业务。** 完整委派权限、OAuth/Passkey、在线支付/订阅/自动奖励、其他厂商、多模态/Responses/Realtime、其余插件宿主及审计/清理等仍按[总计划](docs/superpowers/plans/2026-11-30-go-nest-full-parity.md)推进。不支持的分支明确失败，不将下载/编译过的插件冒充可执行厂商。独立Worker默认只初始化；显式 `TASK_WORKER_ENABLED=true` 才消费新任务，历史导入不会生成job或重新执行。通用Compose用 `--profile worker` 启用。
+**全量迁移仍在进行，本分支尚不能替换Go全部业务。** 完整委派权限、OAuth/Passkey、在线支付/订阅、其他厂商、多模态/Responses/Realtime、其余插件宿主及审计/清理等仍按[总计划](docs/superpowers/plans/2026-11-30-go-nest-full-parity.md)推进。不支持的分支明确失败，不将下载/编译过的插件冒充可执行厂商。独立Worker默认只初始化；显式 `TASK_WORKER_ENABLED=true` 才消费新任务，历史导入不会生成job或重新执行。通用Compose用 `--profile worker` 启用。
 
-实际Go快照在独立对照库中保留2用户、5渠道、13令牌、356日志、13历史任务、39用量聚合和31性能桶；所有38张源表另加密存档。原Go库、旧Nest库均保留，导入不重扣款、不激活原会话。线上部署进度和验证范围见[迁移基线](docs/compatibility/baseline.md)。
+实际Go快照在独立对照库中保留2用户、5渠道、13令牌、356日志、13历史任务、39用量聚合和31性能桶；所有38张源表另加密存档。注册与邀请奖励在代码中已接入Billing原子收据，历史导入不重发。原Go库、旧Nest库均保留，导入不重扣款、不激活原会话。线上部署进度和验证范围见[迁移基线](docs/compatibility/baseline.md)。
 
 数据库字段与接口契约见 [兼容范围](docs/compatibility.md)，安全边界见 [认证说明](docs/auth-security.md)，协作规范见 [AGENTS.md](AGENTS.md)。
 
@@ -189,4 +189,4 @@ npm test
 npm run smoke
 ```
 
-数据库集成与smoke始终使用独立随机schema，不向Go生产库测试写入。邮件TLS单测需要测试机的openssl CLI；生产运行不依赖该命令。完整候选02bda2ba已通过205单测、8静态路由契约、279PG/HTTP集成及5启动烟测，真实厂商/SMTP/支付验收范围见[验证记录](docs/verification.md)。
+数据库集成与smoke始终使用独立随机schema，不向Go生产库测试写入。邮件TLS单测需要测试机的openssl CLI；生产运行不依赖该命令。完整候选b97feb99（含022创建奖励根装配）已通过206单测、8静态路由契约、305PG/HTTP集成及5启动烟测，真实厂商/SMTP/支付验收范围见[验证记录](docs/verification.md)。

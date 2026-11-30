@@ -21,7 +21,7 @@ export const LedgerEntity = new EntitySchema<Record<string, unknown>>({ name: 'B
 /** UsageLogEntity 只关联真实 users/ledger FK，不让渠道或 Key 删除带走日志。 */
 export const UsageLogEntity = new EntitySchema<Record<string, unknown>>({ name: 'UsageLog', tableName: 'usage_logs', columns: {
   id: bigintColumn({ primary: true, generated: 'increment' }), request_id: { type: 'uuid', unique: true, nullable: true }, user_id: bigintColumn(),
-  /** 非聊天钱包信用事件的独立引用；仅type1日志允许，无虚构request/ledger。 */
+  /** 非聊天钱包信用事件的独立引用；type1钱包及type4创建奖励允许，无虚构request/ledger。 */
   wallet_transaction_id: { type: 'uuid', nullable: true, unique: true },
   token_id: bigintColumn({ nullable: true }), channel: bigintColumn(), model_name: { type: 'text' }, type: { type: 'integer' }, quota: bigintColumn(),
   prompt_tokens: { type: 'integer' }, completion_tokens: { type: 'integer' }, use_time: { type: 'double precision' }, is_stream: { type: 'boolean' },

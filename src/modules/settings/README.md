@@ -4,7 +4,7 @@
 
 更新使用 GO_OPTIONS_LOCK → 当前 actor/session 或 PAT 行锁，设置变更与只含键名的安全审计在同一事务提交。root 被降权/停用、凭证失效或审计插入失败时无部分写入。`GET` 的 ETag 可作为可选 `if_version`，陈旧版本返回409；旧前端不传版本仍可使用。PAT 需要精确 option:read/write，不能执行支付声明；通用 PUT 也不能直接改写声明字段、request plugin instances 或 Passkey 域配置。
 
-当前白名单支持公开站点内容/协议、登录与注册邮件策略、SMTP/Resend、可用组及倍率、价格、展示币种、console API/公告/FAQ、导航、日志范围、支付金额展示与渠道自动禁用策略。未知选项明确501；可变账务单位、非零注册/邀请自动奖励、实际监控源尚未实现。配置储存不表示支付商、OAuth、Passkey、监控等宿主已实现，公开 status 对这些能力保持关闭。
+当前白名单支持公开站点内容/协议、登录与注册邮件策略、SMTP/Resend、可用组及倍率、价格、展示币种、console API/公告/FAQ、导航、日志范围、支付金额展示与渠道自动禁用策略。未知选项明确501；注册/邀请奖励已接同事务Billing；正邀请金额仅在当前v1声明已确认时允许启用。可变账务单位及实际监控源尚未实现。配置储存不表示支付商、OAuth、Passkey、监控等宿主已实现，公开 status 对这些能力保持关闭。
 
 `/api/status` 实时读取公开白名单，console 数据为原 Go 数组而不是 JSON 字符串，公告按发布时间降序。Notice/About/HomePageContent/legal 两项提供 Go 弱 ETag、no-cache、Vary 与304。部署署名追加在 Footer 后，不返回 SMTP/Resend 凭证。
 
