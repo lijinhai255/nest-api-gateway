@@ -17,6 +17,26 @@ import { redeemWalletCredit, transferAffiliateCredit } from './wallet-accounting
 /** 已校验的上游 token 用量；只接受完整、非负安全整数。 */
 export interface TokenUsage extends PricingUsage {}
 
+/** 已鉴权编排在请求admission时冻结的非秘密显示身份，不读取HTTP body中的同名字段。 */
+export interface LogIdentity {
+  /** admission时真实用户名；非空标记此行具有新live快照。 */ source_username:string;
+  /** admission时API Key名称；Playground或真实空名称均为''，不能回退后来的Key名。 */ source_token_name:string;
+}
+
+/**
+ * 仅复制内部admission的两个显示字段，防止调用方随后修改对象或夹带凭证元数据。
+ * @param value 内部鉴权编排的名字；旧调用的DB锁内fallback也用此校验。
+ * @returns 独立的非空用户名/可空令牌名快照，不执行数据库操作。
+ * @throws 名称类型、长度或NUL非法时拒绝，不能把损坏元数据当legacy空快照。
+ */
+function copyLogIdentity(value:unknown):LogIdentity {
+  if(!value||typeof value!=='object'||Array.isArray(value))throw new BadRequestException('Invalid admitted log identity');
+  // names只从既定两个属性取值，未知字段永不写入账本或日志。
+  const names=value as Record<string,unknown>;
+  if(typeof names.source_username!=='string'||!names.source_username||names.source_username.length>256||names.source_username.includes('\0')||typeof names.source_token_name!=='string'||names.source_token_name.length>256||names.source_token_name.includes('\0'))throw new BadRequestException('Invalid admitted log identity');
+  return{source_username:names.source_username,source_token_name:names.source_token_name};
+}
+
 /** Relay 在出站前提交的额度预留参数。 */
 export interface ReservationInput {
   /** 已认证的真实用户主键。 */
@@ -39,6 +59,8 @@ export interface ReservationInput {
   groupName?: string;
   /** 是否为流式请求，用于用量日志展示。 */
   stream: boolean;
+  /** 内部鉴权编排的admission名字；旧直接调用省略时在额度锁内读取DB当前名称。 */
+  logIdentity?:LogIdentity;
 }
 
 /** 任务宿主提供固定请求UUID，允许与job写入共享事务；不接受客户端任意价格。 */
@@ -89,6 +111,9 @@ export class BillingService {
   /** @param input 已由文本/任务入口区分的预留。 @param suppliedClient 同一宿主事务，省略自行开事务。 @param taskRequestId 任务稳定UUID；文本由服务端随机生成。 @returns 一次原子预留结果。 */
   private async reserveRecord(input:ReservationInput,suppliedClient?:SqlTransaction,taskRequestId?:string):Promise<{requestId:string}>{
     integer(input.amount, 0, 0);
+    // admitted在任何异步等待前克隆；旧调用省略时稍后在原额度锁内读取DB名称。
+    const admitted=input.logIdentity===undefined?undefined:copyLogIdentity(input.logIdentity);
+    if(input.keyId===undefined&&admitted?.source_token_name)throw new BadRequestException('Playground log identity cannot name an API key');
     // snapshot/groupName在等待事务前完成独立克隆，调用方后续修改不能改变这笔价格。
     const snapshot=input.priceSnapshot===undefined?undefined:JSON.parse(JSON.stringify(input.priceSnapshot))as PriceSnapshot;
     const groupName=input.groupName??snapshot?.group??'default';
@@ -123,20 +148,25 @@ export class BillingService {
         }
       }
       // user 在整个预算检查和扣减期间持有行锁，串行化同用户并发请求。
-      const user = (await client.query('SELECT quota,status FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [input.userId])).rows[0];
+      const user = (await client.query('SELECT username,quota,status FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [input.userId])).rows[0];
       if (!user || user.status !== 1) throw new HttpException('User unavailable', 403);
       if (Number(user.quota) < input.amount) throw new HttpException('Insufficient quota for request budget', 402);
+      // tokenName只有通过相同额度/归属/状态检查的Key能提供，Playground保持空字符串。
+      let tokenName:unknown='';
       if (input.keyId !== undefined) {
         // key 同时检查数据库当前状态，防止鉴权后被禁用或删除的令牌继续出站。
         const key = (await client.query('SELECT * FROM api_keys WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL FOR UPDATE', [input.keyId, input.userId])).rows[0];
         if (!key || key.status !== 1 || (Number(key.expired_time) !== -1 && Number(key.expired_time) <= Date.now() / 1000)) throw new HttpException('API key unavailable', 401);
         if (!key.unlimited_quota && Number(key.remain_quota) < input.amount) throw new HttpException('Insufficient API key quota for request budget', 402);
+        tokenName=key.name;
         await client.query('UPDATE api_keys SET remain_quota=CASE WHEN unlimited_quota THEN remain_quota ELSE remain_quota-$1 END,accessed_time=$2 WHERE id=$3', [input.amount, Math.floor(Date.now() / 1000), input.keyId]);
       }
       await client.query('UPDATE users SET quota=quota-$1 WHERE id=$2', [input.amount, input.userId]);
       // requestId 只在提交预留时产生；数据库唯一约束防止同请求重复入账。
       const requestId = taskRequestId??randomUUID();
-      await client.query("INSERT INTO billing_ledger(request_id,user_id,key_id,channel_id,model_name,state,reserved,input_rate,output_rate,is_stream,price_snapshot,group_name) VALUES($1,$2,$3,$4,$5,'reserved',$6,$7,$8,$9,$10::jsonb,$11)", [requestId, input.userId, input.keyId ?? null, input.channelId, input.model, input.amount, inputRate, outputRate, input.stream, snapshot?JSON.stringify(snapshot):null, groupName]);
+      // logIdentity仅在reserved阶段暂存usage；首次结束同事务转入日志两列，不提前制造占位日志。
+      const logIdentity=admitted??copyLogIdentity({source_username:user.username,source_token_name:tokenName});
+      await client.query("INSERT INTO billing_ledger(request_id,user_id,key_id,channel_id,model_name,state,reserved,input_rate,output_rate,is_stream,price_snapshot,group_name,usage) VALUES($1,$2,$3,$4,$5,'reserved',$6,$7,$8,$9,$10::jsonb,$11,$12::jsonb)", [requestId, input.userId, input.keyId ?? null, input.channelId, input.model, input.amount, inputRate, outputRate, input.stream, snapshot?JSON.stringify(snapshot):null, groupName,JSON.stringify({log_identity:logIdentity})]);
       return { requestId };
     };
     return this.transaction(suppliedClient,work);
@@ -264,11 +294,13 @@ export class BillingService {
       if(reconciliationLog){try{const parsed:unknown=JSON.parse(String(reconciliationLog.other));if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))existingOther=parsed as Record<string,unknown>;}catch{/* 损坏展示元数据不改变冻结价格或退款依据。 */}}
       const other={...existingOther,...priceDetails,...(taskMode?{is_task:true,usage_facts:taskFacts??null}:{}),...(evidence?{task_reconciliation:evidence}:{}),usage:meteredUsage??null,...(price?{model_ratio:Number(price.modelRatio),completion_ratio:Number(price.completionRatio),cache_ratio:Number(price.cacheRatio),cache_creation_ratio:Number(price.createCacheRatio),group_ratio:Number(price.groupRatio),model_price:price.modelPrice===undefined?undefined:Number(price.modelPrice),use_price:price.mode==='fixed',billing_mode:price.mode==='expression'?'tiered_expr':price.mode==='legacy'?'legacy':'ratio',price_version:price.configuredVersion}:{billing_mode:'legacy'}),cache_tokens:meteredUsage?.cache_read_input_tokens??meteredUsage?.prompt_tokens_details?.cached_tokens??0,cache_creation_tokens:meteredUsage?.cache_creation_input_tokens??Math.max(meteredUsage?.prompt_tokens_details?.cache_creation_tokens??0,meteredUsage?.prompt_tokens_details?.cache_write_tokens??0,meteredUsage?.prompt_tokens_details?.cached_creation_tokens??0,meteredUsage?.prompt_tokens_details?.cache_creation_input_tokens??0),cache_creation_5m_tokens:meteredUsage?.cache_creation?.ephemeral_5m_input_tokens??meteredUsage?.claude_cache_creation_5_m_tokens??0,cache_creation_1h_tokens:meteredUsage?.cache_creation?.ephemeral_1h_input_tokens??meteredUsage?.claude_cache_creation_1_h_tokens??0};
       const ledgerUsage=taskMode?taskFacts||evidence?{kind:'task',facts:taskFacts??null,...(evidence?{terminal_evidence:evidence}:{})}:null:meteredUsage??null;
+      // frozen仅存在于新reserved账本；首次INSERT后名字由日志持久保存，后续pending/reconcile不覆盖。
+      const frozen=(entry.usage as {log_identity?:unknown}|null)?.log_identity,logIdentity=frozen===undefined?undefined:copyLogIdentity(frozen);
       await client.query('UPDATE billing_ledger SET state=$1,quota=$2,finalized_at=now(),usage=$4::jsonb WHERE request_id=$3', [state, charge, requestId, ledgerUsage?JSON.stringify(ledgerUsage):null]);
       // logParams在首次终结INSERT、可信对账UPDATE间共用，原id/created_at/性能采样保持不变。
       const logParams=[requestId, entry.user_id, entry.key_id, entry.channel_id, entry.model_name, state === 'settled' ? 2 : 5, charge, meteredUsage?.prompt_tokens??0, meteredUsage?.completion_tokens??0, Number.isFinite(elapsedMs)?Math.max(0, elapsedMs) / 1000:0, entry.is_stream, state === 'pending' ? pendingReason : state === 'refunded' ? 'Upstream request failed; reservation refunded' : '',entry.group_name,JSON.stringify(other)];
       if(evidence)await client.query('UPDATE usage_logs SET user_id=$2,token_id=$3,channel=$4,model_name=$5,type=$6,quota=$7,prompt_tokens=$8,completion_tokens=$9,use_time=$10,is_stream=$11,content=$12,group_name=$13,other=$14 WHERE request_id=$1',logParams);
-      else await client.query('INSERT INTO usage_logs(request_id,user_id,token_id,channel,model_name,type,quota,prompt_tokens,completion_tokens,use_time,is_stream,content,group_name,other) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)',logParams);
+      else await client.query('INSERT INTO usage_logs(request_id,user_id,token_id,channel,model_name,type,quota,prompt_tokens,completion_tokens,use_time,is_stream,content,group_name,other,source_username,source_token_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)',[...logParams,logIdentity?.source_username??'',logIdentity?.source_token_name??'']);
       return { state, quota: charge };
     };
     return this.transaction(suppliedClient,work);

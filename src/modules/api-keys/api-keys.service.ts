@@ -176,15 +176,15 @@ export class ApiKeysService {
    * 校验模型入口 Bearer，明确拒绝管理端会话与不带 sk- 前缀的输入。
    * @param req 模型调用的原始 HTTP 请求。
    * @param model 请求体中的确切模型名；仅内部模型列表使用空字符串跳过单模型检查，调用方必须过滤 allowedModels。
-   * @returns 用户白名单、令牌 ID 和 default 组，供 Relay/Billing 继续处理。
+   * @returns 用户白名单、令牌ID、非秘密keyName及实际组；keyName供内部admission日志快照，不是凭证。
    * @throws UnauthorizedException 凭证、令牌状态、用户状态或期限失效时抛出 401。
    * @throws ForbiddenException 模型不在限制集合内时抛出 403。
    */
-  async authenticate(req: Request, model: string): Promise<{ user: GatewayUser; keyId: number; group: string; allowedModels?: string[] }> {
+  async authenticate(req: Request, model: string): Promise<{ user: GatewayUser; keyId: number; keyName:string; group: string; allowedModels?: string[] }> {
     const authorization = req.headers.authorization;
     if (!authorization || !/^Bearer sk-(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9]{48})$/u.test(authorization)) throw new UnauthorizedException('Invalid API key');
     // 使用 JOIN 和显式别名，避免令牌 id/status/used_quota 覆盖用户白名单字段。
-    const result = await this.database.query('SELECT u.*,k.id AS api_key_id,k.group_name AS api_key_group,k.model_limits_enabled AS api_key_limits_enabled,k.model_limits AS api_key_limits,k.allow_ips AS api_key_ips,k.auto_groups AS api_key_auto_groups FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.key_hash=$1 AND k.status=1 AND k.deleted_at IS NULL AND u.status=1 AND u.deleted_at IS NULL AND (k.expired_time=-1 OR k.expired_time>$2)', [keyHash(authorization.slice(7)), Math.floor(Date.now() / 1000)]);
+    const result = await this.database.query('SELECT u.*,k.id AS api_key_id,k.name AS api_key_name,k.group_name AS api_key_group,k.model_limits_enabled AS api_key_limits_enabled,k.model_limits AS api_key_limits,k.allow_ips AS api_key_ips,k.auto_groups AS api_key_auto_groups FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.key_hash=$1 AND k.status=1 AND k.deleted_at IS NULL AND u.status=1 AND u.deleted_at IS NULL AND (k.expired_time=-1 OR k.expired_time>$2)', [keyHash(authorization.slice(7)), Math.floor(Date.now() / 1000)]);
     const row = result.rows[0];
     if (!row) throw new UnauthorizedException('Invalid API key');
     if (row.api_key_ips || row.api_key_auto_groups || row.api_key_group === 'auto') throw new NotImplementedException('Imported IP/automatic-group routing policies are not implemented');
@@ -196,6 +196,8 @@ export class ApiKeysService {
     if (model !== '' && allowedModels && !allowedModels.includes(model)) throw new ForbiddenException('Model not allowed by API key');
     const keyId = Number(row.api_key_id);
     if (!Number.isSafeInteger(keyId) || keyId < 1) throw new Error('Unsafe API key id');
-    return { user: this.auth.serializeUser(row), keyId, group: effectiveGroup, ...(allowedModels ? { allowedModels } : {}) };
+    // keyName来自同一次认证SELECT的显示名，绝不读取凭证密文或从请求体取值。
+    const keyName=row.api_key_name;if(typeof keyName!=='string')throw new Error('API key name unavailable');
+    return { user: this.auth.serializeUser(row), keyId, keyName, group: effectiveGroup, ...(allowedModels ? { allowedModels } : {}) };
   }
 }
