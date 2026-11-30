@@ -4,7 +4,7 @@ root 已批准此切片，不额外请求用户确认。范围为新 plugins/req
 
 先实现可独立验收的插件管理与任务历史，再实现有界执行/请求处理/持久作业。所有Go内置源码原样保留并附AGPL来源说明；工厂目录与数据库override分层，持久化版本不可被同key/version不同hash覆盖。选项仅承诺实际执行能力；尚未实现host能力明确不可用。
 
-执行器选 quickjs-emscripten 0.32.0，在独立Node子进程运行QuickJS WASM。插件不存在Node对象/模块加载/环境/任意网络能力，32MiB JS堆、256KiB栈、500ms计算中断、父进程5s总期限、最大4MiB输入/输出。父进程只接收JSON，不接受插件改变可执行路径/参数/环境。初始HTTP能力关闭，后续由显式主机白名单和摘要校验的host接口提供，不借node:vm隔离。
+执行器选 quickjs-emscripten 0.32.0，在独立Node子进程运行QuickJS WASM。插件不存在Node对象/模块加载/环境/任意网络能力，32MiB JS堆、256KiB栈、500ms计算中断、父进程5s总期限、最大12MiB输入/4MiB输出。父进程只接收JSON，不接受插件改变可执行路径/参数/环境。初始HTTP能力关闭，后续由显式主机白名单和摘要校验的host接口提供，不借node:vm隔离。
 
 管理接口与Go对应：root管理 `/api/plugin/task` CRUD/versions/activate/status/dryrun/icon/runtime/marketplace；管理员可读 `/api/task_plugin_options` 与实例绑定列表；实例保存及dryrun要求root。保存instance采用整个有序列表，配置加密保管，普通管理员不读取config。插件停用/删除检查启用渠道与进行中任务引用；force/cascade必须真实处理，不能忽略选项。
 

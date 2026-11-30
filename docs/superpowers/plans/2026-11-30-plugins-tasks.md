@@ -30,10 +30,10 @@ Files: src/modules/plugins/**, src/modules/task-runtime/task-history*, database/
 
 Files: src/modules/request-processing/**, src/modules/plugins/runtime/**, test/unit/plugin-isolation.test.mjs, test/integration/request-processing.test.mjs.
 
-- [ ] 先写三种原始builtin hooks和无限循环/环境/导入逃逸的失败测试。
-- [ ] 实现必要utils、schema默认值/验证、JSON效果验证、有序dryrun/作用域/回复投影。
-- [ ] instance加密持久化，普通admin不可见config；dryrun不联网不扣费。
-- [ ] 导出真实relay处理接口给root，列明格式/流式/host能力缺口，提交。
+- [x] 先写三种原始builtin hooks和无限循环/环境/导入逃逸的失败测试。
+- [x] 实现必要utils、schema默认值/验证、JSON效果验证、有序dryrun/作用域/回复投影。
+- [x] instance加密持久化，普通admin不可见config；dryrun不联网不扣费。
+- [x] 导出真实relay处理接口给root，列明格式/流式/host能力缺口，提交。
 
 ### Task 3: Durable execution jobs
 
