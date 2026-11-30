@@ -1,0 +1,33 @@
+src/infrastructure/database/go-snapshot-importer.ts
+  s_e6eaad37b04dd0::t_b7f208c3df4b7f 11,134,144,149,262-276,294,310,313,344-365
+scripts/migrate-go-snapshot.mjs
+  s_e6eaad37b04dd0::t_b7f208c3df4b7f 8,20
+test/integration/go-import.test.mjs
+  s_862e82700784cc::t_364ef4a1e0ba42 116
+  s_e6eaad37b04dd0::t_227934665f2ab5 106-115
+  s_e6eaad37b04dd0::t_56ef3577b2da3d 22,67-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9caf845f7ed69a5831f4639744e76ecc7f9516c3",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
