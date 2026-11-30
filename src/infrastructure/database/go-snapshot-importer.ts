@@ -8,7 +8,7 @@ export type GoSnapshot = Record<string, Record<string, unknown>[]>;
 /** Comparison 只报告表/字段名，不能包含来源凭证或口令派生值。 */
 export interface Comparison { /** 全部比较通过时为true。 */ ok: boolean; /** 脱敏差异定位。 */ differences: string[] }
 /** InsertTable 只允许编译期已知的迁移目标，源文件不能控制SQL标识符。 */
-type InsertTable = 'users' | 'channels' | 'api_keys' | 'usage_logs' | 'go_quota_data' | 'go_perf_metrics' | 'models' | 'vendors' | 'prefill_groups' | 'task_history';
+type InsertTable = 'users' | 'channels' | 'api_keys' | 'usage_logs' | 'go_quota_data' | 'go_perf_metrics' | 'models' | 'vendors' | 'prefill_groups' | 'task_history' | 'redemptions' | 'top_ups';
 
 /**
  * 读取来源安全整数，拒绝JSON精度丢失，不做四舍五入或静默钳位。
@@ -76,6 +76,26 @@ function timestamp(seconds: number): string {
   return date.toISOString();
 }
 
+/**
+ * 将来源float64序列化值和PG NUMERIC转为无指数、无冗余零的十进制文本，比较时不再转回浮点数。
+ * @param value 已验证非负有限的来源money，或PG返回的精确NUMERIC文本。
+ * @returns 金额的规范十进制；9.9900与9.99等价，更低有效位差异仍可检测。
+ * @throws 损坏数值文本或异常指数拒绝比较，调用方只返回脱敏字段差异。
+ */
+function canonicalMoney(value: unknown): string {
+  // matched保留十进制整数、小数与可选指数，既不接受NaN/Infinity也不接受隐式对象转换。
+  const matched = typeof value === 'number' || typeof value === 'string' ? /^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/iu.exec(String(value)) : null;
+  if (!matched) throw new Error('Invalid money representation');
+  // fraction/digits/scale分别为原小数、完整数字和十进制移动位数，来源float64指数绝对值至多324。
+  const fraction = matched[2] ?? '', digits = matched[1] + fraction, scale = fraction.length - Number(matched[3] ?? 0);
+  if (!Number.isSafeInteger(scale) || Math.abs(Number(matched[3] ?? 0)) > 1000) throw new Error('Invalid money exponent');
+  // plain展开指数后只删除无意义前导/末尾零；不会四舍五入任何有效数字。
+  let plain = scale <= 0 ? digits + '0'.repeat(-scale) : scale >= digits.length ? `0.${'0'.repeat(scale - digits.length)}${digits}` : `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
+  plain = plain.replace(/^0+(?=\d)/u, '');
+  if (plain.includes('.')) plain = plain.replace(/0+$/u, '').replace(/\.$/u, '');
+  return plain;
+}
+
 /** 原子导入Go快照：只写空目标库，历史日志不产生新预留、扣款或有效旧会话。 */
 export class GoSnapshotImporter {
   /**
@@ -130,8 +150,8 @@ export class GoSnapshotImporter {
     const counts = Object.fromEntries(Object.entries(source).map(([table, rows]) => [table, rows.length]));
     return this.database.transaction(async (client) => {
       await client.query('SELECT pg_advisory_xact_lock(739201002)');
-      await client.query('LOCK TABLE users,channels,api_keys,usage_logs,gateway_settings IN EXCLUSIVE MODE');
-      for (const table of ['users', 'channels', 'api_keys', 'usage_logs', 'billing_ledger', 'auth_sessions', 'gateway_settings', 'go_source_rows', 'go_imports', 'go_quota_data', 'go_perf_metrics', 'models', 'vendors', 'prefill_groups', 'task_history']) {
+      await client.query('LOCK TABLE users,channels,api_keys,usage_logs,gateway_settings,redemptions,top_ups,wallet_transactions IN EXCLUSIVE MODE');
+      for (const table of ['users', 'channels', 'api_keys', 'usage_logs', 'billing_ledger', 'auth_sessions', 'gateway_settings', 'go_source_rows', 'go_imports', 'go_quota_data', 'go_perf_metrics', 'models', 'vendors', 'prefill_groups', 'task_history', 'redemptions', 'top_ups', 'wallet_transactions']) {
         if (Number((await client.query(`SELECT count(*) AS count FROM ${table}`)).rows[0].count)) throw new Error('Go import requires an empty target database');
       }
       for (const row of source.users) await this.insert(client, 'users', this.userRow(row));
@@ -142,11 +162,14 @@ export class GoSnapshotImporter {
       for (const row of source.models ?? []) await this.insert(client, 'models', this.catalogRow('models', row));
       for (const row of source.prefill_groups ?? []) await this.insert(client, 'prefill_groups', this.catalogRow('prefill_groups', row));
       for (const row of source.tasks ?? []) await this.insert(client, 'task_history', this.taskRow(row));
+      // 两类钱包历史仅复制既有状态；不调用Billing或从成功订单/已用兑换码再次增加余额。
+      for (const row of source.redemptions ?? []) await this.insert(client, 'redemptions', this.redemptionRow(row));
+      for (const row of source.top_ups ?? []) await this.insert(client, 'top_ups', this.topUpRow(row));
       for (const row of source.options) await client.query('INSERT INTO gateway_settings(key,value) VALUES($1,$2::jsonb)', [`go.option.${text(row, 'key')}`, JSON.stringify({ ciphertext: this.secrets.encrypt(text(row, 'value')) })]);
       for (const row of source.quota_data) await this.insert(client, 'go_quota_data', this.quotaRow(row));
       for (const row of source.perf_metrics) await this.insert(client, 'go_perf_metrics', this.performanceRow(row));
       for (const [table, rows] of Object.entries(source)) for (let ordinal = 0; ordinal < rows.length; ordinal++) await client.query('INSERT INTO go_source_rows(source_table,ordinal,row_ciphertext) VALUES($1,$2,$3)', [table, ordinal, this.secrets.encrypt(JSON.stringify(rows[ordinal]))]);
-      for (const table of ['users', 'channels', 'api_keys', 'usage_logs', 'models', 'vendors', 'prefill_groups', 'task_history']) await client.query(`SELECT setval(pg_get_serial_sequence('${table}','id'),COALESCE((SELECT max(id) FROM ${table}),1),(SELECT count(*)>0 FROM ${table}))`);
+      for (const table of ['users', 'channels', 'api_keys', 'usage_logs', 'models', 'vendors', 'prefill_groups', 'task_history', 'redemptions', 'top_ups']) await client.query(`SELECT setval(pg_get_serial_sequence('${table}','id'),COALESCE((SELECT max(id) FROM ${table}),1),(SELECT count(*)>0 FROM ${table}))`);
       // comparison 在同一事务连接上读取刚导入的结果，不会漏掉未提交行。
       const comparison = await this.compare(client, source);
       if (!comparison.ok) throw new Error(`Go import verification failed: ${comparison.differences.join('; ')}`);
@@ -275,6 +298,40 @@ export class GoSnapshotImporter {
   }
 
   /**
+   * 保留Go兑换凭证及使用/软删除历史，原始key只进入摘要与密文。
+   * @param source Go redemptions行，Count是请求临时字段，不导入。
+   * @returns 显式目标字段；历史轮次固定0，不产生钱包交易或充值日志。
+   * @throws 非法整数/文本由当前导入事务回滚，不能修剪或替换来源key。
+   */
+  private redemptionRow(source: Record<string, unknown>): Record<string, unknown> {
+    // code保留来源原字符，hash供未来合法enabled码查询，ciphertext仅管理员授权读取。
+    const code = text(source, 'key');
+    if (!code || code.length > 256) throw new Error('Invalid source redemption key');
+    // row只列Go持久字段；历史发行人/使用人0或已删除ID不强制伪造有效账号。
+    const row: Record<string, unknown> = { name: text(source, 'name'), key_hash: keyHash(code), key_ciphertext: this.secrets.encrypt(code), deleted_at: source.deleted_at ?? null, use_generation: 0 };
+    for (const key of ['id', 'user_id', 'quota', 'created_time', 'redeemed_time', 'used_user_id', 'expired_time']) row[key] = number(source, key);
+    row.status = number(source, 'status', 1);
+    return row;
+  }
+
+  /**
+   * 保留Go充值订单原始金额和终态，不重放支付/充值副作用。
+   * @param source Go top_ups行，money按源float64序列化值保留，amount仍为安全整数。
+   * @returns is_historical=true的原订单，旧版本缺省provider保持空字符串。
+   * @throws 非有限/负数money、非法字段或DB约束失败导致整批回滚。
+   */
+  private topUpRow(source: Record<string, unknown>): Record<string, unknown> {
+    // money来自原版实付float64，不是钱包quota；允许小数但不允许非数/无穷或负数。
+    const money = source.money ?? 0;
+    if (typeof money !== 'number' || !Number.isFinite(money) || money < 0) throw new Error('Invalid source top-up money');
+    // row显式保留订单快照，历史owner允许0，不根据success状态发放任何信用额。
+    const row: Record<string, unknown> = { money, is_historical: true };
+    for (const key of ['id', 'user_id', 'amount', 'create_time', 'complete_time']) row[key] = number(source, key);
+    for (const key of ['trade_no', 'payment_method', 'payment_provider', 'status']) row[key] = text(source, key);
+    return row;
+  }
+
+  /**
    * 比较导入后的核心字段、ID集合、凭证和聚合金额，只返回差异字段。
    * @param client 同一事务或已初始化数据库的查询入口。
    * @param source 完整来源快照。
@@ -292,6 +349,7 @@ export class GoSnapshotImporter {
       ['quota_data', 'go_quota_data', (row) => this.quotaRow(row)], ['perf_metrics', 'go_perf_metrics', (row) => this.performanceRow(row)],
       ['models', 'models', (row) => this.catalogRow('models', row)], ['vendors', 'vendors', (row) => this.catalogRow('vendors', row)], ['prefill_groups', 'prefill_groups', (row) => this.catalogRow('prefill_groups', row)],
       ['tasks', 'task_history', (row) => this.taskRow(row)],
+      ['redemptions', 'redemptions', (row) => this.redemptionRow(row)], ['top_ups', 'top_ups', (row) => this.topUpRow(row)],
     ];
     for (const [sourceTable, table, mapper] of mappings) {
       // records 按业务ID关联，缺失和多余ID都算不一致。
@@ -309,6 +367,7 @@ export class GoSnapshotImporter {
             if (column === 'key_ciphertext') equal = this.secrets.decrypt(String(actual[column])) === original.key;
             else if (column === 'private_data_ciphertext') equal = wanted === null ? actual[column] === null : canonical(JSON.parse(this.secrets.decrypt(String(actual[column])))) === canonical(original.private_data);
             else if (actual[column] instanceof Date) equal = typeof wanted === 'string' && (actual[column] as Date).toISOString() === new Date(wanted).toISOString();
+            else if (table === 'top_ups' && column === 'money') equal = canonicalMoney(actual[column]) === canonicalMoney(wanted);
             else if (typeof wanted === 'number') equal = actual[column] !== null && ['string', 'number', 'bigint'].includes(typeof actual[column]) && Number(actual[column]) === wanted;
             else if (['capabilities', 'items', 'properties', 'data'].includes(column)) equal = canonical(actual[column]) === canonical(typeof wanted === 'string' ? JSON.parse(wanted) as unknown : wanted);
             else equal = canonical(actual[column]) === canonical(wanted);
