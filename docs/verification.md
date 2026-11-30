@@ -144,3 +144,6 @@ B综合165、锁事件9与A独立53项通过，原同一P2样本现已GREEN。02
 C用真实U1 HTTP复现GO设置锁等待：旧helper以BEGIN时间判access expiry，返回200并创建用户；修复后相同样本401/0行独立GREEN。B新helper先固定user/credential，保留当前status/deleted/version/scopes和行锁，再用第二条SQL对已锁同一凭证采样DB clock_timestamp，浏览器access/absolute均须有效，PAT0仍永续。只把首次WHERE改clock_timestamp不足：不变user/session/PAT tuple等待的对照版3样本全部真实RED，第二条锁后检查修复。
 
 提交a16f9d6精确3路径；final c991清单逐blob一致、fresh编译及8项PG全绿。关联原Auth/PAT/MFA/会话/创建/人工额度/设置/GitHub125项通过；3个Root fixture因手工tsc未复制既有builtin资产而启动失败，补齐Nest资产后这3套24项全部通过，无业务断言失败，覆盖合计149项。修正早期行锁fixture的QueryRunner返回形状后才记录真实RED，不将fixture异常冒作安全证据。未使用真实用户、厂商或邮件。
+
+
+86ccbef随后已部署，实际复制库金额字段逐字未变、Root旧款receipt0/marker1；026/027 SQL指纹、TEXT/邀请码索引/3条内部seed/0 claims已核验。HTTPS新路由文档、错误state403、原setup形状及两份源码SHA通过；浏览器确认源码两个链接可见并保留原署名。GitHub仍关闭，Worker和原Go正常，详见86发布记录；后续Tools/U1/Auth备注隐私候选不在此镜像。

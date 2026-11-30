@@ -245,7 +245,12 @@ a2ce704提供首次固定100M/Root User/加密模式/持久marker同事务；旧
 
 cc342781的GitHub三intent、完整会话方法事实/首设密码/旧身份迁移/MFA与Billing022创建已完成独立审查；两P2（长显示名、邀请码碰撞）及真实Cookie Path/注册按钮发现已关闭。Root f1ae4c06完整232unit/16contract/468PG与HTTP/5烟测全部绿，未使用真实GitHub、邮件或付费接口。027 U0规则存储/角色合同已随23f5799提交、无外部权限扩大；用户管理U1继续按Go golden实施，后续U2完整委派/状态/删除仍未完成。
 
-进一步U1并发验证发现的actor expiry事务now P2已由a16f9d6关闭：取锁后第二SQL真实DB时钟检查，8精确PG、149关联覆盖和C原真实HTTP复现独立GREEN。原Go仍保留，公开当前为2a400cb，不将本候选当已发布。
+进一步U1并发验证发现的actor expiry事务now P2已由a16f9d6关闭：取锁后第二SQL真实DB时钟检查，8精确PG、149关联覆盖和C原真实HTTP复现独立GREEN。原Go仍保留，候选后已随86ccbef发布，见对应发布记录。
 
 
 OpenAI用户function/structured协议为后续独立切片：工具按次收费宿主、任意RawMessage词法透传仍未完成。候选对正价custom ToolPrice配置须在预留前明确拒绝；会舍入/重排或重复的schema须明确拒绝，不能通过静默改变上游语义冒称完整兼容。
+
+
+### 86ccbef已部署
+
+026/027及a16锁后到期修复已在预览发布，GitHub依源配置关闭。真实财务字段无变化、旧bootstrap0/marker1，迁移指纹、索引、内部seed与源码下载/浏览器页脚验证通过。OpenAI有界工具/structured切片3f98e47已单独提交尚待根整合；U1 Admin普通操作和Auth self备注排除仍独立实现验证，未纳此线上版本。
