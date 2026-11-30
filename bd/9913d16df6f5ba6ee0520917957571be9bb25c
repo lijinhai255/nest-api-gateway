@@ -1,0 +1,27 @@
+test/integration/openai-tool-pricing.test.mjs
+  s_e6eaad37b04dd0::t_47b543f70787f7 9,16,20
+README.md
+  s_e6eaad37b04dd0::t_cf947c62d7d7d8 20
+docs/compatibility/baseline.md
+  s_e6eaad37b04dd0::t_3bdd5eb2d35ef3 19
+docs/superpowers/plans/2026-11-30-go-nest-full-parity.md
+  s_e6eaad37b04dd0::t_9063a485d6836f 94-95,258-262
+docs/superpowers/plans/2026-12-01-openai-tools-structured-output.md
+  s_e6eaad37b04dd0::t_201592d1356c91 109-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bd9913d16df6f5ba6ee0520917957571be9bb25c",
+  "prompts": {},
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
