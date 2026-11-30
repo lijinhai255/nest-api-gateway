@@ -11,9 +11,11 @@ import { BillingModule } from './modules/billing/billing.module.js';
 import { UsageModule } from './modules/usage/usage.module.js';
 import { TasksApiModule } from './modules/tasks/tasks-api.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { StatusModule } from './modules/status/status.controller.js';
+import { CommonModule } from './common/common.module.js';
 
 /** 装配 HTTP API 使用的业务模块，供 main.ts 启动。 */
 @Module({
-  imports: [AppConfigModule, UsersModule, AuthModule, ApiKeysModule, ChannelsModule, ModelsModule, ProvidersModule, RelayModule, BillingModule, UsageModule, TasksApiModule, HealthModule],
+  imports: [AppConfigModule, CommonModule, AuthModule, ModelsModule, UsersModule, ApiKeysModule, ChannelsModule, ProvidersModule, RelayModule, BillingModule, UsageModule, TasksApiModule, HealthModule, StatusModule],
 })
 export class AppModule {}

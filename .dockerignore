@@ -1,0 +1,27 @@
+# 排除本地依赖、构建产物和版本控制元数据。
+node_modules
+dist
+.git
+.gitignore
+coverage
+work
+# 环境文件、证书和密钥不得进入镜像构建上下文。
+.env
+.env.*
+**/.env
+**/.env.*
+*.env
+**/*.env
+*.pem
+*.key
+**/*.pem
+**/*.key
+# 运行镜像不依赖文档、测试样本或本地编辑器文件。
+docs
+test
+scripts
+deploy
+.DS_Store
+*.log
+.vscode
+.idea

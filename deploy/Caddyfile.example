@@ -1,0 +1,15 @@
+# 只将此新增域名块并入现有配置，保留其他站点原样。
+api-docs.allstack.me {
+	# 当前预览使用容器 Caddy：API 须先接入 miaoma-docs_default 网络。
+	reverse_proxy nest-api-gateway-dev-api:3100 {
+		# SSE 尽快刷新，不对聊天 POST 配置重试。
+		flush_interval -1
+	}
+}
+
+# 若 Caddy 改为运行在宿主机，可将上方 upstream 替换为：
+# reverse_proxy 127.0.0.1:3310 {
+#     flush_interval -1
+# }
+# 容器内 127.0.0.1 指向 Caddy 自身，不能用它访问宿主的 3310。
+# API 保留 127.0.0.1:3310:3100 映射供宿主检查；数据库不公开。

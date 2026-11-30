@@ -2,6 +2,9 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module.js';
+import { setupOpenApi } from './openapi.js';
+import { ValidationPipe } from '@nestjs/common';
+import { ApiErrorFilter } from './common/api-error.filter.js';
 
 /**
  * 创建 HTTP API 进程并监听配置地址；启用进程信号触发的优雅关闭。
@@ -19,6 +22,9 @@ async function bootstrap(): Promise<void> {
     throw new Error('PORT must be an integer between 1 and 65535');
   }
   app.enableShutdownHooks();
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+  app.useGlobalFilters(new ApiErrorFilter());
+  setupOpenApi(app);
   await app.listen(port, config.get<string>('HOST') ?? '127.0.0.1');
 }
 

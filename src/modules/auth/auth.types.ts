@@ -1,0 +1,71 @@
+/** 管理端可见用户字段，禁止向此类型加入密码或会话凭证。 */
+export interface GatewayUser {
+  /** 数据库主键，保证为 JS 安全整数。 */
+  id: number;
+  /** 唯一登录名。 */
+  username: string;
+  /** 用户界面显示名称。 */
+  display_name: string;
+  /** 1 普通用户、10 管理员、100 root。 */
+  role: number;
+  /** 1 启用、2 禁用；鉴权每次读取最新值。 */
+  status: number;
+  /** 可用额度整数，500000 单位等于 1 USD。 */
+  quota: number;
+  /** 历史使用额度整数。 */
+  used_quota: number;
+  /** 成功请求累计数量。 */
+  request_count: number;
+  /** API 输出字段，对应 SQL group_name。 */
+  group: string;
+  /** 联系邮箱，不参与当前登录。 */
+  email: string;
+  /** 管理员备注，用于管理端列表。 */
+  remark: string;
+  /** 当前密码已配置，允许前端选择口令验证。 */
+  has_password: boolean;
+  /** 前端展示权限，后端授权仍使用 requireRoot/requireUser。 */
+  permissions: { sidebar_settings: boolean; admin_permissions: Record<string, Record<string, boolean>> };
+}
+
+/** 已验证 Bearer 对应的用户与会话，供业务模块执行授权。 */
+export interface AuthContext {
+  /** 由数据库白名单序列化的当前用户。 */
+  user: GatewayUser;
+  /** 当前有效的服务器会话主键。 */
+  sessionId: string;
+}
+
+/** 前端要求的登录会话展示字段，所有时间均为 Unix 秒。 */
+export interface LoginSession {
+  /** 不可猜测会话标识，不作为独立认证凭证。 */
+  sid: string;
+  /** 表示当前签发的会话。 */
+  current: boolean;
+  /** 当前仅支持 password。 */
+  login_method: string;
+  /** 直接 socket 来源，不信任任意转发头。 */
+  ip: string;
+  /** 浏览器用户代理，限制存储长度。 */
+  user_agent: string;
+  /** 创建时间，Unix 秒。 */
+  created_at: number;
+  /** 上次登录/刷新时间，Unix 秒。 */
+  last_active_at: number;
+  /** 绝对会话过期时间，Unix 秒。 */
+  expires_at: number;
+}
+
+/** 登录/刷新响应中的严格客户端契约。 */
+export interface AuthBundle {
+  /** 仅在返回时出现的随机访问凭证，数据库只保存散列。 */
+  access_token: string;
+  /** 客户端 Authorization 头的协议。 */
+  token_type: 'Bearer';
+  /** 访问凭证到期时间，Unix 秒，最长十分钟。 */
+  access_expires_at: number;
+  /** 当前可见用户资料。 */
+  user: GatewayUser;
+  /** 当前会话展示资料。 */
+  session: LoginSession;
+}

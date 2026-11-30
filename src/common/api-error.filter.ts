@@ -1,0 +1,29 @@
+import { Catch, HttpException, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
+import type { Request, Response } from 'express';
+
+/** 将 HTTP 与数据库异常转换成管理端信封或 OpenAI 错误，不回显内部异常。 */
+@Catch()
+export class ApiErrorFilter implements ExceptionFilter {
+  /**
+   * 统一处理请求失败；流已开始时只结束连接，避免追加无效 JSON。
+   * @param exception 控制器、校验或数据库抛出的错误。
+   * @param host Nest 当前 HTTP 上下文。
+   * @returns 无返回值，写入安全错误响应。
+   */
+  catch(exception: unknown, host: ArgumentsHost): void {
+    // request/response 来自当前 HTTP 适配器，用于区分管理协议与模型协议。
+    const request = host.switchToHttp().getRequest<Request>();
+    const response = host.switchToHttp().getResponse<Response>();
+    if (response.headersSent) { response.end(); return; }
+    // status/details 只允许显式 HTTP 错误对外展示，其他错误统一去敏。
+    let status = exception instanceof HttpException ? exception.getStatus() : 500;
+    let details = exception instanceof HttpException ? exception.getResponse() : { message: 'Internal server error' };
+    if (typeof exception === 'object' && exception && 'code' in exception && exception.code === '23505') { status = 409; details = { message: 'Resource already exists' }; }
+    // message/code 提供前端可展示的错误，不含 SQL、连接字符串或上游原文。
+    const message = typeof details === 'string' ? details : (details as { message?: unknown }).message ?? 'Request failed';
+    const code = typeof details === 'object' && details && 'code' in details ? details.code : status === 501 ? 'FEATURE_NOT_SUPPORTED' : 'REQUEST_FAILED';
+    if (request.path.startsWith('/v1/') || request.path.startsWith('/pg/')) {
+      response.status(status).json({ error: { message: Array.isArray(message) ? message.join('; ') : message, type: 'gateway_error', code } });
+    } else response.status(status).json({ success: false, message, code });
+  }
+}

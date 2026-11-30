@@ -1,0 +1,65 @@
+# 默认创建独立数据库与 API，不复用或改变已有 New API 服务。
+name: nest-api-gateway
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      # 此口令同时写入 DATABASE_URL，使用随机十六进制以避免 URI 特殊字符。
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a nonempty random hexadecimal POSTGRES_PASSWORD}
+      POSTGRES_USER: gateway
+      POSTGRES_DB: gateway
+    volumes:
+      # PostgreSQL 17 数据存放在本 Compose 项目专用卷。
+      - gateway_postgres:/var/lib/postgresql/data
+    healthcheck:
+      # $$ 留给容器内展开，不在 Compose 插值时读取宿主变量。
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    mem_limit: 192m
+    networks: [gateway]
+    # 数据库不发布宿主端口，API 通过内部 DNS 连接。
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: nest-api-gateway:local
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: '3100'
+      DATABASE_URL: postgresql://gateway:${POSTGRES_PASSWORD:?Set a nonempty random hexadecimal POSTGRES_PASSWORD}@postgres:5432/gateway
+      # 主密钥为 64 位十六进制，浏览器来源为单个精确 origin。
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set a 64-character hexadecimal ENCRYPTION_KEY}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set the exact browser PUBLIC_ORIGIN}
+      CHANNEL_ALLOWED_HOSTS: ${CHANNEL_ALLOWED_HOSTS:-api.openai.com}
+      UPSTREAM_TIMEOUT_MS: ${UPSTREAM_TIMEOUT_MS:-60000}
+    ports:
+      # 只允许宿主机和反向代理访问，不直接公开 API。
+      - 127.0.0.1:3310:3100
+    healthcheck:
+      # 仅检查 HTTP 进程存活，不代表数据库、上游或业务就绪。
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3100/health/live',{signal:AbortSignal.timeout(3000)}).then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>{process.exitCode=1})"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    networks: [gateway]
+volumes:
+  gateway_postgres:
+networks:
+  gateway:
+    driver: bridge

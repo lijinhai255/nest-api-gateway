@@ -40,14 +40,26 @@ try {
   assert.deepEqual(await response.json(), { status: 'ok', service: 'gateway-api' });
   console.log('PASS: API bootstrap and GET /health/live');
 
-  // unsupported 确认目录预留的转发模块没有暴露伪造的模型接口。
-  const unsupported = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
+  // specResponse 验证实际 HTTP 暴露的 OpenAPI；specification 是前端/Python 可共享的契约。
+  const specResponse = await fetch(`http://127.0.0.1:${port}/docs-json`);
+  assert.equal(specResponse.status, 200);
+  const specification = await specResponse.json();
+  assert.ok(specification.paths['/health/live'].get.responses['200']);
+  assert.ok(specification.paths['/v1/chat/completions'].post.security.some((entry) => entry['api-key']));
+  // docsResponse 检查交互文档页面随服务一起交付，无需独立第三方站点。
+  const docsResponse = await fetch(`http://127.0.0.1:${port}/docs`);
+  assert.match(await docsResponse.text(), /Swagger UI/);
+  console.log('PASS: live Swagger UI and OpenAPI contract');
+
+  // unauthorized 验证模型接口真实执行鉴权，匿名调用不会被当作演示成功。
+  const unauthorized = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: '{}',
+    body: JSON.stringify({ model: 'unconfigured', messages: [{ role: 'user', content: 'hello' }] }),
   });
-  assert.equal(unsupported.status, 404);
-  console.log('PASS: reserved relay module does not expose a fake model endpoint');
+  assert.equal(unauthorized.status, 401);
+  assert.ok((await unauthorized.json()).error);
+  console.log('PASS: relay rejects unauthenticated requests with OpenAI error format');
 } finally {
   app.kill('SIGTERM');
   await new Promise((resolve) => {

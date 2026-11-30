@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
+import { DatabaseModule } from '../../infrastructure/database/database.module.js';
+import { AuthController } from './auth.controller.js';
+import { AuthService } from './auth.service.js';
 
-/** 管理端登录、会话和权限。API Key 鉴权放在 api-keys，避免混淆管理端会话与调用凭证。 */
-@Module({})
+/** 管理端口令登录、服务器会话和单次敏感操作凭证；API Key 鉴权在 api-keys。 */
+@Module({ imports: [DatabaseModule], controllers: [AuthController], providers: [AuthService], exports: [AuthService] })
 export class AuthModule {}

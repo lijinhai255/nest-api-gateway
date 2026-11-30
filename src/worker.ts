@@ -13,6 +13,8 @@ async function bootstrapWorker(): Promise<void> {
   const app = await NestFactory.createApplicationContext(WorkerModule);
   app.enableShutdownHooks();
   Logger.log('Worker module graph initialized; no queue processors are registered yet.', 'Bootstrap');
+  // 当前没有消费者，显式关闭数据库连接，使初始化验证结束后不保留空闲连接池。
+  await app.close();
 }
 
 // error 来自 Worker 初始化；报告失败后设置非零退出码。
