@@ -250,12 +250,22 @@ export class UsersService {
 
   /**
    * 人工分配额度或启停普通账户；不实现财务账户硬删除/角色委派。
-   * @param req root 认证请求，启停还需精确绑定动作的 proof。
+   * @param req quota允许Admin>=10；启停仍Root并要求精确绑定动作的proof。
    * @param input 目标 ID、action 和额度调整参数。
-   * @returns 提交后的用户资料，额度保证非负且不超安全整数。
-   * @throws 越权/禁用 root 403，额度不足/溢出 400，不支持的动作 501。
+   * @param requestId 服务器新建的Go trace，不作为资金幂等键。
+   * @returns 启停返回用户资料；quota按Go成功无data，钱包允许安全整数范围内债务。
+   * @throws 认证401/403；quota业务错误由Controller转换Go200失败信封，其它动作保留既有错误。
    */
-  async manage(req: Request, input: unknown): Promise<UserRecord> {
+  async manage(req: Request, input: unknown, requestId?:string): Promise<UserRecord|undefined> {
+    // quota分支按Go AdminAuth>=10；其它管理仍保留既有Root/proof合同。
+    if(input && typeof input==='object' && !Array.isArray(input) && (input as Input).action==='add_quota'){
+      const actor=await this.auth.requireUser(req);
+      if(actor.user.role<10)throw new ForbiddenException('Administrator permission required');
+      const body=input as Input;
+      await this.billing.adjustUserWallet({operationId:randomUUID(),userId:body.id as number,actorId:actor.user.id,mode:body.mode as 'add'|'subtract'|'override',value:(body.value===undefined||body.value===null?0:body.value) as number,requestId,authMethod:actor.credentialKind??'session',admissionActor:{username:actor.user.username,role:actor.user.role},authorize:async client=>{await this.auth.assertSecurityActor(client,actor);}});
+      // 已提交成功不再依赖额外查询；用户详情由独立GET读取，不将投影故障误报资金失败。
+      return undefined;
+    }
     // auth 用于禁止禁用当前管理员自己的账户。
     let auth = await this.auth.requireRoot(req);
     const body = object(input);
@@ -278,15 +288,7 @@ export class UsersService {
         if (action === 'disable') await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1', [userId]);
         return this.present(updated.rows[0]!);
       }
-      // mode/value 必须显式提供，BigInt 避免两个安全整数相加时先溢出。
-      const mode = string(body, 'mode');
-      const value = BigInt(integer(body.value));
-      const current = BigInt(String(row.quota));
-      if (!['add', 'subtract', 'override'].includes(mode)) throw new BadRequestException('Invalid quota adjustment mode');
-      const next = mode === 'add' ? current + value : mode === 'subtract' ? current - value : value;
-      if (next < 0n || next > BigInt(Number.MAX_SAFE_INTEGER)) throw new BadRequestException('Quota adjustment exceeds safe balance bounds');
-      const updated = await client.query('UPDATE users SET quota=$2,updated_at=now() WHERE id=$1 RETURNING *', [userId, next.toString()]);
-      return this.present(updated.rows[0]!);
+      throw new BadRequestException('Invalid management action');
     });
   }
 

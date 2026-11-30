@@ -1,3 +1,4 @@
+import { signedWallet } from './signed-wallet.js';
 import { BadRequestException, ConflictException, ForbiddenException, InternalServerErrorException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import type { SecretsService } from '../../common/secrets.service.js';
@@ -134,7 +135,7 @@ export async function applyCreationCredits(database: DatabaseService, input: Acc
   const award = async (owner: Record<string, unknown>, kind: 'signup_credit' | 'invitee_credit' | 'inviter_affiliate_credit', amount: number, key: string): Promise<void> => {
     if (amount === 0) return;
     // eventId唯一关联资金事件与type4日志，不制造聊天request_id。
-    const eventId = randomUUID(), affiliate = kind === 'inviter_affiliate_credit', before = quota(owner.quota), after = affiliate ? before : added(owner.quota, amount);
+    const eventId = randomUUID(), affiliate = kind === 'inviter_affiliate_credit', before = Number(signedWallet(owner.quota)), after = affiliate ? before : Number(signedWallet((signedWallet(owner.quota)+BigInt(amount)).toString()));
     const affBefore = affiliate ? quota(owner.aff_quota) : null, affAfter = affiliate ? added(owner.aff_quota, amount) : null;
     const historyBefore = affiliate ? quota(owner.aff_history_quota) : null, historyAfter = affiliate ? added(owner.aff_history_quota, amount) : null;
     const countBefore = affiliate ? quota(owner.aff_count) : null, countAfter = affiliate ? added(owner.aff_count, 1) : null;

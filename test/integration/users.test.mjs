@@ -119,17 +119,17 @@ test('root user management, quota atomicity, and account security', async (suite
       normal = (await request('/api/user/login', { method: 'POST', body: { username: 'normal', password: changedPassword } })).body.data;
       assert.ok(normal.access_token);
     });
-    await suite.test('quota adjustment atomically prevents concurrent overdraft and unsafe overflow', async () => {
+    await suite.test('quota adjustment atomically permits Go wallet debt and rejects unsafe overflow', async () => {
       const adjust = (mode, value, token = root.access_token) => request('/api/user/manage', { method: 'POST', token, body: { id: userId, action: 'add_quota', mode, value } });
       assert.equal((await adjust('add', 1, normal.access_token)).status, 403);
       assert.equal((await adjust('override', 10)).status, 200);
       const outcomes = await Promise.all([adjust('subtract', 8), adjust('subtract', 8)]);
-      assert.deepEqual(outcomes.map((item) => item.status).sort(), [200, 400]);
-      assert.equal((await request(`/api/user/${userId}`, { token: root.access_token })).body.data.quota, 2);
+      assert.ok(outcomes.every(item=>item.status===200&&item.body.success));
+      assert.equal((await request(`/api/user/${userId}`, { token: root.access_token })).body.data.quota, -6);
       assert.equal((await adjust('override', Number.MAX_SAFE_INTEGER)).status, 200);
-      assert.equal((await adjust('add', 1)).status, 400);
-      assert.equal((await adjust('override', -1)).status, 400);
-      assert.equal((await adjust('override', '10')).status, 400);
+      assert.equal((await adjust('add', 1)).body.success, false);
+      assert.equal((await adjust('override', -1)).body.success, true);
+      assert.equal((await adjust('override', '10')).body.success, false);
       assert.equal((await adjust('override', 0)).status, 200);
     });
     await suite.test('disable requires bound proof and permanently revokes sessions across re-enable', async () => {

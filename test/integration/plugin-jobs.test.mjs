@@ -9,6 +9,7 @@ import { NestFactory } from '@nestjs/core';
 // compiledRoot隔离输出；所有PG写入随机schema，所有HTTP只访问本地非收费协议样本。
 const root = process.env.PLUGINS_TEST_DIST ?? '../../dist';
 const load = (path) => import(`${root}/${path}.js`);
+const { RelayModule } = await load('modules/relay/relay.module');
 const { TaskRuntimeModule } = await load('modules/task-runtime/task-runtime.module');
 const { PluginRegistryService } = await load('modules/plugins/plugin-registry.service');
 const { TaskJobsService } = await load('modules/task-runtime/task-jobs.service');
@@ -20,7 +21,7 @@ const { GO_OPTIONS_LOCK, writeGoOptions } = await load('infrastructure/settings/
 const model = 'doubao-seed3d-2-0-260328';
 const {RuntimePluginSourceModule}=await load('modules/pricing/runtime-plugin-source.module');
 /** 测试实际根适配器，不用独立虚构provider绕过全局开关或源码pin。 */
-class FixtureModule {} Module({imports:[RuntimePluginSourceModule,TaskRuntimeModule]})(FixtureModule);
+class FixtureModule {} Module({imports:[RuntimePluginSourceModule,TaskRuntimeModule,RelayModule]})(FixtureModule);
 /** durable账务、原始插件、真实HTTP、行锁/fencing及对账在一个隔离数据库内验证。 */
 test('durable plugin tasks preserve ownership finance idempotency leases and source pins', async (suite) => {
  const source = process.env.DATABASE_URL; assert.ok(source); const schema = `plugin_job_${randomUUID().replaceAll('-', '')}`; const admin = new Pool({ connectionString: source, max: 1, connectionTimeoutMillis: 5000 }); await admin.query(`CREATE SCHEMA "${schema}"`);
@@ -40,6 +41,19 @@ test('durable plugin tasks preserve ownership finance idempotency leases and sou
   let accepted;
   await suite.test('actual HTTP authentication decode submit poll status and owner isolation', async () => {
    assert.equal((await request('/v1/tasks/seed3d', { token: null, method: 'POST', input: body })).status, 401); const before = await balance(); const id = randomUUID(); const response = await request('/v1/tasks/seed3d', { method: 'POST', input: body, id }); assert.equal(response.status, 200); assert.equal(response.json.status, 'queued'); accepted = { id, taskId: response.json.task_id }; assert.equal(await balance(), before - 175000); assert.equal((await row(id)).state, 'polling'); assert.equal((await request(`/v1/tasks/${accepted.taskId}`, { token: otherKey.token })).status, 404); assert.ok(!JSON.stringify((await request(`/v1/tasks/${accepted.taskId}`)).json).includes('provider-')); await jobs.processOne(id); assert.equal((await row(id)).state, 'succeeded'); assert.equal((await db.query('SELECT 1 FROM usage_logs WHERE request_id=$1', [id])).rowCount, 1); const artifacts = await request(`/v1/tasks/${accepted.taskId}/artifacts`); assert.equal(artifacts.json.artifacts[0].type, 'file'); assert.ok(!JSON.stringify(artifacts).includes('signature=private')); const content = new URL(artifacts.json.artifacts[0].content_url); const contentPath = content.pathname + content.search; const download = await fetch(origin + contentPath); assert.equal(download.status, 200); assert.equal(await download.text(), 'fixture-zip'); await db.query('UPDATE users SET status=2 WHERE id=$1', [owner]); assert.equal((await fetch(origin + contentPath)).status, 404); await db.query('UPDATE users SET status=1 WHERE id=$1', [owner]); assert.equal((await fetch(origin + contentPath.replace('/file/content', '/video/content'))).status, 404);
+  });
+  await suite.test('all normal GET auth gates reject exhausted keys while route-bound artifact capability remains independent',async()=>{
+   const artifacts=await request(`/v1/tasks/${accepted.taskId}/artifacts`),content=new URL(artifacts.json.artifacts[0].content_url);
+   const unsigned=content.pathname,signed=content.pathname+content.search;
+   const beforePosts=posts;
+   for(const keyState of [{status:1,remain:0,expiry:-1},{status:1,remain:100,expiry:0},{status:2,remain:100,expiry:-1}]){
+    await db.query('UPDATE api_keys SET status=$1,remain_quota=$2,expired_time=$3 WHERE id=$4',[keyState.status,keyState.remain,keyState.expiry,key.id]);
+    for(const path of ['/v1/models',`/v1/tasks/${accepted.taskId}`,`/v1/tasks/${accepted.taskId}/artifacts`,`/seed3d/v1/tasks/${accepted.taskId}`])assert.equal((await request(path)).status,401,path);
+    for(const method of ['GET','HEAD'])assert.equal((await fetch(origin+unsigned,{method,headers:{authorization:`Bearer ${key.token}`}})).status,401,method);
+    const capability=await fetch(origin+signed);assert.equal(capability.status,200);assert.equal(await capability.text(),'fixture-zip');
+   }
+   assert.equal(posts,beforePosts);
+   await db.query('UPDATE api_keys SET status=1,remain_quota=100000000,expired_time=-1 WHERE id=$1',[key.id]);
   });
   await suite.test('Seed3D native submit and query execute original presenters with public task identity', async () => {
    const id = randomUUID(); const response = await request('/seed3d/v1/tasks', { method: 'POST', input: body, id }); assert.equal(response.status, 200); assert.match(response.json.id, /^task_/u); assert.equal(response.json.status, 'queued'); assert.ok(!response.json.id.startsWith('provider-')); await jobs.processOne(id); const result = await request(`/seed3d/v1/tasks/${response.json.id}`); assert.equal(result.status, 200); assert.equal(result.json.id, response.json.id); assert.equal(result.json.status, 'succeeded'); assert.equal((await request(`/seed3d/v1/tasks/${response.json.id}`, { token: otherKey.token })).status, 404);
@@ -78,8 +92,8 @@ test('durable plugin tasks preserve ownership finance idempotency leases and sou
   await suite.test('insufficient budget and unsafe channel override reject before network or ledger insertion', async () => {
    const beforePosts = posts; await db.query('UPDATE users SET quota=0 WHERE id=$1', [owner]); const input = submission(); await assert.rejects(jobs.enqueue(input, identity)); assert.equal((await db.query('SELECT 1 FROM billing_ledger WHERE request_id=$1', [input.requestId])).rowCount, 0); assert.equal(posts, beforePosts); await db.query('UPDATE users SET quota=100000000 WHERE id=$1', [owner]); await db.query("UPDATE channels SET payload=jsonb_build_object('header_override',jsonb_build_object('Authorization','untrusted'))"); await assert.rejects(jobs.enqueue(submission(), identity)); assert.equal(posts, beforePosts); await db.query("UPDATE channels SET payload='{}'::jsonb"); process.env.CHANNEL_ALLOWED_HOSTS = 'denied.invalid'; const blocked = submission(); const balanceBefore = await balance(); await assert.rejects(jobs.enqueue(blocked, identity)); assert.equal((await db.query('SELECT 1 FROM billing_ledger WHERE request_id=$1', [blocked.requestId])).rowCount, 0); assert.equal((await db.query('SELECT 1 FROM plugin_jobs WHERE request_id=$1', [blocked.requestId])).rowCount, 0); assert.equal(await balance(), balanceBefore); assert.equal(posts, beforePosts); process.env.CHANNEL_ALLOWED_HOSTS = '127.0.0.1';
   });
-  await suite.test('explicit free task works with zero wallet and key balance and still records a real log', async () => {
-   await db.transaction(async (client) => { await client.query('SELECT pg_advisory_xact_lock($1)', [GO_OPTIONS_LOCK]); await writeGoOptions(client, secrets, { ModelPrice: JSON.stringify({ [model]: 0 }) }); }); await db.query('UPDATE users SET quota=0 WHERE id=$1', [owner]); await db.query('UPDATE api_keys SET remain_quota=0 WHERE id=$1', [key.id]); const input = submission(); await jobs.enqueue(input, identity); await jobs.processOne(input.requestId); await jobs.processOne(input.requestId); assert.equal((await row(input.requestId)).state, 'succeeded'); assert.equal(Number((await row(input.requestId)).quota), 0); assert.equal(await balance(), 0); const log = await db.query('SELECT quota FROM usage_logs WHERE request_id=$1', [input.requestId]); assert.equal(log.rowCount, 1); assert.equal(Number(log.rows[0].quota), 0);
+  await suite.test('explicit FreeModel task works with zero wallet and unlimited Key and still records a real log', async () => {
+   await db.transaction(async (client) => { await client.query('SELECT pg_advisory_xact_lock($1)', [GO_OPTIONS_LOCK]); await writeGoOptions(client, secrets, { ModelPrice: JSON.stringify({ [model]: 0 }), 'quota_setting.enable_free_model_pre_consume':'false' }); }); await db.query('UPDATE users SET quota=0 WHERE id=$1', [owner]); await db.query('UPDATE api_keys SET remain_quota=0,unlimited_quota=true WHERE id=$1', [key.id]); const input = submission(); await jobs.enqueue(input, identity); await jobs.processOne(input.requestId); await jobs.processOne(input.requestId); assert.equal((await row(input.requestId)).state, 'succeeded'); assert.equal(Number((await row(input.requestId)).quota), 0); assert.equal(await balance(), 0); const log = await db.query('SELECT quota FROM usage_logs WHERE request_id=$1', [input.requestId]); assert.equal(log.rowCount, 1); assert.equal(Number(log.rows[0].quota), 0);
   });
 
  } finally { heldSubmit?.(); heldPoll?.(); await app.close(); await new Promise((resolve) => provider.close(resolve)); process.env.DATABASE_URL = source; if (originalHosts === undefined) delete process.env.CHANNEL_ALLOWED_HOSTS; else process.env.CHANNEL_ALLOWED_HOSTS = originalHosts; if (originalArtifacts === undefined) delete process.env.TASK_ARTIFACT_ALLOWED_HOSTS; else process.env.TASK_ARTIFACT_ALLOWED_HOSTS = originalArtifacts; await admin.query(`DROP SCHEMA "${schema}" CASCADE`); await admin.end(); }

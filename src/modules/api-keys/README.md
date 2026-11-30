@@ -25,3 +25,6 @@ IP清洗/匹配复现Go `model/token.go:GetIpLimits` 与 `common/ip.go:IsIpInCID
 专属验证：`test/unit/api-key-network-policy.test.mjs` 与 `test/integration/api-key-network-policy.test.mjs`；后者以真实HTTP、随机PG schema、原始Seed3D decoder及合成上游验证IP/代理边界、模型pin、拒绝前无账务/上游副作用，以及既有任务读取语义。
 
 具体组/可计费pin专属验证：`test/unit/api-key-project-policy.test.mjs`、`test/integration/api-key-project-policy.test.mjs`。真实HTTP/PG覆盖价格存在性、组继承/撤权、选择器与SDK列表别名、精确pin、权限缩小、用户/组/渠道行锁竞态；所有上游均为样本，不发真实付费请求。
+
+
+025补齐普通TokenAuth：模型列表、既有任务GET/native status及无签名产物请求同样要求status=1、expiry=-1或expiry>=当前整秒，以及unlimited或remain_quota>0。到期/耗尽普通认证采用条件UPDATE标记3/4，失败标记不放行；discovery同条件拒绝但不写状态。authenticate第三内部参数readonly仅供原Go专用只读合同，允许3/4和过期，但仍拒显式禁用、已删除或禁用owner及未授权IP；现有模型/任务路由全部保持默认normal，不将GET一概放宽。签名产物capability使用独立route/owner校验，不被Key额度规则误伤。该helper不宣称尚未注册的/api/usage/token或/api/log/token已实现。

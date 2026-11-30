@@ -1,3 +1,4 @@
+import { goPriceAdmission } from './pricing.admission.js';
 import { HttpException } from '@nestjs/common';
 import { add, decimal, multiply, quota, MAX_REQUEST_QUOTA, type Decimal } from './pricing.decimal.js';
 import { describePricing, pricingMaps, validatePricing } from './pricing.config.js';
@@ -72,6 +73,7 @@ export function snapshotFromOptions(options:Record<string,string>,model:string,g
   else if(!Object.hasOwn(values,'ModelRatio')){
     throw new HttpException('Model pricing is not configured',503);
   }
+  snapshot.admission=goPriceAdmission(options,snapshot);
   return Object.freeze(snapshot);
 }
 /** @param amount 已校验token数。 @param rate 精确倍率。 @returns 未舍入额度分数。 */

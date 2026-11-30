@@ -1,3 +1,4 @@
+import { signedWallet } from './signed-wallet.js';
 import {BadRequestException}from'@nestjs/common';
 import {randomUUID}from'node:crypto';
 import {integer}from'../../common/input.js';
@@ -9,8 +10,8 @@ import {requirePaymentCompliance}from'../wallet/wallet.policy.js';
 const MAX_BALANCE=BigInt(Number.MAX_SAFE_INTEGER);
 /** @param before 锁定后的PG BIGINT余额。 @param amount 正安全整数增量。 @returns 精确的新余额；超界返回业务400且由调用方回滚。 */
 function creditedBalance(before:unknown,amount:number):number {
- const balance=BigInt(String(before)),after=balance+BigInt(amount);
- if(balance<0n||after>MAX_BALANCE)throw new BadRequestException('Wallet quota limit exceeded');
+ const balance=signedWallet(before),after=balance+BigInt(amount);
+ if(after>MAX_BALANCE)throw new BadRequestException('Wallet quota limit exceeded');
  return Number(after);
 }
 /**
@@ -36,7 +37,9 @@ export async function redeemWalletCredit(database:DatabaseService,userId:number,
    const amount=integer(Number(code.quota),0,1),after=creditedBalance(user.quota,amount),transactionId=randomUUID(),now=Math.floor(Date.now()/1000);
    const consumed=await client.query('UPDATE redemptions SET status=3,redeemed_time=$1,used_user_id=$2 WHERE id=$3 AND status=1 AND use_generation=$4 AND deleted_at IS NULL',[now,userId,code.id,code.use_generation]);
    if(consumed.rowCount!==1)throw new Error('Voucher state changed');
-   await client.query('UPDATE users SET quota=$1,updated_at=now()WHERE id=$2',[after,userId]);
+   // 必须验证实际写入，不让触发器抑制/改写余额后仍消耗兑换码并创建信用事件。
+   const persisted=await client.query('UPDATE users SET quota=$1,updated_at=now()WHERE id=$2 RETURNING quota',[after,userId]);
+   if(persisted.rowCount!==1||persisted.rows.length!==1||signedWallet(persisted.rows[0]!.quota)!==BigInt(after))throw new Error('Wallet credit was not applied');
    await client.query("INSERT INTO wallet_transactions(id,user_id,actor_id,kind,amount,balance_before,balance_after,redemption_id,redemption_generation)VALUES($1,$2,$2,'redemption',$3,$4,$5,$6,$7)",[transactionId,userId,amount,user.quota,after,code.id,code.use_generation]);
    // Go RecordLog(typeTopup)的quota字段本来为0，实际信用额由钱包事件和说明保留。
    const other=JSON.stringify({wallet_transaction_id:transactionId,credit_quota:amount,redemption_id:Number(code.id)});
@@ -64,7 +67,9 @@ export async function transferAffiliateCredit(database:DatabaseService,userId:nu
   if(!user||user.status!==1||user.deleted_at)throw new BadRequestException('Wallet owner unavailable');
   const affiliate=BigInt(String(user.aff_quota)),afterAffiliate=affiliate-BigInt(amount),after=creditedBalance(user.quota,amount),transactionId=randomUUID();
   if(afterAffiliate<0n)throw new BadRequestException('Invitation quota is insufficient');
-  await client.query('UPDATE users SET quota=$1,aff_quota=$2,updated_at=now()WHERE id=$3',[after,afterAffiliate.toString(),userId]);
+  // 两种资产的实际RETURNING必须同时守恒，失败交同一事务撤销全部转入。
+  const persisted=await client.query('UPDATE users SET quota=$1,aff_quota=$2,updated_at=now()WHERE id=$3 RETURNING quota,aff_quota',[after,afterAffiliate.toString(),userId]);
+  if(persisted.rowCount!==1||persisted.rows.length!==1||signedWallet(persisted.rows[0]!.quota)!==BigInt(after)||String(persisted.rows[0]!.aff_quota)!==afterAffiliate.toString())throw new BadRequestException('Wallet transfer was not applied');
   await client.query("INSERT INTO wallet_transactions(id,user_id,actor_id,kind,amount,balance_before,balance_after,affiliate_before,affiliate_after)VALUES($1,$2,$2,'affiliate_transfer',$3,$4,$5,$6,$7)",[transactionId,userId,amount,user.quota,after,user.aff_quota,afterAffiliate.toString()]);
  });
 }

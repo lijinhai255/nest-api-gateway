@@ -135,9 +135,9 @@ test('API key management and relay authentication are isolated by owner and cred
       await request('/api/token?status_only=true', { method: 'PUT', token: root.access_token, body: { id: keyId, status: 1 } });
       await database.query('UPDATE api_keys SET expired_time=$1 WHERE id=$2', [Math.floor(Date.now() / 1000) - 1, keyId]);
       await assert.rejects(() => authenticate(`sk-${rawKey}`), (error) => error.getStatus() === 401);
-      await database.query('UPDATE api_keys SET expired_time=-1 WHERE id=$1', [keyId]);
+      await database.query('UPDATE api_keys SET expired_time=-1,status=1 WHERE id=$1', [keyId]);
       await database.query('UPDATE users SET status=2 WHERE id=$1', [root.user.id]);
-      await assert.rejects(() => authenticate(`sk-${rawKey}`), (error) => error.getStatus() === 401);
+      await assert.rejects(() => authenticate(`sk-${rawKey}`), (error) => error.getStatus() === 403);
       await database.query('UPDATE users SET status=1 WHERE id=$1', [root.user.id]);
       await assert.rejects(() => authenticate(`sk-${rawKey}`, 'model-alpha-extra'), (error) => error.getStatus() === 403);
     });

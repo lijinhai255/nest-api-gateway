@@ -17,15 +17,15 @@ test('billing freezes Go prices, free requests and complete metering facts',asyn
     const options={ModelRatio:'{"fixture":1}',CompletionRatio:'{"fixture":1}',CacheRatio:'{"fixture":0.1}',CreateCacheRatio:'{"fixture":1.25}',GroupRatio:'{"discount":0.5}'};
     const input={userId,keyId,channelId:7,model:'fixture',stream:false};
     const balance=async()=>{const user=(await database.query('SELECT quota,used_quota,request_count FROM users WHERE id=$1',[userId])).rows[0];return Object.fromEntries(Object.entries(user).map(([k,v])=>[k,Number(v)]));};
-    await suite.test('zero price succeeds with zero balances and still records one real request',async()=>{
-      await database.query('UPDATE users SET quota=0 WHERE id=$1',[userId]);await database.query('UPDATE api_keys SET remain_quota=0 WHERE id=$1',[keyId]);
-      const priceSnapshot=snapshotFromOptions({...options,ModelPrice:'{"fixture":0}'},'fixture','discount');
+    await suite.test('true FreeModel succeeds with zero wallet and an unlimited key and still records one real request',async()=>{
+      await database.query('UPDATE users SET quota=0 WHERE id=$1',[userId]);await database.query('UPDATE api_keys SET remain_quota=0,unlimited_quota=true WHERE id=$1',[keyId]);
+      const priceSnapshot=snapshotFromOptions({...options,ModelPrice:'{"fixture":0}','quota_setting.enable_free_model_pre_consume':'false'},'fixture','discount');
       const {requestId}=await billing.reserve({...input,amount:0,priceSnapshot,groupName:'discount'});
       assert.deepEqual(await billing.finalize(requestId,'success',{prompt_tokens:8,completion_tokens:2,total_tokens:10},12),{state:'settled',quota:0});
       assert.deepEqual(await balance(),{quota:0,used_quota:0,request_count:1});
       const row=(await database.query('SELECT group_name,other FROM usage_logs WHERE request_id=$1',[requestId])).rows[0];assert.equal(row.group_name,'discount');assert.equal(JSON.parse(row.other).usage.total_tokens,10);
       await assert.rejects(billing.reserve({...input,amount:1,inputRate:1,outputRate:1}),error=>error.getStatus()===402);
-      await database.query('UPDATE users SET quota=1000000 WHERE id=$1',[userId]);await database.query('UPDATE api_keys SET remain_quota=1000000 WHERE id=$1',[keyId]);
+      await database.query('UPDATE users SET quota=1000000 WHERE id=$1',[userId]);await database.query('UPDATE api_keys SET remain_quota=1000000,unlimited_quota=false WHERE id=$1',[keyId]);
     });
     await suite.test('cached fractional charge uses immutable ledger snapshot and carries group/counters',async()=>{
       const priceSnapshot={...snapshotFromOptions(options,'fixture','discount')};

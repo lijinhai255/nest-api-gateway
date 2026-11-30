@@ -75,9 +75,9 @@ test('task billing is atomic with job writes, idempotent and snapshot-metered',a
    const reservation=input(quote);await billing.reserveTask(reservation);assert.deepEqual(await billing.finalizeTask(reservation.requestId,'success',{seconds:5},10),{state:'settled',quota:25000});
    const exceeded=input(quote);await billing.reserveTask(exceeded);assert.equal((await billing.finalizeTask(exceeded.requestId,'success',{seconds:11},10)).state,'pending');assert.equal((await db.query('SELECT usage FROM billing_ledger WHERE request_id=$1',[exceeded.requestId])).rows[0].usage.facts.seconds,11);
   });
-  await suite.test('free task records zero with zero wallet/key balances and text API cannot consume task snapshots',async()=>{
-   await db.query('UPDATE users SET quota=0 WHERE id=$1',[userId]);await db.query('UPDATE api_keys SET remain_quota=0 WHERE id=$1',[keyId]);
-   const free=input(fixed(0));await billing.reserveTask(free);assert.deepEqual(await billing.finalizeTask(free.requestId,'success',undefined,1),{state:'settled',quota:0});assert.equal(await balance(),0);
+  await suite.test('true FreeModel task records zero with zero wallet and unlimited key and text API cannot consume task snapshots',async()=>{
+   await db.query('UPDATE users SET quota=0 WHERE id=$1',[userId]);await db.query('UPDATE api_keys SET remain_quota=0,unlimited_quota=true WHERE id=$1',[keyId]);
+   const free=input(quoteTaskFromOptions({ModelPrice:'{"fixture":0}','quota_setting.enable_free_model_pre_consume':'false'},quoteInput,plugin));await billing.reserveTask(free);assert.deepEqual(await billing.finalizeTask(free.requestId,'success',undefined,1),{state:'settled',quota:0});assert.equal(await balance(),0);
    await assert.rejects(billing.reserve({...free,stream:false}));await assert.rejects(billing.finalize(free.requestId,'success',{prompt_tokens:1,completion_tokens:1},1));
   });
  }finally{await db.onModuleDestroy();process.env.DATABASE_URL=original;await admin.query(`DROP SCHEMA "${schema}"CASCADE`);await admin.end();}

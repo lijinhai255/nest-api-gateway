@@ -13,3 +13,6 @@
 来源：原仓库 `QuantumNous/new-api`，本地提交 `f7561205e2b0da1ce72b885cd917b8baf07ffac0`。静态默认由 `setting/ratio_setting` 提取；`expression/{parser,runtime,types}.ts` 保留原前端实现和版权头；公开 golden `test/fixtures/pricing/frontend_simulation.json` 来源 `pkg/billingexpr/testdata`。许可见同目录 `UPSTREAM-LICENSE.txt`（AGPL-3.0-or-later）。没有复制私有快照或任何凭证。
 
 请求字符串仅允许在预留前折叠成布尔或数值定价事实；不能安全折叠的param/header字符串依赖会在出站前拒绝，避免把原始提示词或请求头写进账务快照。纯Nest旧预览库的整数扩展价优先于内置默认；导入Go或保存Go定价后不允许这种回退。
+
+
+025将Go免费准入单独冻结到priceSnapshot.admission。quota_setting.enable_free_model_pre_consume默认true：即使报价0，也要求wallet>0。设置false后fixed/ratio只有对应模型价或组倍率为零才为FreeModel，可跳过钱包检查并保留负余额；expression只有组倍率为零才是FreeModel，表达式算出零不等于免费准入。Key的正常TokenAuth仍独立要求正余额或unlimited。legacy预览保持独立兼容，不能用预算0推断Go免费。任务quote复用最终模式的同一准入快照，已预留请求不按后来的设置重新分类。

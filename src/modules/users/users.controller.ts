@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { ManualQuotaError } from '../billing/manual-quota.types.js';
 import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
@@ -6,7 +8,7 @@ import { AuthService } from '../auth/auth.service.js';
 import { UsersService } from './users.service.js';
 
 /** userFields 是前端真实 User 对象白名单，额度均为安全整数。 */
-const userFields = { id: { type: 'integer' as const }, username: { type: 'string' as const }, display_name: { type: 'string' as const }, role: { type: 'integer' as const }, status: { type: 'integer' as const }, quota: { type: 'integer' as const, minimum: 0, maximum: Number.MAX_SAFE_INTEGER }, used_quota: { type: 'integer' as const }, request_count: { type: 'integer' as const }, group: { type: 'string' as const, maxLength: 64 }, email: { type: 'string' as const }, remark: { type: 'string' as const } };
+const userFields = { id: { type: 'integer' as const }, username: { type: 'string' as const }, display_name: { type: 'string' as const }, role: { type: 'integer' as const }, status: { type: 'integer' as const }, quota: { type: 'integer' as const, minimum: -Number.MAX_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }, used_quota: { type: 'integer' as const }, request_count: { type: 'integer' as const }, group: { type: 'string' as const, maxLength: 64 }, email: { type: 'string' as const }, remark: { type: 'string' as const } };
 /** userResponse 描述已实现的单用户成功信封。 */
 const userResponse = { type: 'object' as const, properties: { success: { type: 'boolean' as const }, message: { type: 'string' as const }, data: { type: 'object' as const, properties: userFields } } };
 /** pageResponse 描述列表与搜索共同使用的真实分页信封。 */
@@ -113,10 +115,15 @@ export class UsersController {
    */
   @Post('user/manage')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Atomically adjust quota, or enable/disable a user with step-up proof' })
-  @ApiBody({ schema: { type: 'object', required: ['id', 'action'], properties: { id: { type: 'integer', minimum: 1 }, action: { type: 'string', enum: ['add_quota', 'enable', 'disable'] }, mode: { type: 'string', enum: ['add', 'subtract', 'override'] }, value: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } } } })
-  @ApiResponse({ status: 200, schema: userResponse })
-  async manage(@Req() req: Request, @Body() body: unknown) { return { success: true, message: '', data: await this.users.manage(req, body) }; }
+  @ApiOperation({ summary: 'Admin (role >=10) adjusts signed wallet quota without proof; root enable/disable still needs proof' })
+  @ApiBody({ schema: { type: 'object', required: ['id', 'action'], properties: { id: { type: 'integer', minimum: 1 }, action: { type: 'string', enum: ['add_quota', 'enable', 'disable'] }, mode: { type: 'string', enum: ['add', 'subtract', 'override'] }, value: { type: 'integer', minimum: -Number.MAX_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER } } } })
+  @ApiResponse({ status: 200, schema: {oneOf:[userResponse,{type:'object',required:['success','message'],properties:{success:{type:'boolean'},message:{type:'string'}},description:'Go quota branch: business failure is HTTP200 success=false; successful quota change has no data.'}]}})
+  async manage(@Req() req: Request, @Body() body: unknown, @Res({passthrough:true}) response:Response) {
+    // Go RequestId由服务器生成，客户端同名header不是幂等键。
+    const requestId=randomUUID();response.setHeader('X-Oneapi-Request-Id',requestId);
+    try{const data=await this.users.manage(req,body,requestId);return{success:true,message:'',...(data===undefined?{}:{data})};}
+    catch(error){if(error instanceof ManualQuotaError)return{success:false,message:error.message};throw error;}
+  }
 
   /**
    * 查询唯一已实现分组。

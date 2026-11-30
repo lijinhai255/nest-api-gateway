@@ -1,3 +1,6 @@
+import { adjustManualQuota } from './manual-quota-accounting.js';
+import { validatePriceAdmission } from '../pricing/pricing.admission.js';
+import type { ManualQuotaInput, ManualQuotaReceipt } from './manual-quota.types.js';
 import { Injectable, HttpException, BadRequestException, ConflictException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
@@ -83,6 +86,9 @@ export class BillingService {
    */
   constructor(private readonly database: DatabaseService) {}
 
+  /** @param input 已验证的服务端人工调整。 @returns 强原子journal；后提交展示失败不撤销成功资金。 */
+  adjustUserWallet(input:ManualQuotaInput):Promise<ManualQuotaReceipt>{return adjustManualQuota(this.database,input);}
+
   /** @param input 首次新Root身份，不接受客户端金额。 @param client 已持设置/setup锁的同池活动事务。 @returns 原始固定100M收据；重试不重新授额，无注册奖励/日志/defaultKey副作用。 */
   bootstrapRootCredits(input: RootBootstrapInput, client: SqlTransaction): Promise<RootBootstrapReceipt> { return bootstrapRootCredit(this.database, input, client); }
 
@@ -138,6 +144,7 @@ export class BillingService {
         if(typeof rate!=='string')throw new BadRequestException('Invalid price snapshot');decimal(rate);
       }
       if(snapshot.mode==='fixed')decimal(snapshot.modelPrice??'');
+      validatePriceAdmission(snapshot);
       if(snapshot.mode==='legacy'){integer(snapshot.legacyInputRate,0,0,1000000);integer(snapshot.legacyOutputRate,0,0,1000000);}
       if(snapshot.mode==='expression'){
         const compiled=compileBillingExpression(snapshot.expression??'',snapshot.expressionBound===true);
@@ -163,13 +170,18 @@ export class BillingService {
       // user 在整个预算检查和扣减期间持有行锁，串行化同用户并发请求。
       const user = (await client.query('SELECT username,quota,status FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [input.userId])).rows[0];
       if (!user || user.status !== 1) throw new HttpException('User unavailable', 403);
-      if (Number(user.quota) < input.amount) throw new HttpException('Insufficient quota for request budget', 402);
+      // Go真正FreeModel才跳过钱包检查；默认预耗策略即使预算0也要求正余额。
+      const freeModel=snapshot?.admission?.source==='go'&&snapshot.admission.freeModel===true;
+      const requirePositive=snapshot?.mode!==undefined&&snapshot.mode!=='legacy'&&!freeModel;
+      if(freeModel&&input.amount!==0)throw new BadRequestException('Free model cannot reserve a positive budget');
+      if (!freeModel && (requirePositive&&Number(user.quota)<=0 || Number(user.quota)<input.amount)) throw new HttpException('Insufficient quota for request budget', 402);
       // tokenName只有通过相同额度/归属/状态检查的Key能提供，Playground保持空字符串。
       let tokenName:unknown='';
       if (input.keyId !== undefined) {
         // key 同时检查数据库当前状态，防止鉴权后被禁用或删除的令牌继续出站。
         const key = (await client.query('SELECT * FROM api_keys WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL FOR UPDATE', [input.keyId, input.userId])).rows[0];
-        if (!key || key.status !== 1 || (Number(key.expired_time) !== -1 && Number(key.expired_time) <= Date.now() / 1000)) throw new HttpException('API key unavailable', 401);
+        if (!key || key.status !== 1 || (Number(key.expired_time) !== -1 && Number(key.expired_time) < Math.floor(Date.now() / 1000))) throw new HttpException('API key unavailable', 401);
+        if (!key.unlimited_quota && Number(key.remain_quota)<=0) throw new HttpException('API key unavailable',401);
         if (!key.unlimited_quota && Number(key.remain_quota) < input.amount) throw new HttpException('Insufficient API key quota for request budget', 402);
         tokenName=key.name;
         await client.query('UPDATE api_keys SET remain_quota=CASE WHEN unlimited_quota THEN remain_quota ELSE remain_quota-$1 END,accessed_time=$2 WHERE id=$3', [input.amount, Math.floor(Date.now() / 1000), input.keyId]);
@@ -289,7 +301,7 @@ export class BillingService {
         const refund = Number(entry.reserved) - charge;
         // totals 包含所有即将累加的额度/计数，不允许数据库 CHECK 使终结反复回滚。
         const totals = [Number(user.quota) + refund, Number(user.used_quota) + charge, Number(user.request_count) + (state === 'settled' ? 1 : 0), ...(key ? [Number(key.used_quota) + charge, Number(key.remain_quota) + (key.unlimited_quota ? 0 : refund)] : [])];
-        if (!totals.every((value) => Number.isSafeInteger(value) && value >= 0)) {
+        if (!Number.isSafeInteger(totals[0]) || totals[0]! < -Number.MAX_SAFE_INTEGER || !totals.slice(1).every((value) => Number.isSafeInteger(value) && value >= 0)) {
           state = 'pending'; charge = 0;
           pendingReason = `Balance changed during request; ${entry.reserved} quota units reserved pending reconciliation`;
         }

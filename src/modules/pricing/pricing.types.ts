@@ -21,10 +21,18 @@ export interface PricingUsage {
   /** 省略为OpenAI总量语义；anthropic表示输入总量排除缓存。 */
   usage_semantic?: 'openai'|'anthropic';
 }
+/** 仅由服务端价格快照冻结的准入政策，不能把零预算视作免费。 */
+export interface PriceAdmission {
+  /** legacy仅用于早期整数价预览兼容，Go价格必须显式go。 */ source:'go'|'legacy';
+  /** Go默认true，即使费用零也检查正钱包。 */ freeModelPreConsume:boolean;
+  /** Go真实FreeModel分支；表达式仅groupRatio零可成为true。 */ freeModel:boolean;
+  /** true要求钱包严格大于0，false仅真实FreeModel或legacy。 */ requirePositiveWallet:boolean;
+}
 /** 一次请求的不可变计价快照；只保存必要计价事实，不保存完整提示词/请求头。 */
 export interface PriceSnapshot {
   /** 快照协议版本与对外模型名，用于账本反序列化。 */
   schema: 1; model: string;
+  /** 新请求冻结免费准入；旧账本无字段不影响既有结算。 */ admission?:PriceAdmission;
   /** 文本省略等同text；异步任务必须显式task，避免混用不同用量尺度。 */
   kind?:'text'|'task';
   /** 实际路由组与用户所属组；组倍率在预留时冻结。 */

@@ -1,6 +1,6 @@
 # 用户管理
 
-当前只允许 root（role=100）管理普通用户（role=1）。普通用户可通过 AuthModule 的 GET `/api/user/self` 读取自己的资料，本模块 PUT `/api/user/self` 更新语言/侧栏与非敏感资料；其余管理入口在服务端调用 `requireRoot`。
+当前只允许 root（role=100）管理普通用户（role=1）。普通用户可通过 AuthModule 的 GET `/api/user/self` 读取自己的资料，本模块 PUT `/api/user/self` 更新语言/侧栏与非敏感资料；除人工额度分支允许Go AdminAuth（role>=10）外，其余管理入口在服务端调用 `requireRoot`。
 
 已实现：
 
@@ -8,7 +8,7 @@
 - `GET /api/user/:id`：白名单用户资料，BIGINT 输出转换为安全整数。
 - `POST /api/user/`：创建真实可登录的普通用户，初始额度零，口令 15–128 字符且使用 AuthService 的 scrypt 派生。
 - `PUT /api/user/`：更新登录名、显示名、邮箱、备注；非空新口令必须消费 `admin.user.update` / `{user_id}` 单次 proof，提交新口令时撤销该用户全部管理端会话。空口令表示保留旧口令。
-- `POST /api/user/manage`：人工 add/subtract/override 额度，事务行锁与 BigInt 运算防止并发负数/溢出；enable/disable 必须消费 `admin.user.manage` / `{user_id,action}` proof，禁用时永久撤销全部会话，重新启用不会恢复旧会话。
+- `POST /api/user/manage`：人工 add/subtract/override 额度，由Billing稳定锁顺序与BigInt运算维护有符号安全钱包，允许减到负数；enable/disable 必须消费 `admin.user.manage` / `{user_id,action}` proof，禁用时永久撤销全部会话，重新启用不会恢复旧会话。
 - `GET /api/group/`：返回现有非软删用户与渠道中的显式分组。
 - `GET /api/authz/catalog`：当前 root/user 角色基线，未声明委派资源。
 
@@ -25,3 +25,6 @@ PUT `/api/user/self` 仅接受language、sidebar_modules、display_name、userna
 通知发送、PUT `/api/user/setting` 的完整通知/账务/IP偏好执行、注册仍未实现；自助敏感密码轮换和普通账号软注销已由Security切片A实现，需对应proof，root不能注销。来源deleted_at通过ORM deleteDate与原始SQL双层过滤；现有root管理密码修改仍需proof并撤销会话。
 
 root更新导入的非default用户资料时可原样保留group；显式改组仍501，不静默忽略。新建用户的非default分组分配尚未放开。
+
+
+025人工额度分支不要求step-up proof：root可修改自己或任意目标，其余管理员只能修改严格低于自己的角色。停用目标允许调整，软删目标不允许。add/subtract必须正数，override接受零、负数及相同值；业务失败沿用Go HTTP200 success=false，认证失败仍401/403。每次HTTP请求创建不同资金操作UUID；客户端重复提交不会被猜测为重试，内部同UUID只能精确重放原收据。只有users.quota改变，used/Key/affiliate计数不改。PUT资料接口不会直接写钱包。详见Billing的SIGNED_WALLET.md。

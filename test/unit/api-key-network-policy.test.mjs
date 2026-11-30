@@ -26,7 +26,7 @@ test('IP policy matches Go IPv4 IPv6 CIDR mapped addresses and fail-closed inval
 /** Go区分无法解析客户端与已解析但未授权；两者均403，后者保留access_denied。 */
 test('API key IP errors distinguish unresolved clients from a denied parsed address',async()=>{
  const {ApiKeysService}=await import(`${root}/modules/api-keys/api-keys.service.js`);
- const keys=new ApiKeysService({query:async()=>({rows:[{api_key_ips:'192.0.2.1'}]})},{},{});
+ const keys=new ApiKeysService({query:async()=>({rows:[{api_key_ips:'192.0.2.1',api_key_status:1,api_key_expiry:-1,api_key_remaining:'1',api_key_unlimited:false,status:1}]})},{},{});
  const req=ip=>({ip,headers:{authorization:'Bearer sk-'+'a'.repeat(43)}});
  await assert.rejects(keys.authenticate(req('not-an-ip'),''),error=>error.getStatus()===403&&error.getResponse().message==='Unable to resolve the client IP address');
  await assert.rejects(keys.authenticate(req('198.51.100.1'),''),error=>error.getStatus()===403&&error.getResponse().message==="Your IP address is not on this token's allowlist"&&error.getResponse().code==='access_denied');

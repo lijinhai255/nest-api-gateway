@@ -262,23 +262,43 @@ export class ApiKeysService {
   /**
    * 校验模型入口 Bearer，明确拒绝管理端会话与不带 sk- 前缀的输入。
    * @param req 模型调用的原始 HTTP 请求。
+   * @param flavor normal为模型/GET并CAS过期耗尽状态，discovery同样拒绝但不改状态，readonly仅原Go专用只读入口。
    * @param model 确切路由模型；列表/既有任务读取用空串跳过单模型检查，任务提交先以空串认证再assertModel解码结果。
    * @returns 用户白名单、令牌ID、非秘密keyName及实际组；keyName供内部admission日志快照，不是凭证。
    * @throws UnauthorizedException 凭证、令牌状态、用户状态或期限失效时抛出 401。
    * @throws ForbiddenException IP未授权/无法解析、模型违反默认pin或允许集合时抛出 403。
    */
-  async authenticate(req: Request, model: string): Promise<ApiKeyIdentity> {
+  async authenticate(req: Request, model: string, flavor:'normal'|'discovery'|'readonly'='normal'): Promise<ApiKeyIdentity> {
     const authorization = req.headers.authorization;
     if (!authorization || !/^Bearer sk-(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9]{48})$/u.test(authorization)) throw new UnauthorizedException('Invalid API key');
     // 使用 JOIN 和显式别名，避免令牌 id/status/used_quota 覆盖用户白名单字段。
-    const result = await this.database.query('SELECT u.*,k.id AS api_key_id,k.name AS api_key_name,k.group_name AS api_key_group,k.model_limits_enabled AS api_key_limits_enabled,k.model_limits AS api_key_limits,k.allow_ips AS api_key_ips,k.default_model AS api_key_default_model,k.auto_groups AS api_key_auto_groups FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.key_hash=$1 AND k.status=1 AND k.deleted_at IS NULL AND u.status=1 AND u.deleted_at IS NULL AND (k.expired_time=-1 OR k.expired_time>$2)', [keyHash(authorization.slice(7)), Math.floor(Date.now() / 1000)]);
+    const result = await this.database.query('SELECT u.*,k.id AS api_key_id,k.name AS api_key_name,k.group_name AS api_key_group,k.model_limits_enabled AS api_key_limits_enabled,k.model_limits AS api_key_limits,k.allow_ips AS api_key_ips,k.default_model AS api_key_default_model,k.auto_groups AS api_key_auto_groups,k.status AS api_key_status,k.expired_time AS api_key_expiry,k.remain_quota AS api_key_remaining,k.unlimited_quota AS api_key_unlimited FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.key_hash=$1 AND k.deleted_at IS NULL AND u.deleted_at IS NULL', [keyHash(authorization.slice(7))]);
     const row = result.rows[0];
     if (!row) throw new UnauthorizedException('Invalid API key');
+    // normal含模型列表/既有任务读取；只有Go专用ReadOnly允许过期与耗尽。
+    const now=Math.floor(Date.now()/1000),status=Number(row.api_key_status),expiry=Number(row.api_key_expiry);
+    if(flavor==='readonly'){
+      if(status===2)throw new UnauthorizedException('API key unavailable');
+    }else{
+      if(status!==1)throw new UnauthorizedException('API key unavailable');
+      const expired=expiry!==-1&&expiry<now,exhausted=!row.api_key_unlimited&&Number(row.api_key_remaining)<=0;
+      if(expired||exhausted){
+        // discovery无写副作用；normal CAS只更新仍符合原失败事实的enabled Key，不能覆盖并发充值/禁用。
+        if(flavor==='normal'){
+          try{await this.database.query(expired?'UPDATE api_keys SET status=3 WHERE id=$1 AND status=1 AND expired_time<>-1 AND expired_time<$2':'UPDATE api_keys SET status=4 WHERE id=$1 AND status=1 AND NOT unlimited_quota AND remain_quota<=0',[row.api_key_id,...(expired?[now]:[])]);}catch{/* 与Go一样状态标记故障不将无效Key放行。 */}
+        }
+        throw new UnauthorizedException('API key unavailable');
+      }
+    }
+    if(row.status!==1)throw new ForbiddenException('User unavailable');
     // clientIP只来自Express已配置的可信代理链；Go对不可解析地址与未命中规则分别报403。
     const clientIP = req.ip;
     if (!keyIpAllowed(String(row.api_key_ips ?? ''), clientIP)) {
       if (!clientIP || clientIP.includes('%') || !isIP(clientIP)) throw new ForbiddenException('Unable to resolve the client IP address');
       throw new ForbiddenException({ message: "Your IP address is not on this token's allowlist", code: 'access_denied' });
+    }
+    if(flavor==='readonly'){
+      return{user:this.auth.serializeUser(row),keyId:Number(row.api_key_id),keyName:String(row.api_key_name),group:String(row.group_name)};
     }
     if (row.api_key_auto_groups || row.api_key_group === 'auto') throw new NotImplementedException('Imported automatic-group routing policies are not implemented');
     const effectiveGroup = String(row.api_key_group || row.group_name);
