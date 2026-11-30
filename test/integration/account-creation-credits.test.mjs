@@ -216,6 +216,32 @@ test('account creation credits use Billing atomic receipts instead of chat reser
       assert.equal((await db.query('SELECT count(*) FROM users')).rows[0].count, count);
     });
 
+    // 三奖励均不能用本地计算值假定UPDATE已生效；邀请人还必须保持wallet不变。
+    for (const [kind, changedField] of [
+      ['signup_credit', null], ['signup_credit', 'quota'],
+      ['invitee_credit', null], ['invitee_credit', 'quota'],
+      ['inviter_affiliate_credit', null], ['inviter_affiliate_credit', 'aff_quota'],
+      ['inviter_affiliate_credit', 'aff_history_quota'], ['inviter_affiliate_credit', 'aff_count'],
+      ['inviter_affiliate_credit', 'quota'],
+    ]) {
+      await suite.test(`${kind} ${changedField === null ? 'suppressed UPDATE' : `rewritten ${changedField}`} rolls back all earlier awards`, async () => {
+        await configure({ QuotaForNewUser: '3', QuotaForInvitee: '5', QuotaForInviter: '7', ...confirmed });
+        const inviterId = await user({ quota: 13, count: 11, affiliate: 17, history: 19 }), before = await balances(inviterId);
+        // totals同时冻结users/收据/事件/日志总数，invitee和inviter故障必须撤销已经成功的前段基额。
+        const totals = async () => (await db.query('SELECT (SELECT count(*) FROM users) AS users,(SELECT count(*) FROM account_creation_receipts) AS receipts,(SELECT count(*) FROM wallet_transactions) AS events,(SELECT count(*) FROM usage_logs) AS logs')).rows[0];
+        const original = await totals();
+        const condition = kind === 'signup_credit' ? 'OLD.quota=0 AND NEW.quota=3' : kind === 'invitee_credit' ? 'OLD.quota=3 AND NEW.quota=8' : 'NEW.aff_quota=OLD.aff_quota+7';
+        // condition/changedField全部来自此固定矩阵，不接受外部SQL字段或文本。
+        const mutation = changedField === null ? 'RETURN NULL;' : kind === 'inviter_affiliate_credit' && changedField === 'quota' ? 'NEW.quota=OLD.quota+1;' : `NEW.${changedField}=OLD.${changedField};`;
+        await db.query(`CREATE FUNCTION alter_creation_credit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF ${condition} THEN ${mutation} END IF; RETURN NEW; END $$`);
+        await db.query('CREATE TRIGGER alter_creation_credit BEFORE UPDATE OF quota,aff_quota,aff_history_quota,aff_count ON users FOR EACH ROW EXECUTE FUNCTION alter_creation_credit()');
+        try { await assert.rejects(create({ inviterId }), error => error.getStatus?.() === 500); }
+        finally { await db.query('DROP TRIGGER alter_creation_credit ON users'); await db.query('DROP FUNCTION alter_creation_credit()'); }
+        assert.deepEqual(await balances(inviterId), before);
+        assert.deepEqual(await totals(), original);
+      });
+    }
+
     await suite.test('concurrent different creations preserve all inviter rewards and same receipt applies once', async () => {
       await configure({ QuotaForInviter: '7', ...confirmed });
       const inviterId = await user();

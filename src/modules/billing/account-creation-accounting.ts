@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, InternalServerErrorException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import type { SecretsService } from '../../common/secrets.service.js';
 import type { DatabaseService } from '../../infrastructure/database/database.service.js';
@@ -138,8 +138,12 @@ export async function applyCreationCredits(database: DatabaseService, input: Acc
     const affBefore = affiliate ? quota(owner.aff_quota) : null, affAfter = affiliate ? added(owner.aff_quota, amount) : null;
     const historyBefore = affiliate ? quota(owner.aff_history_quota) : null, historyAfter = affiliate ? added(owner.aff_history_quota, amount) : null;
     const countBefore = affiliate ? quota(owner.aff_count) : null, countAfter = affiliate ? added(owner.aff_count, 1) : null;
-    if (affiliate) await client.query('UPDATE users SET aff_quota=$1,aff_history_quota=$2,aff_count=$3,updated_at=now() WHERE id=$4', [affAfter, historyAfter, countAfter, owner.id]);
-    else await client.query('UPDATE users SET quota=$1,updated_at=now() WHERE id=$2', [after, owner.id]);
+    // persisted必须来自实际UPDATE RETURNING；不能用计算值或rowCount单独证明触发器未抑制/改写资金。
+    const persisted = affiliate
+      ? await client.query('UPDATE users SET aff_quota=$1,aff_history_quota=$2,aff_count=$3,updated_at=now() WHERE id=$4 RETURNING quota,aff_quota,aff_history_quota,aff_count', [affAfter, historyAfter, countAfter, owner.id])
+      : await client.query('UPDATE users SET quota=$1,updated_at=now() WHERE id=$2 RETURNING quota', [after, owner.id]);
+    const actual = persisted.rows[0];
+    if (persisted.rowCount !== 1 || persisted.rows.length !== 1 || !actual || String(actual.quota) !== String(after) || affiliate && (String(actual.aff_quota) !== String(affAfter) || String(actual.aff_history_quota) !== String(historyAfter) || String(actual.aff_count) !== String(countAfter))) throw new InternalServerErrorException('Account creation credit was not applied');
     await client.query('INSERT INTO wallet_transactions(id,user_id,actor_id,actor_kind,kind,amount,balance_before,balance_after,affiliate_before,affiliate_after,affiliate_history_before,affiliate_history_after,affiliate_count_before,affiliate_count_after,creation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)', [eventId, owner.id, normalized.actorId, normalized.actorId === null ? 'system_policy' : 'user', kind, amount, before, after, affBefore, affAfter, historyBefore, historyAfter, countBefore, countAfter, normalized.creationId]);
     // display/content_parts沿用Go消息键；只有实际正数入账才写日志，quota仍0不污染消费统计。
     const display = formattedQuota(amount, policy), other = JSON.stringify({ wallet_transaction_id: eventId, credit_quota: amount, content_parts: [{ key, params: { quota: display } }] });

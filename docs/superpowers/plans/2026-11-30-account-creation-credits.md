@@ -48,5 +48,15 @@ Root下一批：App/index/Entity注册、WalletTransaction actor_kind/creation_i
 
 新增金融12子测试+HTTP7子测试，与旧recovery12和zero奖励8及父套件汇总43/43通过。另兼容性56/56通过。自有Entity仅fixture显式注册、验证Repository映射，不冒充Root index已接线。022只用于合成schema，真实业务库/历史导入不重发额度。
 
+## 022静默写守恒补丁
+
+在70bae63冻结源码的合成PG里确认：BEFORE UPDATE RETURN NULL可以让三种奖励UPDATE影响0行，而旧helper仍写收据、资金事件和type4日志。该故障只来自合成测试，没有现有业务库观察。
+
+最小修复只在account-creation-accounting.ts的award中校验UPDATE RETURNING。钱包分支必须真实影响一行且返回quota等于预期；邀请人分支还必须返回正确aff_quota/aff_history_quota/aff_count，且wallet保持原值。未验证前不写资金事件/日志；不匹配抛固定内部异常，让原创建事务撤销新用户、收据、前段奖励及日志。不修改金额/gate或已执行SQL，也不改Billing.service。
+
+新增9个真实PG用例先全RED（Missing expected rejection），实现后金融22/22通过：signup和invitee各NULL抑制/改写quota，inviter NULL抑制及分别改写aff_quota、history、count、wallet。每个用例都验证inviter全部资金/计数和users/receipts/events/logs数量保持原值，覆盖后段失败撤销前段成功奖励。所有验证基于70bae63+仅本补丁源码，排除B024/C及Root新fixture WIP；signed quota仍只读拟025，不混入此补丁。
+
+同一冻结输入继续跑creation HTTP/defaultKey/recovery/zero奖励，合计62/62，独立typecheck/compile0。B024 a2ce704提交后Root已授权本补丁仅3文件精准提交，不夹其它WIP。
+
 
 Root整合：b97feb99冻结完成实体/钱包关系、设置gate及公开能力声明；206单测、8契约、305真实PG/HTTP及5启动检查全绿。独立审查旧021历史升级后不补发，22/22通过，未发现阻塞项。默认Key/Root setup保持独立后续片，不包含在本次声明。
