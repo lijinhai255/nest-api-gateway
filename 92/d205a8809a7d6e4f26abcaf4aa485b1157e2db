@@ -1,0 +1,43 @@
+src/infrastructure/database/go-snapshot-importer.ts
+  s_e6eaad37b04dd0::t_656bdbed76e4d0 6,246
+  s_e6eaad37b04dd0::t_4263b0aeeb4e67 164-167
+  s_e6eaad37b04dd0::t_895d20a621cf3d 7,161-163,168,225-245,247-274
+  s_e6eaad37b04dd0::t_b28dbbd1aabddd 5,156-157,187-188
+  s_e6eaad37b04dd0::t_5b2e6a64469d87 275
+test/integration/go-audit-hydration.test.mjs
+  s_e6eaad37b04dd0::t_eebe8c56a2826a 1-29
+src/infrastructure/database/go-audit-hydrator.ts
+  s_e6eaad37b04dd0::t_58557da87047b6 1-79,84-116,124-129
+  s_e6eaad37b04dd0::t_ea6fa3e9cfbf8d 80-83
+  s_e6eaad37b04dd0::t_b28dbbd1aabddd 117-123
+scripts/migrate-go-snapshot.mjs
+  s_e6eaad37b04dd0::t_656bdbed76e4d0 13-14
+  s_e6eaad37b04dd0::t_895d20a621cf3d 8,23
+  s_e6eaad37b04dd0::t_b28dbbd1aabddd 21-22
+src/infrastructure/database/go-snapshot-json.ts
+  s_e6eaad37b04dd0::t_656bdbed76e4d0 1-36
+test/unit/go-snapshot-json.test.mjs
+  s_e6eaad37b04dd0::t_0dc88c6bfebdcc 1-22
+test/integration/go-import.test.mjs
+  s_e6eaad37b04dd0::t_4263b0aeeb4e67 58-62,94
+  s_e6eaad37b04dd0::t_ee2e808da2914a 11,18,71,87-93
+  s_e6eaad37b04dd0::t_656bdbed76e4d0 12,44
+  s_e6eaad37b04dd0::t_f989ef03fb3672 55-57
+  s_e6eaad37b04dd0::t_806c8dc0c21ed3 26,46-49,76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "92d205a8809a7d6e4f26abcaf4aa485b1157e2db",
+  "prompts": {},
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
