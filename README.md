@@ -24,6 +24,7 @@ NestJS 12 / TypeORM 1.1.3 / TypeScript ESM / Node.js 24 实现的 AI 网关兼�
 | 任务 | Seed3D真实JSON提交/轮询、固定源码和价格pin、PG租约/fencing、最多一次POST、待对账与受控产物；独立Worker显式启用 |
 | 历史与观测 | Go历史日志/任务、原仪表盘聚合与性能桶，加新Nest真实样本；按角色/组投影、待对账预留与实际节点信息 |
 | 导出 | 与Go列表共享筛选/身份投影，逐行NDJSON、完成标记、每用户PG锁、只读cursor、背压/中断与故障清理 |
+| 审计（U2开发分支） | 独立保留表、权限受控全局/本人查询、Go metadata与大整数HTTP兼容；提交后Writer、来源激活、Auth/Users真实producer及当前授权已提交；渠道/插件写入终态审查收尾，尚未发布 |
 | 文档 | 实际控制器生成的Swagger与OpenAPI；路由审计区分路径存在和业务验收 |
 
 **全量迁移仍在进行，本分支尚不能替换Go全部业务。** 完整委派权限、Auto分组/跨组重试、自定义模型黑名单RE2、其余OAuth/Passkey、在线支付/订阅、其他厂商、多模态/Responses/Realtime、其余插件宿主及审计/清理等仍按[总计划](docs/superpowers/plans/2026-11-30-go-nest-full-parity.md)推进。不支持的分支明确失败，不将下载/编译过的插件冒充可执行厂商。独立Worker默认只初始化；显式 `TASK_WORKER_ENABLED=true` 才消费新任务，历史导入不会生成job或重新执行。通用Compose用 `--profile worker` 启用。
@@ -31,6 +32,8 @@ NestJS 12 / TypeORM 1.1.3 / TypeScript ESM / Node.js 24 实现的 AI 网关兼�
 实际Go快照在独立对照库中保留2用户、5渠道、13令牌、356日志、13历史任务、39用量聚合和31性能桶；所有38张源表另加密存档。注册与邀请奖励在代码中已接入Billing原子收据；密码注册可按服务端开关签发一次性初始Key，auto宿主缺失时仍明确拒绝对应组合。API Key已执行原Go IP白名单、具体组可计费选择器和默认模型CRUD/精确锁定；首次Root按Go固定100M，已有Root不补发，初始化模式与marker同事务。历史导入不重发。原Go库、旧Nest库均保留，导入不重扣款、不激活原会话。线上部署进度和验证范围见[迁移基线](docs/compatibility/baseline.md)。
 
 数据库字段与接口契约见 [兼容范围](docs/compatibility.md)，安全边界见 [认证说明](docs/auth-security.md)，协作规范见 [AGENTS.md](AGENTS.md)。
+
+U2已实现当前委派权限/PAT校验、Root创建Admin与矩阵写、Admin低级用户密码重置、Auth/Users审计及历史保留。渠道/插件真实消费者仍在合并审查；发布前须一起验收全域，不能提前开放矩阵编辑。进度见[U2计划](docs/superpowers/plans/2026-12-01-u2-resource-authorization.md)，历史保留与提交后写入合同见[审计存储说明](docs/compatibility/audit-storage-and-source.md)。
 
 ## 目录
 

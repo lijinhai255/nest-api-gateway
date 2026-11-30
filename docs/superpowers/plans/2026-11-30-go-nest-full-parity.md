@@ -272,3 +272,11 @@ OpenAI用户function/structured协议为后续独立切片：工具按次收费�
 工具/structured、U1普通Admin CRUD、本人的备注隐私与密码/Admin/GitHub新role1默认prefs现已合批发布。固定244从清洁Git源码fresh编译，268unit/16contract/522PGHTTP/5smoke全绿，0失败/跳过/无OOM；源码SHA9e316已公开核对。复制库真实财务与原账户setting/remark/group/role/status/auth_version逐字保持，Root历史receipt0/marker1、026/027指纹/索引/internal3seed、GitHub继续关闭，原Go和独立Worker正常。真实账号/外部服务验收、完整custom工具费/任意RawMessage及其它阶段仍未完成。
 
 下一U2按Users/Authorization、Auth/PAT、Channels/Plugins和Root Audit四域准备完整垂直接线；只读设计明确Go静态PAT route scope与用户条件权限分别校验，请求插件设置变化不冒充Go任务绑定额外bind条件，未实现渠道/宿主不随权限放宽。U2–U5仍未完成，不能把草稿当运行代码。
+
+### U2 核心与审计Reader已提交，业务消费者继续实施
+
+Authorization事务锁内检查`4a6cd73`、异步self/PAT当前授权`0c0d1dc`、029渠道私有原文纯层`988ec65`、真实Go audit codec/pagination`b0e9279`、028独立存储/精确403出口`946c041`、权限受控Reader`47c3782`及实际App装配`d97d692`分别冻结审查提交。实际App查询6项及启动/Worker5项全绿；角色403保留Auth码、矩阵403无额外code，Root self也剥特权metadata，数字原类型不舍入。
+
+Root Writer、来源激活与原渠道字符串backfill已完成固定树42项定向unit/真实PG/HTTP和5项烟测；真实受保护源另在随机临时schema完整导入/逐字段验证170audit、5渠道35个原字段、受控补5与重试保留新事件，资金/认证字段不变，comparison零差异。公开2444206和实际对照库没有应用此U2变更。Users委派/Admin密码/矩阵源消费顺序与Auth审计producer已分别提交078919f及217d577，Channels/Plugins真实授权在最终写入终态审查，U2不能勾完成或先发布矩阵写；U3–U5和其它阶段未勾项继续。
+
+2026-12-01：其它39个现有Admin入口的角色/PAT拒绝顺序及models两路径scope按原Go修正（0cc23f3）；实际App/Reader/Users合并24项PGHTTP与5烟测通过（65af015）。Channels批量终态/NULL优先级问题已由真实PG原例关闭，插件切换写入抑制导致假成功的问题仍在修复；公开版本保持2444206，尚未把U2标为发布完成。

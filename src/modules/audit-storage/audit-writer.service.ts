@@ -5,11 +5,11 @@ import {DatabaseService} from '../../infrastructure/database/database.service.js
 import {projectAuditOther} from './audit.protocol.js';
 import {goAuditText} from './audit-json.js';
 
-/** 已认证入场操作者的最小标量；调用方须在业务事务里另行复核当前凭证/权限。 */
+/** 审计归属/当次操作者的最小标量；不是业务认证凭证，业务事务须另行重验。 */
 export interface AuditActorFacts {
- /** 原requireUser取得的真实ID，不能由目标ID或body替换。 */ readonly id:number;
+ /** 通常为真实actor ID；OAuth失败attempt仅可用已验证PG flow的owner ID，绝不消费body身份。 */ readonly id:number;
  /** 入场名称供admin_info使用；row.username可按Go在记录时另查。 */ readonly username:string;
- /** 入场冻结角色，不是目标或当前owner角色。 */ readonly role:number;
+ /** 当次已验证actor的入场角色；OAuth匿名attempt为0，不取旧flow角色或当前owner角色。 */ readonly role:number;
  /** 已验证凭证来源；PAT不伪装为会话。 */ readonly authMethod:'session'|'access_token';
 }
 /** 请求白名单，没有Bearer/Cookie、原始URL、query或body。 */
@@ -22,7 +22,7 @@ export interface AuditRequestFacts {
 }
 /** 提交后的服务器事实；各producer必须从Go动作白名单重建other，不能传请求对象。 */
 export interface CommittedAuditEvent {
- /** 入场冻结操作者，不保留AuthContext引用。 */ readonly actor:AuditActorFacts;
+ /** 入场审计facts，不保留AuthContext；可信OAuth flow归属例外不构成业务actor。 */ readonly actor:AuditActorFacts;
  /** 入场冻结请求白名单。 */ readonly request:AuditRequestFacts;
  /** Go四类之一，不把security_audit_events当成完整审计。 */ readonly category:'login'|'security'|'operation'|'access_token';
  /** 固定服务器动作名。 */ readonly action:string;

@@ -13,9 +13,10 @@
 | C | authorization/*、users/*、普通/Admin偏好pure helper、本域tests/README | 同池assertPermissions、当前矩阵/Root创建Admin/敏感更新及源proof消费时点；不改Auth/Billing/Root装配 |
 | B | auth/*、security的PAT/proof范围、本域tests/README | 异步安全权限投影、PAT字典/当前可授予/stored grant区分、锁内授予复核、原proof/factor/session边界 |
 | A | channels/*、plugins/request-processing绑定宿主、private raw helper、029与ChannelEntity、本域tests/README | 每条已实现route/action/条件字段的真实授权、Go原字符串比较、同Tx写入、锁外有界网络admission |
-| Root | AuditStorage/Writer/Reader、028、其它Entity/index/App/filter、Go importer/受控hydrate、实际AppModule测试与发布 | 无循环依赖的真实审计、170条源审计保留/读取、私有渠道原字符串来源补齐、精确403出口与全域验收 |
+| C (Reader独立窗口) | audit-reader/*、专属unit/PGHTTP与本域计划 | 已经冻结的协议消费与权限受控查询；Root负责App装配 |
+| Root | AuditStorage/Writer、028、其它Entity/index/App/filter、Go importer/受控hydrate、实际AppModule测试与发布 | 无循环依赖的真实审计、170条源审计保留/读取、私有渠道原字符串来源补齐、精确403出口与全域验收 |
 
-当前仅C Authorization Core和B Auth/PAT Core开写；A的029/pure raw及后续Users/Channels资源消费须在相应合同冻结后开始。每片列精确路径→RED/GREEN→冻结SHA→独立review→精准commit，不直接push/deploy。
+Authorization Core、Auth/PAT Core与029/pure raw已经分别冻结、审查和提交，Reader也已独立17项PG/HTTP验证并提交；Root App装配另通过6项实际HTTP及5项启动/Worker烟测。Users与Auth真实producer已冻结审查提交；Channels真实资源消费者在最终写入终态审查，尚不公开发布矩阵写。每片列精确路径→RED/GREEN→冻结SHA→独立review→精准commit，不直接push/deploy。
 
 ## 固定合同
 
@@ -53,14 +54,18 @@ Root独占importer/受控backfill：仅原5渠道无基线行，在id/type/creat
 
 ## 实施与验收清单
 
-- [ ] C Core：真锁/同池/READ COMMITTED/冻结输入/撤权前后/fastpath，专用403类及源Go阈值对照。
-- [ ] B Core：login/self/refresh/MFA/password/GitHub完整异步视图；PAT字典/授予/原grant、旧grant撤权与无关scope不误401；精确proof和等待到期。
-- [ ] A Core：029迁移/私有Entity/纯helper，真实GoCreate/Update nil与零值golden，坏密文/移植/漂移、JSON键安全、post-write readback。
-- [ ] Root Core：028/Writer/Reader/Source hydrate/精确403；Go actor-role/self/筛选/metadata数字golden、源170与归档逐字段/秘密不可见。
-- [ ] C Users：Root创建Admin、普通Admin密码重置、矩阵partial/null/{}、proof消费时点，组/认证版本/资金/defaultprefs/旧Root保护不退化。
+- [x] C Core：真锁/同池/READ COMMITTED/冻结输入/撤权前后/fastpath，专用403类及源Go阈值对照（4a6cd73）。
+- [x] B Core：login/self/refresh/MFA/password/GitHub完整异步视图；PAT字典/授予/原grant、旧grant撤权与无关scope不误401；精确proof和等待到期（0c0d1dc）。
+- [x] A Core：029迁移/私有Entity/纯helper，真实GoCreate/Update nil与零值golden，坏密文/移植/漂移、JSON键安全、post-write readback（988ec65）。
+- [x] Root Core：028/Writer/Reader/Source hydrate/精确403（946c041、47c3782、743b350、92d205a、1bbf68a）；Go actor-role/self/筛选/metadata数字golden、源170与归档逐字段/秘密不可见。
+- [x] C Users：Root创建Admin（078919f）、普通Admin密码重置、矩阵partial/null/{}、proof消费时点，组/认证版本/资金/defaultprefs/旧Root保护不退化。
 - [ ] A真实资源：27现有宿主完整角色/静态PAT/条件动作/绑定/批量/Copy/priority/短网络admission；不以49路由声明替代未实现宿主。
 - [ ] B/C/A按Root Writer稳定接口接各自真实producer；审计故障不伪报已提交资金/token失败，不重复mint或泄露敏感信息。
 - [ ] Root实际AppModule全域合批冻结，源golden/真实PG并发/完整旧能力/启动与Worker验证；不能先发布矩阵写再补消费。
 - [ ] 精确Git提交及对应源码、复制库备份、先hydrate再打开新producer/public路由、字段不变及Go/Worker/HTTPS验证；旧容器保留，回退前保护已发生的新权限/审计语义，不冒称已在线演练。
 
 U2完成后仍不代表全量Go已迁移；总计划其余未勾选项继续。
+
+### 2026-12-01 合并回归前进度
+
+Auth/Security/GitHub真实producer已提交`217d577`，Users的proof/矩阵/Admin创建与低级密码重置已提交`078919f`；事务末尾核验修正已由独立触发器原例验证。其它39个已实现Admin入口统一先角色后PAT scope，两个models路径按原Go区分，提交`0cc23f3`。根装配加旧fixture隔离`65af015`，固定树24项实际App/Reader/Users PGHTTP及5项启动/Worker烟测通过。Channels v2的470unit/16contract及定向真实PG已关闭NULL数值与跨行批量终态问题，插件activation抑制写入假成功正在修复；不将这些定向结果视为全域发布验收。公开版本仍2444206，复制库未启用028/029。
