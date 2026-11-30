@@ -137,3 +137,10 @@
 B综合165、锁事件9与A独立53项通过，原同一P2样本现已GREEN。027 U0由C独立7unit/10PG/原Go authz10顶层测试通过，Root核对owning Go policy/role/adapter/override并重跑7unit；没有HTTP controller/权限放宽或私有策略加载。完整用户管理、其余OAuth/Passkey与外部真实服务验收继续按计划。
 
 随后U1的进一步并发验证发现既有assertSecurityActor使用事务开始时间判断过期；修复与等待锁后的真实时间重验另行记录，未因前一完整候选通过而跳过新确认P2。
+
+
+### a16f9d6锁等待后的真实到期重验
+
+C用真实U1 HTTP复现GO设置锁等待：旧helper以BEGIN时间判access expiry，返回200并创建用户；修复后相同样本401/0行独立GREEN。B新helper先固定user/credential，保留当前status/deleted/version/scopes和行锁，再用第二条SQL对已锁同一凭证采样DB clock_timestamp，浏览器access/absolute均须有效，PAT0仍永续。只把首次WHERE改clock_timestamp不足：不变user/session/PAT tuple等待的对照版3样本全部真实RED，第二条锁后检查修复。
+
+提交a16f9d6精确3路径；final c991清单逐blob一致、fresh编译及8项PG全绿。关联原Auth/PAT/MFA/会话/创建/人工额度/设置/GitHub125项通过；3个Root fixture因手工tsc未复制既有builtin资产而启动失败，补齐Nest资产后这3套24项全部通过，无业务断言失败，覆盖合计149项。修正早期行锁fixture的QueryRunner返回形状后才记录真实RED，不将fixture异常冒作安全证据。未使用真实用户、厂商或邮件。

@@ -190,7 +190,7 @@ npm test
 npm run smoke
 ```
 
-数据库集成与smoke始终使用独立随机schema，不向Go生产库测试写入。邮件TLS单测需要测试机的openssl CLI；生产运行不依赖该命令。026/027根候选f1ae4c06已通过232单测、16静态契约、468PG/HTTP及5启动烟测；后续并发凭证过期边界另行修复验证，真实厂商/SMTP/支付验收范围见[验证记录](docs/verification.md)。
+数据库集成与smoke始终使用独立随机schema，不向Go生产库测试写入。邮件TLS单测需要测试机的openssl CLI；生产运行不依赖该命令。026/027根候选f1ae4c06已通过232单测、16静态契约、468PG/HTTP及5启动烟测；并发凭证到期另由a16f9d6锁后实时时钟检查修复，8项精确及关联回归通过，真实厂商/SMTP/支付验收范围见[验证记录](docs/verification.md)。
 
 
 GitHub使用真实OAuth App配置，默认关闭；生产客户端只连接GitHub官方固定地址，Secret加密且不读回。原前端无需换字段，callback为`PUBLIC_ORIGIN/oauth/github`。匿名state有按浏览器、按仪式隔离的HttpOnly Cookie，登录/绑定/验证不混用；新OAuth账号使用Billing创建收据，不签密码注册默认Key。026同时保留合法长显示名，并为非空邀请码建立包含软删记录的唯一约束；注册/GitHub/钱包三个入口共用有界无偏分配，不改已有代码归属。外部真实GitHub授权未验收，详见[OAuth说明](src/modules/oauth/README.md)。
