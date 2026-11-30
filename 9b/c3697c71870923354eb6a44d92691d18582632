@@ -1,0 +1,73 @@
+src/modules/pricing/task-pricing.types.ts
+  s_e6eaad37b04dd0::t_30cf57b55690a7 39-49
+  s_e6eaad37b04dd0::t_04f1bdc0f755e0 1-38
+src/modules/pricing/TASK_PRICING.md
+  s_e6eaad37b04dd0::t_263b3ddd8559b6 32-36
+  s_e6eaad37b04dd0::t_6225a7df03017a 1-31,37-38
+src/modules/pricing/pricing.plugins.ts
+  s_e6eaad37b04dd0::t_04f1bdc0f755e0 10,16
+src/modules/pricing/pricing.engine.ts
+  s_e6eaad37b04dd0::t_296693b6d5188c 114,152
+  s_e6eaad37b04dd0::t_c9131774a2054c 121-122
+  s_e6eaad37b04dd0::t_b90485e9488e4b 79
+test/unit/task-pricing.test.mjs
+  s_e6eaad37b04dd0::t_0633d08e14559d 28
+  s_e6eaad37b04dd0::t_818e1e39056950 47-54
+  s_e6eaad37b04dd0::t_152542ffb67153 13
+  s_e6eaad37b04dd0::t_941499892a4781 1-12,14-27,29-46
+src/modules/pricing/expression/parser.ts
+  s_e6eaad37b04dd0::t_b90485e9488e4b 434-435,438-439,447-451,453,462,493-496,530,547
+src/modules/billing/README.md
+  s_e6eaad37b04dd0::t_263b3ddd8559b6 10-11
+src/modules/billing/billing.service.ts
+  s_e6eaad37b04dd0::t_b90485e9488e4b 97
+  s_862e82700784cc::t_723f9fbebd399f 6,76,190,194
+  s_e6eaad37b04dd0::t_30cf57b55690a7 12,169-187,189,195-210,212,254-258,260-263
+  s_e6eaad37b04dd0::t_7a425f7fffa48d 140,211
+  s_e6eaad37b04dd0::t_1acf3e0a95ed9e 1,9-11,42-48,65-75,77-82,85,98-101,106-116,130,133-139,141,153-168,188,214,216-222,230,259,265-266
+src/modules/pricing/pricing.expression-budget.ts
+  s_e6eaad37b04dd0::t_864e7fae5bfcaa 7,37,46-50,69,92-96,134
+  s_e6eaad37b04dd0::t_b90485e9488e4b 135
+src/modules/pricing/pricing.types.ts
+  s_e6eaad37b04dd0::t_b90485e9488e4b 38-39
+  s_e6eaad37b04dd0::t_04f1bdc0f755e0 28-29
+test/integration/task-billing.test.mjs
+  s_e6eaad37b04dd0::t_28b566364bbdbc 10,24-25,40,46-71
+  s_e6eaad37b04dd0::t_ef78a6c1b81282 1-9,11-23,26-39,41-45,72-84
+src/modules/pricing/task-pricing.engine.ts
+  s_e6eaad37b04dd0::t_b90485e9488e4b 114
+  s_e6eaad37b04dd0::t_c9131774a2054c 142-143
+  s_e6eaad37b04dd0::t_296693b6d5188c 85
+  s_e6eaad37b04dd0::t_864e7fae5bfcaa 1-38,43-84,86-113,115-141,144-146,148-153
+  s_e6eaad37b04dd0::t_dece5dd3f0832b 39-42,147
+src/modules/pricing/README.md
+  s_e6eaad37b04dd0::t_263b3ddd8559b6 11
+test/unit/pricing.test.mjs
+  s_e6eaad37b04dd0::t_0633d08e14559d 66
+src/modules/pricing/pricing.service.ts
+  s_e6eaad37b04dd0::t_296693b6d5188c 10-11,39-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9bc3697c71870923354eb6a44d92691d18582632",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
