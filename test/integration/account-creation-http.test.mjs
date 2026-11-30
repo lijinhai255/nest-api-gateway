@@ -79,9 +79,12 @@ test('password registration and administrator creation atomically use account cr
       const result = await post('/api/user/', { username: 'credited-admin', password, role: 1 }, token);
       assert.equal(result.status, 200, JSON.stringify(result));
       assert.equal(result.body.success, true);
-      assert.equal(result.body.data.quota, 11);
+      assert.deepEqual(result.body, { success: true, message: '' });
+      const created = (await db.query("SELECT id,quota FROM users WHERE username='credited-admin'")).rows[0];
+      assert.equal(created.quota, '11');
       const receipt = (await db.query("SELECT r.* FROM account_creation_receipts r JOIN users u ON u.id=r.new_user_id WHERE u.username='credited-admin'")).rows[0];
       assert.equal(receipt.entrypoint, 'admin_create');
+      assert.equal(Number(receipt.new_user_id), Number(created.id));
       assert.equal(receipt.inviter_id, null);
       assert.notEqual(receipt.actor_id, null);
       assert.equal((await db.query('SELECT count(*) FROM wallet_transactions WHERE creation_id=$1', [receipt.id])).rows[0].count, '1');
@@ -148,12 +151,12 @@ test('password registration and administrator creation atomically use account cr
       await ready;
       let running;
       try {
-        running = post('/api/user/', { username: 'downgraded-actor-child', password }, token);
+        running = post('/api/user/', { username: 'downgraded-child', password }, token);
         await waitForLock("a.query LIKE '%pg_advisory_xact_lock_shared%'");
         release();
         await writer;
         assert.equal((await running).status, 403);
-        assert.equal((await db.query("SELECT count(*) FROM users WHERE username='downgraded-actor-child'")).rows[0].count, '0');
+        assert.equal((await db.query("SELECT count(*) FROM users WHERE username='downgraded-child'")).rows[0].count, '0');
       } finally { release(); await writer; if (running) await running; await db.query("UPDATE users SET role=100 WHERE username='creation-root'"); }
     });
 

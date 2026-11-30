@@ -66,29 +66,33 @@ test('root user management, quota atomicity, and account security', async (suite
     await suite.test('root creates a login-capable ordinary user without exposing credential fields', async () => {
       const created = await request('/api/user/', { method: 'POST', token: root.access_token, body: userPayload() });
       assert.equal(created.status, 200);
-      userId = created.body.data.id;
-      assert.equal(created.body.data.role, 1);
-      assert.equal(created.body.data.quota, 0);
-      assert.equal(created.body.data.group, 'default');
-      assert.equal(created.body.data.email, 'normal@example.test');
+      assert.deepEqual(created.body, { success: true, message: '' });
+      const row = (await database.query("SELECT id,role,quota,group_name,email,remark FROM users WHERE username='normal'")).rows[0];
+      userId = Number(row.id);
+      assert.equal(row.role, 1);
+      assert.equal(row.quota, '0');
+      assert.equal(row.group_name, 'default');
+      assert.equal(row.email, '');
+      assert.equal(row.remark, '');
       assert.ok(!JSON.stringify(created.body).includes('password'));
       normal = (await request('/api/user/login', { method: 'POST', body: { username: 'normal', password } })).body.data;
       assert.ok(normal.access_token);
       assert.equal((await request('/api/user/', { token: normal.access_token })).status, 403);
       assert.equal((await request('/api/user/', { method: 'POST', token: normal.access_token, body: userPayload({ username: 'intruder' }) })).status, 403);
     });
-    await suite.test('duplicate username and invalid passwords/group/role are explicit failures', async () => {
-      assert.equal((await request('/api/user/', { method: 'POST', token: root.access_token, body: userPayload() })).status, 409);
-      for (const password of ['', 'short']) assert.equal((await request('/api/user/', { method: 'POST', token: root.access_token, body: userPayload({ username: 'shortpass', password }) })).status, 400);
+    await suite.test('Go business failures and create ignored-group contract remain explicit', async () => {
+      assert.equal((await request('/api/user/', { method: 'POST', token: root.access_token, body: userPayload() })).body.success, false);
+      for (const password of ['', 'short']) { const result = await request('/api/user/', { method: 'POST', token: root.access_token, body: userPayload({ username: 'shortpass', password }) }); assert.equal(result.status, 200); assert.equal(result.body.success, false); }
       assert.equal((await request('/api/user/', { method: 'POST', token: root.access_token, body: userPayload({ username: 'admin', role: 10 }) })).status, 501);
-      assert.equal((await request('/api/user/', { method: 'POST', token: root.access_token, body: userPayload({ username: 'root2', role: 100 }) })).status, 400);
-      assert.equal((await request('/api/user/', { method: 'POST', token: root.access_token, body: userPayload({ username: 'grouped', group: 'premium' }) })).status, 501);
+      assert.equal((await request('/api/user/', { method: 'POST', token: root.access_token, body: userPayload({ username: 'root2', role: 100 }) })).body.success, false);
+      assert.deepEqual((await request('/api/user/', { method: 'POST', token: root.access_token, body: userPayload({ username: 'grouped', group: 'premium' }) })).body, { success: true, message: '' });
+      assert.equal((await database.query("SELECT group_name FROM users WHERE username='grouped'")).rows[0].group_name, 'default');
       assert.equal((await request('/api/user/', { method: 'POST', token: root.access_token, body: userPayload({ username: 'matrix', admin_permissions: { channel: { write: true } } }) })).status, 501);
     });
     await suite.test('list/search/detail return consistent pages with safe integers and no secret fields', async () => {
       const list = await request('/api/user/?p=1&page_size=1&sort_by=id&sort_order=asc', { token: root.access_token });
       assert.equal(list.status, 200);
-      assert.equal(list.body.data.total, 2);
+      assert.equal(list.body.data.total, 3);
       assert.equal(list.body.data.page_size, 1);
       assert.equal(list.body.data.items.length, 1);
       const searched = await request('/api/user/search?keyword=normal&group=default&role=1&status=1', { token: root.access_token });
@@ -99,16 +103,16 @@ test('root user management, quota atomicity, and account security', async (suite
       assert.ok(!JSON.stringify(searched.body).includes('access_hash'));
       const details = await request(`/api/user/${userId}`, { token: root.access_token });
       assert.equal(details.body.data.quota, 0);
-      assert.equal((await request('/api/user/99999999', { token: root.access_token })).status, 404);
-      assert.equal((await request('/api/user/?sort_by=id;DROP%20TABLE%20users', { token: root.access_token })).status, 400);
-      assert.equal((await request('/api/user/?p=0', { token: root.access_token })).status, 400);
+      const absent = await request('/api/user/99999999', { token: root.access_token }); assert.equal(absent.status, 200); assert.equal(absent.body.success, false);
+      assert.equal((await request('/api/user/?sort_by=id;DROP%20TABLE%20users', { token: root.access_token })).body.data.total, 3);
+      assert.equal((await request('/api/user/?p=0', { token: root.access_token })).body.data.page, 1);
       assert.deepEqual((await request('/api/group/', { token: root.access_token })).body.data, ['default', 'svip', 'vip']);
       assert.ok(Array.isArray((await request('/api/authz/catalog', { token: root.access_token })).body.data.roles));
     });
     await suite.test('profile update rejects escalation and requires proof for password changes', async () => {
       const update = { id: userId, username: 'normal', display_name: 'Updated name', email: 'changed@example.test', remark: 'Changed' };
       assert.equal((await request('/api/user/', { method: 'PUT', token: root.access_token, body: update })).status, 200);
-      assert.equal((await request('/api/user/', { method: 'PUT', token: root.access_token, body: { ...update, role: 100 } })).status, 400);
+      assert.equal((await request('/api/user/', { method: 'PUT', token: root.access_token, body: { ...update, role: 100 } })).body.success, false);
       assert.equal((await request('/api/user/', { method: 'PUT', token: root.access_token, body: { ...update, password: changedPassword } })).status, 403);
       const updateProof = await proof('admin.user.update', { user_id: userId });
       assert.equal((await request('/api/user/', { method: 'PUT', token: root.access_token, proof: updateProof, body: { ...update, password: changedPassword } })).status, 200);
@@ -144,7 +148,7 @@ test('root user management, quota atomicity, and account security', async (suite
       assert.equal((await request('/api/user/manage', { method: 'POST', token: root.access_token, body: { id: root.user.id, action: 'disable' } })).status, 403);
       assert.equal((await request('/api/user/manage', { method: 'POST', token: root.access_token, body: { id: userId, action: 'promote' } })).status, 501);
       assert.equal((await request(`/api/user/${userId}/`, { method: 'DELETE', token: root.access_token })).status, 501);
-      assert.equal((await database.query('SELECT count(*)::int AS count FROM users')).rows[0].count, 2);
+      assert.equal((await database.query('SELECT count(*)::int AS count FROM users')).rows[0].count, 3);
     });
   } finally {
     await app.close();
