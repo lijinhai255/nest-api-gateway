@@ -71,3 +71,5 @@ U2完成后仍不代表全量Go已迁移；总计划其余未勾选项继续。
 Auth/Security/GitHub真实producer已提交`217d577`，Users的proof/矩阵/Admin创建与低级密码重置已提交`078919f`；事务末尾核验修正已由独立触发器原例验证。其它39个已实现Admin入口统一先角色后PAT scope，两个models路径按原Go区分，提交`0cc23f3`。根装配加旧fixture隔离`65af015`，固定树24项实际App/Reader/Users PGHTTP及5项启动/Worker烟测通过。Channels v2的470unit/16contract及定向真实PG已关闭NULL数值与跨行批量终态问题，插件activation抑制写入假成功正在修复；不将这些定向结果视为全域发布验收。公开版本仍2444206，复制库未启用028/029。
 
 渠道/插件最终43路径已关闭NULL数值、7类跨行终态与插件active/enabled/删除/源码/级联/option真落库问题；474unit/16contract、108本域与Relay/Jobs PGHTTP及独立5项原例均通过。根Writer严格路由key例外0dc56ea修复了Go公开插件标识被凭证键拒绝导致的审计漏记，Root6项unit与B独立22项相关验证通过。完整合批与发布仍待Root固定Git验收，不能用本域数据替代全域结果。
+
+最终装配审查发现并关闭跨resource终态问题：旧逻辑可在第二resource的AFTER副作用后把已核deny改回allow且返回200。现规则mutator在首DML前冻结完整目标subject计划、全资源后统一核，Users在Billing/session等全部副作用后再次核同client原plan。固定9f正式6叶真RED→修正源码8项PG/HTTP全绿（7叶+父），包含双向改写、未提交unknown、创建资金/receipt、撤会话与implicit clear回滚、proof保持已消费及异client/伪plan拒绝；全域最终Git验收仍另跑。

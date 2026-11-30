@@ -129,7 +129,9 @@ function canPermission(userId:number,role:number,permission:Permission,rows:read
 // 同一调用方事务；shared保护资源操作，exclusive保护权限变更，先于user行锁。
 function lockAuthorizationPolicy(client:SqlTransaction,mode:'shared'|'exclusive'):Promise<void>;
 // 事务内替换只提交resource的显式overrides，不改变进程缓存/用户财务/会话。
-function replaceUserPermissions(client:SqlTransaction,targetId:number,matrix:PermissionMatrix):Promise<void>;
+function replaceUserPermissions(client:SqlTransaction,targetId:number,matrix:PermissionMatrix):Promise<UserPermissionWritePlan>;
+// 宿主所有规则/用户/session/Billing副作用后，在同client复核原不可变计划。
+function assertUserPermissionsWritten(client:SqlTransaction,plan:UserPermissionWritePlan):Promise<void>;
 // Auth仍是唯一凭证重验者；Authorization不注入Auth，不复制密码/TOTP/PAT验证。
 type ActorRecheck = (client:SqlTransaction,identity:AuthContext)=>Promise<Record<string,unknown>>;
 ```

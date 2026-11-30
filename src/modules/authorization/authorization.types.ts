@@ -48,3 +48,9 @@ export interface ActionDefinition { /** 动作标识。 */ action:string; /** �
 export interface ResourceDefinition { /** 资源标识。 */ resource:string; /** 原Go标签键。 */ label_key:string; /** 已知动作副本。 */ actions:ActionDefinition[] }
 /** Go只声明root/admin两类角色；effective matrix仍需当前用户override。 */
 export interface RoleDefinition { /** 固定role key。 */ key:string; /** 显示名。 */ name:string; /** 固定内置标志。 */ built_in:true; /** Root先行allow。 */ superuser:boolean; /** 目录声明baseline，不是用户实际授权。 */ grants:PermissionMatrix }
+
+/** 仅同一活动事务可复核的规则写计划；不是权限凭证，不进入HTTP响应。 */
+export interface UserPermissionWritePlan {
+  /** 已由宿主校验的目标用户；用于固定参数化subject。 */ readonly userId:number;
+  /** 完整目标subject原始规则的预期终态；保留未提交资源、未知资源及非p行。 */ readonly policies:readonly Readonly<PolicyRow>[];
+}

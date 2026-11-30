@@ -7,7 +7,7 @@ import { resolveGroupPolicy } from '../../infrastructure/settings/group-policy.j
 import type { SqlTransaction } from '../../infrastructure/database/database.types.js';
 import { AuthorizationService } from '../authorization/authorization.service.js';
 import { decideUserAction } from '../authorization/user-role.policy.js';
-import type { PermissionUpdate, UserAdminAction, UserActionInput, UserFacts } from '../authorization/authorization.types.js';
+import type { PermissionUpdate, UserAdminAction, UserActionInput, UserFacts, UserPermissionWritePlan } from '../authorization/authorization.types.js';
 import { permissionCatalog, authorizationRoles } from '../authorization/permission.catalog.js';
 import { administratorAccountPreferencesJSON, ordinaryAccountPreferencesJSON } from '../../common/account-preferences.js';
 import { allocateAccountAffiliateCode } from '../../common/account-affiliate.js';
@@ -72,13 +72,12 @@ export class UsersService {
    * @param targetId 真实创建/更新ID。
    * @param targetRole 当前锁定目标角色，普通用户永不因规则行变成管理员。
    * @param matrix nil省略时Root清普通目标known规则；显式{}不全清，resource:null清对应override。
-   * @returns 规则真实完成；非Root显式矩阵返回Go业务错误，整个profile Tx回滚而proof不恢复。
+   * @returns 发生规则写时返回不可变终态计划供宿主最后复核，无规则写为undefined；非Root显式矩阵整Tx回滚但proof不恢复。
    */
-  private async applyPermissions(client:SqlTransaction,role:number,targetId:number,targetRole:number,matrix:PermissionUpdate|undefined):Promise<void>{
-    if(matrix===undefined){if(role===100&&targetRole<10)await this.authorization.clearUserPermissions(client,targetId);return;}
+  private async applyPermissions(client:SqlTransaction,role:number,targetId:number,targetRole:number,matrix:PermissionUpdate|undefined):Promise<UserPermissionWritePlan|undefined>{
+    if(matrix===undefined)return role===100&&targetRole<10?this.authorization.clearUserPermissions(client,targetId):undefined;
     if(role!==100)throw new UserAdministrationError('only root can update admin permissions',false);
-    if(targetRole<10)await this.authorization.clearUserPermissions(client,targetId);
-    else await this.authorization.replaceUserPermissions(client,targetId,matrix);
+    return targetRole<10?this.authorization.clearUserPermissions(client,targetId):this.authorization.replaceUserPermissions(client,targetId,matrix);
   }
   /** @param row 锁定数据库行。 @returns 纯合同只读事实，不包含密码或任何令牌。 */
   private facts(row: Record<string, unknown>): UserFacts {
@@ -246,10 +245,12 @@ export class UsersService {
         const validIdentity = (current: Record<string, unknown> | undefined): boolean => Boolean(current && Number.isSafeInteger(Number(current.id)) && Number(current.id) === userId && current.username === form.username && current.display_name === form.displayName && current.password_hash === passwordHash && Number(current.role) === role && Number(current.status) === 1 && current.group_name === 'default' && current.email === '' && current.remark === '' && current.aff_code === affiliateCode && current.setting === initialSetting && Number(current.auth_version) === 1 && !current.deleted_at && ['used_quota', 'request_count', 'aff_count', 'aff_quota', 'aff_history_quota', 'inviter_id'].every(field => Number(current[field]) === 0));
         if (inserted.rowCount !== 1 || inserted.rows.length !== 1 || userId < 1 || !validIdentity(row) || Number(row!.quota) !== 0) throw new Error('User creation was not applied');
         // 与Go一样先插入再处理显式矩阵；Admin错误整Tx回滚，不能提前绕过来源错误优先级。
-        await this.applyPermissions(client, Number(actor.role), userId, role, form.adminPermissions);
+        // permissionWrite保存规则写计划，创建奖励等剩余副作用之后还须同client核验。
+        const permissionWrite=await this.applyPermissions(client, Number(actor.role), userId, role, form.adminPermissions);
         const receipt = await this.billing.applyAccountCreationCredits({ creationId: randomUUID(), userId, entrypoint: 'admin_create', actorId: Number(actor.id) }, client, this.secrets);
         const actual = (await client.query('SELECT * FROM users WHERE id=$1', [userId])).rows[0];
         if (!validIdentity(actual) || Number(actual!.quota) !== receipt.policy.quotaForNewUser) throw new Error('Created user identity was changed');
+        if(permissionWrite)await this.authorization.assertUserPermissionsWritten(client,permissionWrite);
         return this.present(actual!);
       });
       await recordUserManagementAudit(this.database, { actor: auditActor, action: 'user.create', targetUserId: created.id, username: created.username, requestedRole: form.role, ...(proofHash ? {proofHash} : {}) }, {writer:this.audit,request:auditRequest});
@@ -302,12 +303,14 @@ export class UsersService {
         /** @param candidate 真实终态；每个事务内副作用后都须保持profile/凭证版本及旧保护字段。 @returns true表示这次资料写没有越界改变账户。 */
         const validProfile = (candidate:Record<string,unknown>|undefined):boolean => Boolean(candidate && candidate.username === form.username && candidate.display_name === form.displayName && candidate.group_name === form.group && candidate.remark === form.remark && candidate.password_hash === (passwordHash ?? row!.password_hash) && Number(candidate.auth_version) === version && !candidate.deleted_at && protectedFields.every(field => candidate[field] === row![field]));
         if (!validProfile(actual)) throw new Error('User profile identity was changed');
-        await this.applyPermissions(client, Number(actor.role), form.userId, Number(actual.role), form.adminPermissions);
+        // permissionWrite绑定本client和完整规则终态，不能只依赖每个resource当时的检查。
+        const permissionWrite=await this.applyPermissions(client, Number(actor.role), form.userId, Number(actual.role), form.adminPermissions);
         // 权限矩阵本身不推进认证版本；密码/改组继续撤销浏览器，不删除保留PAT或API keys。
         if (version !== Number(row!.auth_version)) await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1', [form.userId]);
         // 规则/撤会话也可能有AFTER触发器：所有事务副作用后再次读取，而非复用UPDATE后的旧候选。
         const final = (await client.query('SELECT * FROM users WHERE id=$1', [form.userId])).rows[0];
         if (!validProfile(final)) throw new Error('User profile identity was changed');
+        if(permissionWrite)await this.authorization.assertUserPermissionsWritten(client,permissionWrite);
         return { user: this.present(final!), previousUsername: String(row!.username) };
       });
       await recordUserManagementAudit(this.database, { actor: auditActor, action: 'user.update', targetUserId: form.userId, username: changed.previousUsername, passwordReset:Boolean(form.password),adminPermissionsUpdated:form.matrixPresent, ...(proofHash ? { proofHash } : {}) }, {writer:this.audit,request:auditRequest});

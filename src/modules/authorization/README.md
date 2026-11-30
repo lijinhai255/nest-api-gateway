@@ -52,3 +52,5 @@ PG 测试需要专用合成 `DATABASE_URL`、`PUBLIC_ORIGIN` 和合成 `ENCRYPTI
 Go 原有 `service/authz` 的 10 个顶层测试在源归档副本、官方 `golang:1.26.10-bookworm`、`--network none`、独立 GOPATH/GOCACHE 下通过；该包测试只使用内存 SQLite，没有 main/listen、业务数据库或厂商访问。此结果验证 owning source 的资源规则，不代表已跑 Go 用户控制器或未来 HTTP 委派宿主。
 
 `AuthorizationPolicyEntity`已由Root后续独立注册于唯一DataSource。各宿主仍须在Root安排的窗口导入`AuthorizationModule`并完成当前凭证/交易检查；U0/Core本片不修改根接线，也没有启用任何外部权限。
+
+规则replace/clear现在返回仅原client可复核的`UserPermissionWritePlan`：第一条DML前冻结完整目标subject原始多重集合，包含未提交/未知资源、非p行、legacy scope与来源序号；全部resource结束后统一核验。宿主必须保留原plan，在Billing、session等其它副作用全部结束后调用`assertUserPermissionsWritten(client,plan)`。伪造clone、跨事务重用、丢失exclusive锁或任一规则漂移均拒绝并回滚。它是临时事务事实，不是权限凭证或永久授权cache，不进入HTTP DTO。Users创建/更新已接末尾复核；后续角色降级须沿用该合同。
