@@ -4,7 +4,7 @@
 
 更新使用 GO_OPTIONS_LOCK → 当前 actor/session 或 PAT 行锁，设置变更与只含键名的安全审计在同一事务提交。root 被降权/停用、凭证失效或审计插入失败时无部分写入。`GET` 的 ETag 可作为可选 `if_version`，陈旧版本返回409；旧前端不传版本仍可使用。PAT 需要精确 option:read/write，不能执行支付声明；通用 PUT 也不能直接改写声明字段、request plugin instances 或 Passkey 域配置。
 
-当前白名单支持公开站点内容/协议、登录与注册邮件策略、SMTP/Resend、可用组及倍率、价格、展示币种、console API/公告/FAQ、导航、日志范围、支付金额展示与渠道自动禁用策略。未知选项明确501；注册/邀请奖励已接同事务Billing；正邀请金额仅在当前v1声明已确认时允许启用。可变账务单位及实际监控源尚未实现。配置储存不表示支付商、OAuth、Passkey、监控等宿主已实现，公开 status 对这些能力保持关闭。
+当前白名单支持公开站点内容/协议、登录与注册邮件策略、SMTP/Resend、可用组及倍率、价格、展示币种、console API/公告/FAQ、导航、日志范围、支付金额展示与渠道自动禁用策略。未知选项明确501；注册/邀请奖励已接同事务Billing；正邀请金额仅在当前v1声明已确认时允许启用。可变账务单位及实际监控源尚未实现。GitHub的login/bind/verify宿主已接入，配置齐备且启用时status才公开github_oauth和非秘密client_id；oauth_register_enabled另受RegisterEnabled控制，不挂密码默认Key门槛。其余OAuth、支付商、Passkey、监控仍未启用，不把存储配置当作实现。
 
 `/api/status` 实时读取公开白名单，console 数据为原 Go 数组而不是 JSON 字符串，公告按发布时间降序。Notice/About/HomePageContent/legal 两项提供 Go 弱 ETag、no-cache、Vary 与304。部署署名追加在 Footer 后，不返回 SMTP/Resend 凭证。
 
@@ -16,3 +16,6 @@
 
 
 默认Key发现复用真实发行函数的纯能力判断：ENV=true且具体继承组可注册；未实现auto不伪装可用。DefaultUseAutoGroup布尔设置与Go default_use_auto_group公开字段一致，ENV关闭时不影响注册。DemoSiteEnabled在当前Go基线只是页脚/署名显示flag（源码无写保护宿主），持久化及status均按真实值返回，不代表安全只读模式。
+
+
+GitHub默认false、空Client ID/Secret；启用要求两项凭证均已保存（原Go仅检查ID，本宿主采用完整可执行组合）。Secret沿通用加密/不读回/CAS/审计规则。PUBLIC_FOOTER_HTML是部署环境的可选公开源码链接，追加原Footer不改复制库内容；原项目署名由前端自身保留。

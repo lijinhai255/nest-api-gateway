@@ -78,3 +78,6 @@ docker compose --env-file .env -f deploy/compose.yaml --profile worker up -d --b
 ```
 
 Worker 使用同一镜像、独立数据库与主密钥，无HTTP端口；显式 true 才启动持久队列循环，关闭时停止领取并等待有界在途操作。默认并发1，最多4；多个Worker依靠数据库租约和fencing协调。历史导入任务不会自动生成job或重新执行。产物下载需另配 `TASK_ARTIFACT_ALLOWED_HOSTS` 的精确主机清单；空值拒绝。源码包、API/Worker修订和数据库备份应与每次部署一起保留。
+
+
+发布源码包后设置`PUBLIC_SOURCE_URL=/source/nest-api-gateway-<revision>.tar.gz`，文档将提供精确本版本源码。独立前端可通过`PUBLIC_FOOTER_HTML`附加前后端下载链接；此部署环境内容追加到原Go Footer后，不改复制库字段，原项目署名仍由前端保留。每次更换版本同时更新后端链接并校验实际下载SHA，缺失包必须404，不能返回SPA HTML。

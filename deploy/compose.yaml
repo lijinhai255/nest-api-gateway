@@ -48,6 +48,8 @@ services:
       TASK_PUBLIC_ADDRESS: ${TASK_PUBLIC_ADDRESS:-${PUBLIC_ORIGIN}}
       NODE_ID: nest-api
       PUBLIC_SOURCE_URL: ${PUBLIC_SOURCE_URL:-}
+      # 页脚附加公开源码链接；不修改复制库的原Go Footer配置。
+      PUBLIC_FOOTER_HTML: ${PUBLIC_FOOTER_HTML:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}
     ports:
       # 只允许宿主机和反向代理访问，不直接公开 API。

@@ -6,16 +6,28 @@ import {Pool} from 'pg';
 import {NestFactory} from '@nestjs/core';
 import {SwaggerModule,DocumentBuilder} from '@nestjs/swagger';
 
-/** 真实AppModule注册Key只读宿主；不修改fixture metadata，不访问真实凭证或厂商。 */
+/**
+ * 真实AppModule注册Key只读宿主；不修改fixture metadata，不访问真实凭证或厂商。
+ * @param suite Node父测试上下文，同一临时schema中串行断言。
+ * @returns 断言及临时应用/连接/schema清理全部完成；任何失败仍执行finally。
+ */
 test('production app exposes dedicated key usage and ordinary logs without compatibility fallback',async suite=>{
+ // original保存测试连接，admin/schema只用于隔离随机schema的创建和删除。
  const original=process.env.DATABASE_URL;assert.ok(original);const admin=new Pool({connectionString:original,max:1}),schema='key_root_'+randomUUID().replaceAll('-','');await admin.query(`CREATE SCHEMA "${schema}"`);
+ // scoped限制应用只访问本次schema；Origin与CT开关只影响本机fixture。
  const scoped=new URL(original);scoped.searchParams.set('options',`-c search_path=${schema}`);process.env.DATABASE_URL=scoped.href;process.env.PUBLIC_ORIGIN='http://localhost:5173';process.env.CRITICAL_RATE_LIMIT_ENABLE='false';
+ // 实际根模块与服务类取自固定编译输出；没有测试专用Entity补丁。
  const {AppModule}=await import('../../dist/app.module.js'),{DatabaseService}=await import('../../dist/infrastructure/database/database.service.js'),{AuthService}=await import('../../dist/modules/auth/auth.service.js'),{SecretsService,keyHash}=await import('../../dist/common/secrets.service.js'),{ApiErrorFilter}=await import('../../dist/common/api-error.filter.js');
+ // app是真实根应用，finally关闭；filter保持正式入口的去敏错误。
  const app=await NestFactory.create(AppModule,{logger:false});app.useGlobalFilters(new ApiErrorFilter());
  try{
+  // db/auth/secrets/base属于临时应用，password为合成口令；随机端口不影响既有服务。
   await app.listen(0,'127.0.0.1');const db=app.get(DatabaseService),auth=app.get(AuthService),secrets=app.get(SecretsService),base=await app.getUrl(),password='Synthetic key root passphrase!';
+  // owner是临时Root主键；key是仅测试使用的48字符原Go凭证，钱包故意为负。
   const owner=Number((await db.query("INSERT INTO users(username,password_hash,role,quota,used_quota)VALUES('key-root-owner',$1,100,-17,23)RETURNING id",[await auth.hashPassword(password)])).rows[0].id),key='R'.repeat(48);
+  // token是该fixture当前Key的数据库主键，耗尽/过期状态专测readonly合同。
   const token=Number((await db.query("INSERT INTO api_keys(user_id,name,key_hash,key_ciphertext,status,remain_quota,used_quota,expired_time,created_time,allow_user_quota_query)VALUES($1,'root key',$2,$3,4,0,11,0,0,true)RETURNING id",[owner,keyHash('sk-'+key),secrets.encrypt(key)])).rows[0].id);
+  /** @param path 本机API。 @param authorization 合成Key/会话；null表示匿名。 @param method 缺省GET。 @returns 未处理的真实Response。 */
   const request=(path,authorization='sk-'+key,method='GET')=>fetch(base+path,{method,headers:{...(authorization?{Authorization:'Bearer '+authorization}:{}),Origin:process.env.PUBLIC_ORIGIN}});
   await suite.test('actual root documentation contains precise readonly routes and API-key security',()=>{
    const document=SwaggerModule.createDocument(app,new DocumentBuilder().setTitle('Root fixture').setVersion('1').addBearerAuth({type:'http',scheme:'bearer'},'api-key').build());

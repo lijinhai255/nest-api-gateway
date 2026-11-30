@@ -124,3 +124,16 @@
 
 
 2a400cb已随后发布，复制库财务字段逐字未变，root bootstrap0/marker1，新Worker与原Go健康。实际HTTPS新增两条路由已文档化、未认证401、匿名OPTIONS204；对应源码SHA和旧代理401/404通过。未使用真实Key或修改Go数据，发布细节见releases记录。
+
+
+## 026 GitHub、027内部权限与生产根装配
+
+026业务cc342781含35个精确冻结路径；Root注册OAuth两实体、027权限实体与display_name TEXT，装配真实OAuthModule、设置/公开client_id与注册发现及首设密码文档。实际App先复现metadata缺失/状态缺字段/state501，再完成真实设置、Root既有GitHub登录、per-state Cookie、单次回调、负钱包不发奖、Repository关联与关闭provider出站前拒绝。
+
+最终根冻结`f1ae4c066fcbacbecd5f4c7bd208426d795ab393`：Linux Node24/512MiB隔离容器typecheck与编译、232单测、16静态契约、468真实PG/HTTP、5启动烟测全部通过，0失败/跳过。完整PG267.2秒；合成厂商/邮件、随机schema，不写Go或实际复制库。Compose附加公开页脚变量另用合成配置config -q通过，不部署实际商户。
+
+已真实RED→GREEN关闭：合法129/1024显示名存储错误、邀请码碰撞归属歧义（非空全行唯一/软删占用、三入口统一分配、抑制/改写实际读回）、nonce Path导致pending限制不生效、原前端oauth_register_enabled误关入口。真实Cookie jar、锁事件和源前端条件分别验证，不只检查对象字段。两个旧fixture因VARCHAR/TEXT复用同一参数导致42P08，改成相同值的独立参数，断言未放宽；OAuth套件自身保存/关闭/恢复CT，生产限流未降低。
+
+B综合165、锁事件9与A独立53项通过，原同一P2样本现已GREEN。027 U0由C独立7unit/10PG/原Go authz10顶层测试通过，Root核对owning Go policy/role/adapter/override并重跑7unit；没有HTTP controller/权限放宽或私有策略加载。完整用户管理、其余OAuth/Passkey与外部真实服务验收继续按计划。
+
+随后U1的进一步并发验证发现既有assertSecurityActor使用事务开始时间判断过期；修复与等待锁后的真实时间重验另行记录，未因前一完整候选通过而跳过新确认P2。

@@ -35,7 +35,7 @@ export class UsersController {
    */
   @Put('user/self')
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Update own profile/preferences or rotate password with account.password.change proof' })
+  @ApiOperation({ summary: 'Update own profile/preferences or set first password with account.password.set or rotate with account.password.change proof' })
   @ApiBody({ schema: { type: 'object', additionalProperties: false, properties: { language: { type: 'string', enum: ['zh', 'zh-CN', 'zh-TW', 'zhCN', 'zhTW', 'en', 'fr', 'ru', 'ja', 'vi'] }, sidebar_modules: { type: 'string', maxLength: 32768 }, username: { type: 'string', maxLength: 64 }, display_name: { type: 'string', maxLength: 128 }, password: { type: 'string', minLength: 8, maxLength: 128, format: 'password' }, original_password: { type: 'string', maxLength: 128, format: 'password' } } } })
   @ApiResponse({ status: 200, schema: userResponse })
   async updateSelf(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {

@@ -78,3 +78,12 @@ test('account creation amounts are supported and invitation activation requires 
 test('default-token group demo footer and Go free pre-consume are persisted scalar options',()=>{
  for(const key of ['DefaultUseAutoGroup','DemoSiteEnabled','quota_setting.enable_free_model_pre_consume']){assert.equal(validation.normalizeOption(key,true,{}),'true');assert.equal(validation.normalizeOption(key,false,{}),'false');assert.throws(()=>validation.normalizeOption(key,'yes',{}));}
 });
+
+/** GitHub只有实际宿主装配且具备必需配置才可启用；Secret仍不读回。 */
+test('GitHub settings validate activation without invoking the provider',()=>{
+ assert.throws(()=>validation.normalizeOption('GitHubOAuthEnabled',true,{}));
+ assert.throws(()=>validation.normalizeOption('GitHubOAuthEnabled',true,{GitHubClientId:'fixture'}));
+ assert.equal(validation.normalizeOption('GitHubOAuthEnabled',false,{}),'false');
+ assert.equal(validation.normalizeOption('GitHubOAuthEnabled',true,{GitHubClientId:'fixture',GitHubClientSecret:'synthetic-secret'}),'true');
+ assert.throws(()=>validation.normalizeOption('GitHubOAuthEnabled','yes',{}));
+});

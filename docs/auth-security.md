@@ -73,3 +73,10 @@ AUTH_TEST_DIST=../../work/auth-dist node --env-file=.env --test test/integration
 - [Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)
 - [Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
 - [Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+
+
+## 026当前GitHub边界
+
+上文为历史预览记录。当前已实现口令注册/邮件恢复、PAT、TOTP/恢复码与GitHub三种仪式；具体认证方法与scope采用实时因素策略，不能用password降级已有TOTP。GitHub登录与刷新、首设密码及TOTP轮换保留真实login_method；新OAuth账号不伪造密码。state只保存HMAC，匿名浏览器nonce Cookie为HttpOnly/Path=/api/oauth/SameSite=Lax/HTTPS Secure，十分钟到期且单次消费；bind/verify必须原浏览器会话。
+
+旧用户名绑定仅凭真实MFA或provider verified邮箱证据迁移；profile.email或同名不证明所有权。secret/token不公开、不存入flow。官方请求固定目的地、拒绝重定向、有界body/超时/取消；其他provider与PKCE尚未接入。详情、明确新增的资源限制及本地样本范围见[OAuth说明](../src/modules/oauth/README.md)。真实外部App验收仍待配置，不把合成transport当作真实授权。

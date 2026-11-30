@@ -41,7 +41,8 @@ export const UserEntity = new EntitySchema<UserRow>({
   columns: {
     id: bigintColumn({ primary: true, generated: 'increment' }),
     username: { type: 'varchar', length: 64, unique: true },
-    display_name: { type: 'varchar', length: 128, default: '' },
+    // 026保留OAuth合法长显示名；资料表单自身仍执行原长度校验。
+    display_name: { type: 'text', default: '' },
     password_hash: { type: 'text', select: false },
     role: { type: 'integer', default: 1 }, status: { type: 'integer', default: 1 },
     quota: bigintColumn({ default: 0 }), used_quota: bigintColumn({ default: 0 }), request_count: bigintColumn({ default: 0 }),

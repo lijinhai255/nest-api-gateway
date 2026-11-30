@@ -2,6 +2,7 @@
 export const SETTING_DEFAULTS: Readonly<Record<string,string>> = Object.freeze({
   SystemName:'New API',Logo:'',Footer:'',Notice:'',About:'',HomePageContent:'',ServerAddress:'http://localhost:3000',
   'legal.user_agreement':'','legal.privacy_policy':'',
+  GitHubOAuthEnabled:'false',GitHubClientId:'',GitHubClientSecret:'',
   PasswordLoginEnabled:'true',PasswordRegisterEnabled:'true',RegisterEnabled:'true',EmailVerificationEnabled:'false',
   EmailDomainRestrictionEnabled:'false',EmailAliasRestrictionEnabled:'false',EmailDomainWhitelist:'gmail.com,163.com,126.com,qq.com,outlook.com,hotmail.com,icloud.com,yahoo.com,foxmail.com',
   EmailProvider:'smtp',SMTPServer:'',SMTPFrom:'',SMTPPort:'587',SMTPAccount:'',SMTPToken:'',SMTPSSLEnabled:'false',SMTPStartTLSEnabled:'false',SMTPInsecureSkipVerify:'false',SMTPForceAuthLogin:'false',ResendApiKey:'',ResendFrom:'',
@@ -19,7 +20,7 @@ export const SETTING_DEFAULTS: Readonly<Record<string,string>> = Object.freeze({
 
 /** 布尔值采用Go已序列化的true/false，不把任意非空字符串误当true。 */
 export const BOOLEAN_SETTINGS = new Set([
-  'PasswordLoginEnabled','PasswordRegisterEnabled','RegisterEnabled','EmailVerificationEnabled','EmailDomainRestrictionEnabled','EmailAliasRestrictionEnabled',
+  'GitHubOAuthEnabled','PasswordLoginEnabled','PasswordRegisterEnabled','RegisterEnabled','EmailVerificationEnabled','EmailDomainRestrictionEnabled','EmailAliasRestrictionEnabled',
   'quota_setting.enable_free_model_pre_consume','DefaultUseAutoGroup','DemoSiteEnabled','TaskPluginEnabled','SMTPSSLEnabled','SMTPStartTLSEnabled','SMTPInsecureSkipVerify','SMTPForceAuthLogin','SelfUseModeEnabled','AutomaticDisableChannelEnabled','log_setting.user_export_enabled',
   'console_setting.api_info_enabled','console_setting.announcements_enabled','console_setting.faq_enabled','console_setting.uptime_kuma_enabled',
 ]);

@@ -1,3 +1,4 @@
+import { OAuthModule } from './modules/oauth/oauth.module.js';
 import { KeyUsageModule } from './modules/key-usage/key-usage.module.js';
 import { RecoveryModule } from './modules/recovery/recovery.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
@@ -27,6 +28,6 @@ import { PricingModule } from './modules/pricing/pricing.module.js';
 
 /** 装配 HTTP API 使用的业务模块，供 main.ts 启动。 */
 @Module({
-  imports: [AppConfigModule, CommonModule, AuthModule, RecoveryModule, SettingsModule, RuntimePluginSourceModule, TaskRuntimeModule, ModelsModule, WalletModule, UsersModule, ApiKeysModule, KeyUsageModule, ChannelsModule, ProvidersModule, RelayModule, BillingModule, UsageModule, TasksApiModule, HealthModule, ObservabilityModule, CatalogModule, PricingModule, PluginsModule, RequestProcessingModule, StatusModule],
+  imports: [AppConfigModule, CommonModule, AuthModule, OAuthModule, RecoveryModule, SettingsModule, RuntimePluginSourceModule, TaskRuntimeModule, ModelsModule, WalletModule, UsersModule, ApiKeysModule, KeyUsageModule, ChannelsModule, ProvidersModule, RelayModule, BillingModule, UsageModule, TasksApiModule, HealthModule, ObservabilityModule, CatalogModule, PricingModule, PluginsModule, RequestProcessingModule, StatusModule],
 })
 export class AppModule {}

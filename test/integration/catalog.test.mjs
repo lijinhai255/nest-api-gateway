@@ -46,7 +46,7 @@ test('catalog model/vendor/prefill CRUD and real-source metadata selection', asy
     /** 真实HTTP请求，凭证只存在内存。 */
     const request = async (path, { token = tokens.root, method = 'GET', body } = {}) => { const response = await fetch(`${origin}${path}`, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }); return { status: response.status, json: await response.json() }; };
     for (const [name, role] of [['root', 100], ['admin', 10], ['normal', 1]]) {
-      await database.query('INSERT INTO users(username,display_name,password_hash,role) VALUES($1,$1,$2,$3)', [name, hash, role]);
+      await database.query('INSERT INTO users(username,display_name,password_hash,role) VALUES($1,$4,$2,$3)', [name, hash, role, name]);
       tokens[name] = (await request('/api/user/login', { token: null, method: 'POST', body: { username: name, password } })).json.data.access_token;
     }
     /** 统一的前端模型表单，避免测试意外依赖默认元数据可见性。 */

@@ -41,7 +41,7 @@ test('performance and local system information match Go response and authorizati
       return { status: response.status, json: await response.json() };
     };
     for (const [username, role] of [['root', 100], ['admin', 10], ['normal', 1]]) {
-      ids[username] = Number((await database.query('INSERT INTO users(username,display_name,password_hash,role) VALUES($1,$1,$2,$3) RETURNING id', [username, passwordHash, role])).rows[0].id);
+      ids[username] = Number((await database.query('INSERT INTO users(username,display_name,password_hash,role) VALUES($1,$4,$2,$3) RETURNING id', [username, passwordHash, role, username])).rows[0].id);
       tokens[username] = (await request('/api/user/login', null, { username, password })).json.data.access_token;
     }
     const hour = Math.floor(Date.now() / 3600000) * 3600;

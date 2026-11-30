@@ -1,3 +1,5 @@
+import { AuthorizationPolicyEntity } from '../../../modules/authorization/authorization.entities.js';
+import { OAuthFlowEntity, OAuthIdentityClaimEntity } from '../../../modules/oauth/oauth.entities.js';
 import { ManualQuotaAdjustmentEntity } from '../../../modules/billing/manual-quota.entity.js';
 import { SystemSetupEntity } from '../../../modules/auth/setup-state.js';
 import { RootBootstrapReceiptEntity } from '../../../modules/billing/root-bootstrap.entity.js';
@@ -16,9 +18,9 @@ import { RedemptionEntity, WalletTopUpEntity, WalletTransactionEntity } from './
 import { PluginJobEntity } from '../../../modules/task-runtime/task-jobs.entity.js';
 import { pluginEntities } from '../../../modules/plugins/plugins.entities.js';
 
-export { ManualQuotaAdjustmentEntity, SystemSetupEntity, RootBootstrapReceiptEntity, AccountCreationReceiptEntity, UserEntity, SessionEntity, ProofEntity, ThrottleEntity, SettingEntity, ChannelEntity, ApiKeyEntity, ModelPriceEntity, LedgerEntity, UsageLogEntity };
+export { AuthorizationPolicyEntity, OAuthFlowEntity, OAuthIdentityClaimEntity, ManualQuotaAdjustmentEntity, SystemSetupEntity, RootBootstrapReceiptEntity, AccountCreationReceiptEntity, UserEntity, SessionEntity, ProofEntity, ThrottleEntity, SettingEntity, ChannelEntity, ApiKeyEntity, ModelPriceEntity, LedgerEntity, UsageLogEntity };
 export type { UserRow } from './identity.entities.js';
 export type { ChannelRow } from './channel.entities.js';
 export type { ApiKeyRow } from './key.entities.js';
 /** gatewayEntities 是唯一 DataSource 的明确实体清单；不包含 ORM 自己创建的迁移表。 */
-export const gatewayEntities = [ManualQuotaAdjustmentEntity, SystemSetupEntity, RootBootstrapReceiptEntity, UserEntity, SessionEntity, ProofEntity, ThrottleEntity, SettingEntity, ChannelEntity, ApiKeyEntity, ModelPriceEntity, LedgerEntity, UsageLogEntity, GoImportEntity, GoSourceEntity, GoQuotaEntity, GoPerformanceEntity, ...catalogEntities, SecurityAuditEventEntity, AccessTokenEntity, TwoFactorEntity, TwoFactorBackupCodeEntity, AuthFlowEntity, ...pluginEntities, AccountCreationReceiptEntity, PluginJobEntity, AccountVerificationEntity, RedemptionEntity, WalletTopUpEntity, WalletTransactionEntity];
+export const gatewayEntities = [AuthorizationPolicyEntity, OAuthFlowEntity, OAuthIdentityClaimEntity, ManualQuotaAdjustmentEntity, SystemSetupEntity, RootBootstrapReceiptEntity, UserEntity, SessionEntity, ProofEntity, ThrottleEntity, SettingEntity, ChannelEntity, ApiKeyEntity, ModelPriceEntity, LedgerEntity, UsageLogEntity, GoImportEntity, GoSourceEntity, GoQuotaEntity, GoPerformanceEntity, ...catalogEntities, SecurityAuditEventEntity, AccessTokenEntity, TwoFactorEntity, TwoFactorBackupCodeEntity, AuthFlowEntity, ...pluginEntities, AccountCreationReceiptEntity, PluginJobEntity, AccountVerificationEntity, RedemptionEntity, WalletTopUpEntity, WalletTransactionEntity];

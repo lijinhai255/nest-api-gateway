@@ -77,6 +77,8 @@ export function normalizeOption(key:string,input:unknown,options:Record<string,s
   if(!['string','boolean','number'].includes(typeof input)||typeof input==='number'&&!Number.isFinite(input))throw new BadRequestException('Invalid setting value');
   let value=String(input);if(Buffer.byteLength(value)>2*1024*1024)throw new BadRequestException('Setting value exceeds limit');
   if(BOOLEAN_SETTINGS.has(key)&&!['true','false'].includes(value))throw new BadRequestException('Boolean setting must be true or false');
+  // 配置草稿不触发外部请求；启用时必须有本宿主实际必需的两项凭证。
+  if(key==='GitHubOAuthEnabled'&&value==='true'&&(!options.GitHubClientId||!options.GitHubClientSecret))throw new BadRequestException('GitHub Client ID and Client Secret are required');
   if(key==='QuotaPerUnit'&&value!=='500000')throw new NotImplementedException('Variable accounting units are not implemented');
   if(['SMTPPort','log_setting.max_range_days','MinTopUp','QuotaForNewUser','QuotaForInviter','QuotaForInvitee'].includes(key)){
     const number=Number(value);if(!/^[+-]?\d+$/u.test(value)||!Number.isSafeInteger(number)||number<(['SMTPPort','log_setting.max_range_days','MinTopUp'].includes(key)?1:0)||key==='SMTPPort'&&number>65535)throw new BadRequestException('Invalid integer setting');
