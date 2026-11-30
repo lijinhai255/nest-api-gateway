@@ -2,6 +2,9 @@ import { createHash } from 'node:crypto';
 import { DatabaseService } from './database.service.js';
 import type { SqlTransaction } from './database.types.js';
 import { keyHash, SecretsService } from '../../common/secrets.service.js';
+import {GoAuditHydrator} from './go-audit-hydrator.js';
+import {parseGoSnapshotJSON} from './go-snapshot-json.js';
+import {CHANNEL_SOURCE_FIELDS,captureChannelSourcePatch,decodeChannelSourceForm,encodeChannelSourceForm,fingerprintChannelSourceField,projectChannelSource,type ChannelSourceProjection} from '../../common/channel-source-form.js';
 
 /** GoSnapshot 只能来自受保护的只读导出文件，不提供 HTTP 上传/导入入口。 */
 export type GoSnapshot = Record<string, Record<string, unknown>[]>;
@@ -150,12 +153,19 @@ export class GoSnapshotImporter {
     const counts = Object.fromEntries(Object.entries(source).map(([table, rows]) => [table, rows.length]));
     return this.database.transaction(async (client) => {
       await client.query('SELECT pg_advisory_xact_lock(739201002)');
-      await client.query('LOCK TABLE users,channels,api_keys,usage_logs,gateway_settings,redemptions,top_ups,wallet_transactions IN EXCLUSIVE MODE');
-      for (const table of ['users', 'channels', 'api_keys', 'usage_logs', 'billing_ledger', 'auth_sessions', 'gateway_settings', 'go_source_rows', 'go_imports', 'go_quota_data', 'go_perf_metrics', 'models', 'vendors', 'prefill_groups', 'task_history', 'redemptions', 'top_ups', 'wallet_transactions']) {
+      await client.query('LOCK TABLE users,channels,api_keys,usage_logs,gateway_settings,redemptions,top_ups,wallet_transactions,audit_logs IN EXCLUSIVE MODE');
+      for (const table of ['users', 'channels', 'api_keys', 'usage_logs', 'billing_ledger', 'auth_sessions', 'gateway_settings', 'go_source_rows', 'go_imports', 'go_quota_data', 'go_perf_metrics', 'models', 'vendors', 'prefill_groups', 'task_history', 'redemptions', 'top_ups', 'wallet_transactions', 'audit_logs', 'go_audit_import_receipts']) {
         if (Number((await client.query(`SELECT count(*) AS count FROM ${table}`)).rows[0].count)) throw new Error('Go import requires an empty target database');
       }
       for (const row of source.users) await this.insert(client, 'users', this.userRow(row));
-      for (const row of source.channels) await this.insert(client, 'channels', this.channelRow(row));
+      for (const row of source.channels) {
+        // 新完整导入在同Tx保存原SQL字符串；不把canonical JSON冒充来源原文。
+        const mapped=this.channelRow(row);await this.insert(client,'channels',mapped);
+        const ciphertext=this.channelSourceCipher(row,mapped),updated=await client.query('UPDATE channels SET go_form_ciphertext=$2 WHERE id=$1 RETURNING go_form_ciphertext',[mapped.id,ciphertext]);
+        const actual=(await client.query('SELECT * FROM channels WHERE id=$1',[mapped.id])).rows[0];
+        if(updated.rowCount!==1||updated.rows.length!==1||updated.rows[0].go_form_ciphertext!==ciphertext||!actual||actual.go_form_ciphertext!==ciphertext||Number(actual.type)!==mapped.type||Number(actual.created_time)!==mapped.created_time||CHANNEL_SOURCE_FIELDS.some(field=>fingerprintChannelSourceField(field,this.channelProjection(actual))!==fingerprintChannelSourceField(field,this.channelProjection(mapped))))throw new Error('Go channel source metadata was not applied');
+        decodeChannelSourceForm(ciphertext,{channelId:Number(mapped.id),createdTime:Number(mapped.created_time)},this.channelProjection(actual),this.secrets);
+      }
       for (const row of source.tokens) await this.insert(client, 'api_keys', this.keyRow(row));
       for (const row of source.logs) await this.insert(client, 'usage_logs', this.logRow(row));
       for (const row of source.vendors ?? []) await this.insert(client, 'vendors', this.catalogRow('vendors', row));
@@ -174,6 +184,8 @@ export class GoSnapshotImporter {
       const comparison = await this.compare(client, source);
       if (!comparison.ok) throw new Error(`Go import verification failed: ${comparison.differences.join('; ')}`);
       await client.query('INSERT INTO go_imports(fingerprint,source_counts) VALUES($1,$2::jsonb)', [fingerprint, JSON.stringify(counts)]);
+      // 新完整来源含audit时在同Tx激活；旧复制库仅用受控hydrate，不能再次走完整import。
+      if(source.audit_logs)await new GoAuditHydrator(this.database,this.secrets).hydrateInImport(client,source);
       return { fingerprint, counts, comparison };
     });
   }
@@ -208,6 +220,57 @@ export class GoSnapshotImporter {
     const row: Record<string, unknown> = { id: number(source, 'id'), type: number(source, 'type'), name: text(source, 'name'), status: number(source, 'status', 1), key_ciphertext: this.secrets.encrypt(text(source, 'key')), base_url: text(source, 'base_url'), models: csv(text(source, 'models')), group_names: csv(text(source, 'group'), 'default'), priority: source.priority === null ? null : number(source, 'priority'), payload };
     for (const key of ['created_time', 'test_time', 'response_time', 'balance_updated_time']) row[key] = number(source, key);
     return row;
+  }
+
+  /** @param source 原Go SQL行，不是HTTP表单。 @param mapped 映射后真实运行配置。 @returns 绑定渠道身份的私有原文；来源缺少的字段保持unknown。 */
+  private channelSourceCipher(source:Record<string,unknown>,mapped:Record<string,unknown>):string|null{
+    // raw显式处理Go数据库列别名；unknown字段不从canonical默认值反推。
+    const raw:Record<string,unknown>={};
+    for(const field of CHANNEL_SOURCE_FIELDS){const sourceKey=field==='openai_organization'?'open_ai_organization':field;if(Object.hasOwn(source,sourceKey))raw[field]=source[sourceKey];}
+    return encodeChannelSourceForm({channelId:Number(mapped.id),createdTime:Number(mapped.created_time)},this.channelProjection(mapped),captureChannelSourcePatch(raw),this.secrets);
+  }
+
+  /** @param row 真SQL行或私有source映射。 @returns 只投影七配置，不含key/其它元数据。 */
+  private channelProjection(row:Record<string,unknown>):ChannelSourceProjection{
+    return projectChannelSource({base_url:String(row.base_url),payload:row.payload as Record<string,unknown>});
+  }
+
+  /**
+   * 为早期独立复制库补齐原渠道字符串知识；只认证原快照与加密归档，绝不重新导入配置/财务。
+   * @param input 与go_imports完全相同的受保护完整快照，不能仅传channels。
+   * @returns 实际补入/已有/快照后已变更而跳过的数量；不输出私有原文或ID。
+   * @throws 来源/密文不符或已知元数据损坏时整Tx回滚；已有可信基线永不覆盖。
+   */
+  async hydrateChannelForms(input:unknown){
+    // source在首次await前克隆，等待锁时原调用者不能改来源/指纹。
+    const source=this.validate(parseGoSnapshotJSON(JSON.stringify(input))),fingerprint=createHash('sha256').update(JSON.stringify(source)).digest('hex');
+    return this.database.transaction(async client=>{
+      await client.query('SELECT pg_advisory_xact_lock(739201002)');
+      const imports=(await client.query('SELECT fingerprint,source_counts FROM go_imports')).rows;
+      if(imports.length!==1||imports[0].fingerprint!==fingerprint||(imports[0].source_counts as Record<string,unknown>).channels!==source.channels.length)throw new Error('Go channel source verification failed');
+      const archive=(await client.query("SELECT ordinal,row_ciphertext FROM go_source_rows WHERE source_table='channels' ORDER BY ordinal")).rows;
+      if(archive.length!==source.channels.length)throw new Error('Go channel source verification failed');
+      for(let ordinal=0;ordinal<archive.length;ordinal++){
+        const ciphertext=archive[ordinal].row_ciphertext;
+        if(archive[ordinal].ordinal!==ordinal||typeof ciphertext!=='string'||!/^v1:[a-f0-9]{24}:[a-f0-9]{32}:(?:[a-f0-9]{2})+$/u.test(ciphertext)||this.secrets.decrypt(ciphertext)!==JSON.stringify(source.channels[ordinal]))throw new Error('Go channel source verification failed');
+      }
+      // 按稳定主键顺序取实体锁，与HTTP批量操作避免逆序；不取设置/用户/凭证锁。
+      let hydrated=0,existing=0,skipped=0;
+      for(const original of [...source.channels].sort((left,right)=>number(left,'id')-number(right,'id'))){
+        const row=(await client.query('SELECT * FROM channels WHERE id=$1 FOR UPDATE',[number(original,'id')])).rows[0],expected=this.channelRow(original);
+        if(!row||Number(row.type)!==expected.type||Number(row.created_time)!==expected.created_time){skipped++;continue;}
+        const actualProjection=this.channelProjection(row),expectedProjection=this.channelProjection(expected),identity={channelId:Number(row.id),createdTime:Number(row.created_time)};
+        if(row.go_form_ciphertext!==null){decodeChannelSourceForm(String(row.go_form_ciphertext),identity,actualProjection,this.secrets);existing++;continue;}
+        if(CHANNEL_SOURCE_FIELDS.some(field=>fingerprintChannelSourceField(field,actualProjection)!==fingerprintChannelSourceField(field,expectedProjection))){skipped++;continue;}
+        const ciphertext=this.channelSourceCipher(original,row);
+        if(ciphertext===null){skipped++;continue;}
+        const updated=await client.query('UPDATE channels SET go_form_ciphertext=$2 WHERE id=$1 AND go_form_ciphertext IS NULL RETURNING go_form_ciphertext',[row.id,ciphertext]);
+        const actual=(await client.query('SELECT go_form_ciphertext,base_url,payload,type,created_time FROM channels WHERE id=$1',[row.id])).rows[0];
+        if(updated.rowCount!==1||updated.rows.length!==1||updated.rows[0].go_form_ciphertext!==ciphertext||!actual||actual.go_form_ciphertext!==ciphertext||Number(actual.type)!==expected.type||Number(actual.created_time)!==expected.created_time||CHANNEL_SOURCE_FIELDS.some(field=>fingerprintChannelSourceField(field,this.channelProjection(actual))!==fingerprintChannelSourceField(field,expectedProjection)))throw new Error('Go channel source metadata was not applied');
+        decodeChannelSourceForm(ciphertext,identity,this.channelProjection(actual),this.secrets);hydrated++;
+      }
+      return{ok:true,hydrated,existing,skipped};
+    });
   }
 
   /**
