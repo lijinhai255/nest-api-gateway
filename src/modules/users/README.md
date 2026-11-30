@@ -17,7 +17,7 @@
 
 U2权限写按Go更新顺序：目标/请求角色校验先于`admin.user.update/{user_id}`，非空密码或非null显式矩阵（含`{}`）都消费一次proof；短/过长更新密码在消费后返回HTTP200普通文案`Password must contain between 8 and 128 characters.`。Admin提交显式矩阵会在同一资料事务末尾被Root门拒绝，资料/资金/规则整笔回滚，但proof不恢复。Root非null矩阵只替换提交的已知resource，`resource:null`清该资源override，`{}`不全清；整体null/省略不消费proof，Root对普通目标隐式清known overrides，未知资源原行保留。权限变更本身不推进auth_version、不撤销PAT或浏览器；密码/实际改组仍撤销浏览器。
 
-创建普通用户仅用`ordinaryAccountPreferencesJSON()`；Root新建Admin10只用无参`administratorAccountPreferencesJSON()`，按真实Go `FinishInsert(10)`逐字Admin fixture保存admin块在前、setting:false。两个factory没有Root100入口、不共享可变对象，不回填历史/导入或其它创建入口。`GET /api/authz/catalog`仍Root-only，返回Go固定三个资源的七项动作及root/admin角色；它是能力目录，不代表每个宿主已实现。
+创建普通用户仅用`ordinaryAccountPreferencesJSON()`；Root新建Admin10只用无参`administratorAccountPreferencesJSON()`，按真实Go `FinishInsert(10)`逐字Admin fixture保存admin块在前、setting:false。两个factory没有Root100入口、不共享可变对象，不回填历史/导入或其它创建入口。`GET /api/authz/catalog`按原Go AdminAuth向有效Admin/Root开放，PAT另需静态user:read，不要求矩阵写proof，返回Go固定三个资源的七项动作及root/admin角色；它是能力目录，不代表每个宿主已实现。
 
 仍未在本片放开的敏感动作：promote/demote、Admin enable/disable、软删、安全重置层级委派和金融安全硬删，硬删仍501。025 manual quota 分支保持原样，由Billing有符号安全钱包/actor层级/操作收据维护。`GET /api/group/`只读Go GroupRatio名称，PAT仍需group:read，不改变Settings或组写入。
 

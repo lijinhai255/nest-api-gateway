@@ -114,8 +114,16 @@ test('Users U2 preserves Go administrator proof order, live matrix, finances and
    assert.equal(denied.status,200);assert.equal(denied.body.success,false);assert.equal(await consumed(peerProof),false);assert.deepEqual(await row(ids.peer),before);
    const wrong=await proofFor('root','admin.user.update',{user_id:ids.peer});assert.equal((await update('root',ids.member,{password:'Wrong context password!'},wrong)).status,403);assert.equal(await consumed(wrong),false);
   });
-  await suite.test('actual Root catalog exposes only fixed source resources and role descriptors',async()=>{
-   const catalog=await request('/api/authz/catalog',{token:tokens.root});assert.equal(catalog.status,200);assert.equal(catalog.body.data.resources.flatMap(resource=>resource.actions).length,7);assert.deepEqual(catalog.body.data.roles.map(role=>role.key),['root','admin']);assert.equal((await request('/api/authz/catalog',{token:tokens.admin})).status,403);
+  await suite.test('source Admin catalog accepts browser or user:read PAT and preserves role-before-scope denial',async()=>{
+   const catalog=await request('/api/authz/catalog',{token:tokens.root});assert.equal(catalog.status,200);assert.equal(catalog.body.data.resources.flatMap(resource=>resource.actions).length,7);assert.deepEqual(catalog.body.data.roles.map(role=>role.key),['root','admin']);
+   assert.deepEqual(await request('/api/authz/catalog',{token:tokens.admin}),catalog);
+   // 每个PAT直接保存合成旧grant，以验证当前角色门优先且静态user:read仍独立执行。
+   for(const[owner,scopes,status,code]of [[ids.admin,['user:read'],200,undefined],[ids.admin,['profile:read'],403,'ACCESS_TOKEN_SCOPE_DENIED'],[ids.member,['user:read'],403,'AUTH_INSUFFICIENT_PRIVILEGE'],[ids.member,['profile:read'],403,'AUTH_INSUFFICIENT_PRIVILEGE']]){
+    const token='nap_'+randomBytes(32).toString('hex').slice(0,43);
+    await db.query('INSERT INTO user_access_tokens(user_id,name,token_hash,token_hint,scopes,created_at)VALUES($1,$2,$3,$4,$5::jsonb,0)',[owner,'catalog contract',createHash('sha256').update(token).digest('hex'),token.slice(-8),JSON.stringify(scopes)]);
+    const response=await request('/api/authz/catalog',{token});assert.equal(response.status,status);if(code)assert.equal(response.body.code,code);else assert.deepEqual(response.body,catalog.body);
+   }
+   assert.equal((await request('/api/authz/catalog')).status,401);
   });
   await suite.test('an actor revoked after consuming matrix proof cannot commit a queued profile or permission change',async()=>{
    const fresh=await login('root'),oldToken=tokens.root;tokens.root=fresh.access_token;let proof;try{proof=await proofFor('root','admin.user.update',{user_id:ids.peer});}finally{tokens.root=oldToken;}

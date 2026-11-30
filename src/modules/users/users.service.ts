@@ -380,11 +380,11 @@ export class UsersService {
 
   /**
    * 返回Go固定资源/动作与Root/Admin角色目录。
-   * @param req root 请求。
-   * @returns 三个资源的七项动作及Root超级用户/Admin基线。
+   * @param req 当前Admin/Root请求；先角色10门，再PAT静态user:read，不需要proof。
+   * @returns 三个资源的七项动作及Root超级用户/Admin基线，不包含任何用户私有规则。
    */
   async catalog(req: Request) {
-    await this.auth.requireRoot(req);
+    await this.requireAdmin(req);
     return { resources: permissionCatalog(), roles: authorizationRoles() };
   }
 }

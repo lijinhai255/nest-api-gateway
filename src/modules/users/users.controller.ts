@@ -157,11 +157,11 @@ export class UsersController {
 
   /**
    * 返回Go固定角色与委派权限目录。
-   * @param req root 请求。
+   * @param req 有效Admin/Root请求，PAT另需user:read。
    * @returns 七个来源动作与Root/Admin角色目录信封。
    */
   @Get('authz/catalog')
-  @ApiOperation({ summary: 'Root reads source permission catalog and built-in root/admin grants' })
+  @ApiOperation({ summary: 'Admin reads source permission catalog and built-in root/admin grants' })
   @ApiResponse({ status: 200, schema: { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'object', properties: { resources: { type: 'array', items: { type: 'object' } }, roles: { type: 'array', items: { type: 'object', properties: { key: { type: 'string' }, name: { type: 'string' }, built_in: { type: 'boolean' }, superuser: { type: 'boolean' }, grants: { type: 'object', additionalProperties: true } } } } } } } } })
   async catalog(@Req() req: Request) { return { success: true, message: '', data: await this.users.catalog(req) }; }
 
