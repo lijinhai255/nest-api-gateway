@@ -19,7 +19,7 @@ U2权限写按Go更新顺序：目标/请求角色校验先于`admin.user.update
 
 创建普通用户仅用`ordinaryAccountPreferencesJSON()`；Root新建Admin10只用无参`administratorAccountPreferencesJSON()`，按真实Go `FinishInsert(10)`逐字Admin fixture保存admin块在前、setting:false。两个factory没有Root100入口、不共享可变对象，不回填历史/导入或其它创建入口。`GET /api/authz/catalog`按原Go AdminAuth向有效Admin/Root开放，PAT另需静态user:read，不要求矩阵写proof，返回Go固定三个资源的七项动作及root/admin角色；它是能力目录，不代表每个宿主已实现。
 
-仍未在本片放开的敏感动作：promote/demote、Admin enable/disable、软删、安全重置层级委派和金融安全硬删，硬删仍501。025 manual quota 分支保持原样，由Billing有符号安全钱包/actor层级/操作收据维护。`GET /api/group/`只读Go GroupRatio名称，PAT仍需group:read，不改变Settings或组写入。
+本U3已支持enable/disable/promote/demote；仍未开放软删、安全重置层级委派和金融安全硬删，删除仍属后续独立能力。025 manual quota 分支保持原样，由Billing有符号安全钱包/actor层级/操作收据维护。`GET /api/group/`只读Go GroupRatio名称，PAT仍需group:read，不改变Settings或组写入。
 
 本人的 PUT `/api/user/self` 偏好、初始密码/密码轮换仍走原 Auth 宿主，Root 保存的 `account.password.set` Swagger文字保留；Users私有用户名校验复用Go20码点规则，短/Unicode来源账号可在本人表单回传同名，不改本人密码/proof/DTO。self偏好保存改为shared策略先行→用户/当前凭证锁重验→真实写入→`await projectSelfUser(client)`，返回实时权限并拒绝等待中已撤销的浏览器。没有修改Auth、Recovery、Billing、Root App/index、Settings或deployment。管理记录仍使用现有通知秘密过滤，Go 原始 setting 中的秘密不因 Admin 列表开放而泄漏。
 
@@ -37,3 +37,21 @@ Go证据为固定f756归档副本、官方Go1.26.10、network-none：U1实际con
 本批冻结验证基线为正式6f4c53e（Root Writer743、Auth minRole优先）加自身精确11路径；其它并行Auth/Channels/Importer WIP不进入本域冻结。最终fresh编译/build/定向/启动证据另附manifest，不把定向结果冒充整仓或生产已部署。
 
 独立review的规则AFTER INSERT触发器原可在第一次资料校验后改目标quota；现最终核对放在规则/会话等全部业务写之后，profile、auth_version、旧财务/绑定/setting任一漂移整Tx回滚，并从该最终行生成管理DTO。原单一反例与会话撤销AFTER触发器均实际返回500，用户/规则/会话全回滚，单次proof仍已消费。create最终回读原已在权限和Billing全部写后，位置保持。
+
+## U3 四个状态/角色动作
+
+POST `/api/user/manage` 的 `enable/disable/promote/demote` 按Go `controller/user.go:1094–1240`执行。入口Admin>=10和PAT静态`user:write`不变；先Unscoped读取目标/检查层级与动作保护，再消费`admin.user.manage/{user_id,action}`单次proof。Admin只可启停严格低级目标、不能promote；Root可enable自身，但不能disable/demote任何Root；promote只把低于Admin的目标改为10，demote非Root非普通用户改为1。业务拒绝HTTP200 false，来源ApiErrorT保留message_key；凭证/proof错误401/403，实际存储/终态不符500并整Tx回滚。
+
+proof独立消费后，业务事务先exclusive policy锁，再按actor/target ID升序锁用户，锁内`assertSecurityActor`检查当前status/auth_version/原grant/真实过期与session/PAT；`assertPermissions(...,[])`沿稳定Core检查同池真锁及READ COMMITTED。重新检查当前层级和非软删目标后，才写role/status。真实变化递增一次auth_version并撤销全部浏览器；同状态enable不递增/不额外撤销；demote同Tx清所有已知resource的p用户override，保留未知resource/非p/legacy/source，不重置promote原有override。PAT与API Key不删除，后续仍按当前角色及权限检查。
+
+目标完整行、会话和原始规则在目标DML前固定，UPDATE RETURNING必须确实一行；全部规则/session副作用后再次SELECT，核完整用户保护字段、预期版本、会话完整集合及原规则多重集合。demote复用Authorization稳定`UserPermissionWritePlan`，在最后再次assert，不能把中途合法候选当最终成功；触发器抑制/跨阶段回写都会回滚目标/规则/会话，proof不复活。已删除PAT会通过既有FK级联删proof，测试同时证明其消费前事实、删除后不可借替代PAT复用；没有改变该凭证策略。
+
+成功data为真实Go `common.Marshal(model.User{Role,Status})`的29字段零结构，只role/status是真实目标状态，其余ID、用户名、钱包等均0/空串，DeletedAt:null，空remark/admin_permissions按omitempty省略。不是完整目标用户，也不是只两字段扩展。黄金由固定f756生产model叶子+官方Go1.26.10禁网运行，生成器及四向量保存在本域fixtures；Node运行时不需要Go。
+
+成功提交后才记`user.manage`，冻结入场actor/request，params仅action/写前username/id/真实verification_method及非self的target_user_id，不带body、密码、proof散列、钱包、完整矩阵或绑定资料；兼容表/Go Writer均best-effort。`add_quota`分支原资金实现保持不变，不因四动作增加manage proof。
+
+安全差异：目标ID必须正安全整数，不复制Go id0可能查询首行的行为。正数missing ID沿实测Go未命中仍保留Id/Role0的前置语义，proof消费后scoped更新失败；软删同样不能借enable恢复。Nest原有唯一Root数据库约束不放宽，不迁移旧账号或初始化Admin菜单。本片不修改Auth、Authorization Core、Billing、数据库迁移或Root装配。测试通过`USER_U3_TEST_DIST`/`USER_MANAGE_PROTOCOL_DIST`指向隔离输出，只用随机合成schema，旧U2/manual-quota/Auth/PAT/TOTP回归另列冻结报告。
+
+Swagger在POST/PUT `/api/user/` 和POST `/api/user/manage`均声明可选 `X-Security-Proof` 请求头，Try it out可以填写已取得的单次proof。可选只描述条件分支：创建Admin10需create/{role:10}，非空密码或显式非null矩阵需update/{user_id}，四管理动作需manage/{user_id,action}；普通创建/普通资料及add_quota不因此新增proof要求。该补充仅OpenAPI元数据，没有修改运行校验或192项回归对应的业务逻辑。
+
+manage响应 `X-Oneapi-Request-Id`、传入Billing的trace和成功GoAudit `request_id`共用`auditRequestFacts(req, '/api/user/manage')`的服务端WeakMap UUID，不再在Controller另生UUID。客户端同名请求头或X-Request-Id不被采信。新增真实HTTP检查响应与audit row一致；原manual-quota journal/usage trace断言继续覆盖同一路径。此为Swagger之外单独修复的关联标识接线，不改变Proof、quota资金实现或actor/target授权。

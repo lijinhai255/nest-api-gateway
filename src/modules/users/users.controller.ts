@@ -1,11 +1,11 @@
-import { randomUUID } from 'node:crypto';
 import { ManualQuotaError } from '../billing/manual-quota.types.js';
 import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiHeader, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { UserAdministrationError } from './user-admin.input.js';
 import { AuthService } from '../auth/auth.service.js';
 import { UsersService } from './users.service.js';
+import {auditRequestFacts} from '../audit-storage/audit-writer.service.js';
 
 /** userFields 是前端真实 User 对象白名单，额度均为安全整数。 */
 const userFields = {
@@ -22,6 +22,8 @@ const userFields = {
 };
 /** userResponse 描述已实现的单用户成功信封。 */
 const userResponse = { type: 'object' as const, properties: { success: { type: 'boolean' as const }, message: { type: 'string' as const }, data: { type: 'object' as const, properties: userFields } } };
+/** manageResponse按Go零User输出，只有role/status是真实目标值；不声明管理详情的remark/matrix。 */
+const manageResponse={...userResponse,properties:{...userResponse.properties,data:{type:'object' as const,additionalProperties:false,required:Object.keys(userFields).filter(key=>key!=='remark'&&key!=='admin_permissions'),properties:Object.fromEntries(Object.entries(userFields).filter(([key])=>key!=='remark'&&key!=='admin_permissions')),description:'Go zero-value User projection: only role and status describe the target; other fields are zero or empty.'}}};
 /** pageResponse 描述列表与搜索共同使用的真实分页信封。 */
 const pageResponse = { ...userResponse, properties: { ...userResponse.properties, data: { type: 'object' as const, properties: { items: { type: 'array' as const, items: { type: 'object' as const, properties: userFields } }, total: { type: 'integer' as const }, page: { type: 'integer' as const }, page_size: { type: 'integer' as const } } } } };
 /** 写入成功只有Go success/message，不返回扩展data。 */
@@ -110,6 +112,7 @@ export class UsersController {
   @Post('user')
   @HttpCode(200)
   @ApiOperation({ summary: 'Admin creates ordinary role1 with atomic credit; Root creates Admin10 with role-bound proof and Go preferences' })
+  @ApiHeader({ name: 'X-Security-Proof', required: false, description: 'Optional for ordinary role0/1 creation; role10 creation requires a single-use admin.user.create proof with context {"role":10}.', schema: { type: 'string' } })
   @ApiBody({ schema: { ...userForm, required: ['username', 'password'] } })
   @ApiResponse({ status: 200, schema: writeResponse })
   async create(@Req() req: Request, @Body() body: unknown) { return this.sourceResult(async () => { await this.users.create(req, body); return { success: true, message: '' }; }); }
@@ -123,26 +126,28 @@ export class UsersController {
   @Put('user')
   @HttpCode(200)
   @ApiOperation({ summary: 'Admin updates lower-user profile/password; password or explicit matrix consumes target-bound proof; only Root writes matrices' })
+  @ApiHeader({ name: 'X-Security-Proof', required: false, description: 'Non-empty password or explicit non-null admin_permissions requires admin.user.update proof bound to {user_id: target id}; otherwise optional.', schema: { type: 'string' } })
   @ApiBody({ schema: { ...userForm, required: ['id', 'username'] } })
   @ApiResponse({ status: 200, schema: writeResponse })
   async update(@Req() req: Request, @Body() body: unknown) { return this.sourceResult(async () => { await this.users.update(req, body); return { success: true, message: '' }; }); }
 
   /**
-   * 调整额度或启停用户。
-   * @param req root 请求，启停必须携带匹配的单次 proof。
+   * 调整额度或按Go启停/晋升/降级用户。
+   * @param req Admin真实请求，四动作必须携带匹配的单次proof，层级与Root保护先于proof。
    * @param body 目标、动作及额度参数。
-   * @returns 原子提交后的用户资料信封。
+   * @returns 四动作的Go零User信封；quota成功无data，不输出目标资料或钱包。
    */
   @Post('user/manage')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Admin (role >=10) adjusts signed wallet quota without proof; root enable/disable still needs proof' })
-  @ApiBody({ schema: { type: 'object', required: ['id', 'action'], properties: { id: { type: 'integer', minimum: 1 }, action: { type: 'string', enum: ['add_quota', 'enable', 'disable'] }, mode: { type: 'string', enum: ['add', 'subtract', 'override'] }, value: { type: 'integer', minimum: -Number.MAX_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER } } } })
-  @ApiResponse({ status: 200, schema: {oneOf:[userResponse,{type:'object',required:['success','message'],properties:{success:{type:'boolean'},message:{type:'string'}},description:'Go quota branch: business failure is HTTP200 success=false; successful quota change has no data.'}]}})
+  @ApiOperation({ summary: 'Admin adjusts quota without proof; user state and role actions require exact manage proof and target hierarchy' })
+  @ApiHeader({ name: 'X-Security-Proof', required: false, description: 'enable/disable/promote/demote require admin.user.manage proof bound to {user_id: target id, action: exact action}; add_quota does not require a proof.', schema: { type: 'string' } })
+  @ApiBody({ schema: { type: 'object', required: ['id', 'action'], properties: { id: { type: 'integer', minimum: 1 }, action: { type: 'string', enum: ['add_quota', 'enable', 'disable', 'promote', 'demote'] }, mode: { type: 'string', enum: ['add', 'subtract', 'override'] }, value: { type: 'integer', minimum: -Number.MAX_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER } } } })
+  @ApiResponse({ status: 200, schema: {oneOf:[manageResponse,{type:'object',required:['success','message'],properties:{success:{type:'boolean'},message:{type:'string'}},description:'Go quota branch: business failure is HTTP200 success=false; successful quota change has no data.'}]}})
   async manage(@Req() req: Request, @Body() body: unknown, @Res({passthrough:true}) response:Response) {
-    // Go RequestId由服务器生成，客户端同名header不是幂等键。
-    const requestId=randomUUID();response.setHeader('X-Oneapi-Request-Id',requestId);
+    // requestId复用本请求WeakMap冻结的服务端trace，响应/Billing/GoAudit一致；客户端同名header不可信。
+    const requestId=auditRequestFacts(req,'/api/user/manage').requestId;response.setHeader('X-Oneapi-Request-Id',requestId);
     try{const data=await this.users.manage(req,body,requestId);return{success:true,message:'',...(data===undefined?{}:{data})};}
-    catch(error){if(error instanceof ManualQuotaError)return{success:false,message:error.message};throw error;}
+    catch(error){if(error instanceof ManualQuotaError)return{success:false,message:error.message};if(error instanceof UserAdministrationError)return{success:false,message:error.message,...(error.messageKey?{message_key:error.messageKey}:{})};throw error;}
   }
 
   /**

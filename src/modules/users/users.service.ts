@@ -19,6 +19,7 @@ import { BillingService } from '../billing/billing.service.js';
 import { recordUserManagementAudit, userManagementActor } from './user-admin.audit.js';
 import { AuditWriterService, auditRequestFacts } from '../audit-storage/audit-writer.service.js';
 import { randomUUID } from 'node:crypto';
+import {assertManagedUserState,decideUserManage,parseUserManage,projectManagedUser} from './user-manage.protocol.js';
 
 /** UserRecord 是管理用户页白名单，不暴露登录提示或权限内部结构。 */
 type UserRecord = Pick<GatewayUser, 'id' | 'username' | 'display_name' | 'role' | 'status' | 'quota' | 'used_quota' | 'request_count' | 'group' | 'aff_count' | 'aff_quota' | 'aff_history_quota' | 'email' | 'github_id' | 'setting'> & { /** Go omitempty：空备注不进入管理JSON。 */ remark?: string } & Record<string, unknown>;
@@ -322,15 +323,15 @@ export class UsersService {
   }
 
   /**
-   * 人工分配额度或启停普通账户；不实现财务账户硬删除/角色委派。
-   * @param req quota允许Admin>=10；启停仍Root并要求精确绑定动作的proof。
+   * 人工分配额度或按Go执行四个状态/角色动作；财务硬删除仍为独立能力。
+   * @param req Admin>=10真实凭证；四动作需精确user_id/action单次proof，并在锁内重验当前身份。
    * @param input 目标 ID、action 和额度调整参数。
    * @param requestId 服务器新建的Go trace，不作为资金幂等键。
-   * @returns 启停返回用户资料；quota按Go成功无data，钱包允许安全整数范围内债务。
-   * @throws 认证401/403；quota业务错误由Controller转换Go200失败信封，其它动作保留既有错误。
+   * @returns 四动作返回Go零User结构；quota按Go成功无data，钱包允许安全整数范围内债务。
+   * @throws 认证401/403；Go业务拒绝由Controller转换200 false；真实写入/终态不符500并回滚，proof仍已消费。
    */
-  async manage(req: Request, input: unknown, requestId?:string): Promise<UserRecord|undefined> {
-    // quota分支按Go AdminAuth>=10；其它管理仍保留既有Root/proof合同。
+  async manage(req: Request, input: unknown, requestId?:string): Promise<Record<string,unknown>|undefined> {
+    // quota分支按Go AdminAuth>=10保持原资金合同；四动作在下方独立消费proof。
     if(input && typeof input==='object' && !Array.isArray(input) && (input as Input).action==='add_quota'){
       const actor=await this.requireAdmin(req);
       const body=input as Input;
@@ -338,30 +339,57 @@ export class UsersService {
       // 已提交成功不再依赖额外查询；用户详情由独立GET读取，不将投影故障误报资金失败。
       return undefined;
     }
-    // auth 用于禁止禁用当前管理员自己的账户。
-    let auth = await this.auth.requireRoot(req);
-    const body = object(input);
-    const userId = integer(body.id, 0, 1);
-    const action = string(body, 'action');
-    if (!['add_quota', 'enable', 'disable'].includes(action)) unsupported('Role changes and account deletion are not supported');
-    if (action === 'disable' && userId === auth.user.id) throw new ForbiddenException('Cannot disable the current root account');
-    if (action !== 'add_quota') auth = await this.auth.consumeProof(req, 'admin.user.manage', { user_id: userId, action });
-    return this.database.transaction(async (client) => {
-      // proof消费后在资金/状态事务内重验actor，撤销或降权不能穿过已完成的入口认证。
-      const actor = await this.auth.assertSecurityActor(client, auth);
-      if (Number(actor.role) !== 100) throw new ForbiddenException('Root permission required');
-      // result/row 是行锁保护的当前余额和状态，所有额度算术在此事务内执行。
-      const result = await client.query('SELECT * FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [userId]);
-      const row = result.rows[0];
-      if (!row) throw new NotFoundException('User not found');
-      if (action !== 'add_quota') {
-        if (Number(row.role) === 100) throw new ForbiddenException('Cannot change root account status');
-        const updated = await client.query('UPDATE users SET status=$2,auth_version=auth_version+CASE WHEN status<>$2::integer THEN 1 ELSE 0 END,updated_at=now() WHERE id=$1 RETURNING *', [userId, action === 'enable' ? 1 : 2]);
-        if (action === 'disable') await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1', [userId]);
-        return this.present(updated.rows[0]!);
-      }
-      throw new BadRequestException('Invalid management action');
+    // admission和form在proof前冻结，不能由后续等待或客户端role/status/财务字段偷换动作。
+    let identity=await this.requireAdmin(req);
+    if(input&&typeof input==='object'&&!Array.isArray(input)&&(input as Input).action==='delete'){
+      await this.auth.requireRoot(req);return unsupported('Account deletion remains a separate capability');
+    }
+    const form=parseUserManage(input),auditActor=userManagementActor(identity),auditRequest=auditRequestFacts(req,'/api/user/manage');
+    // Go初读Unscoped；正ID查无行时仍保留role0占位并在proof后由scoped写报record-not-found。
+    const initial=(await this.database.query('SELECT role FROM users WHERE id=$1',[form.userId])).rows[0];
+    decideUserManage(identity.user.role,Number(initial?.role??0),form.action);
+    identity=await this.auth.consumeProof(req,'admin.user.manage',{user_id:form.userId,action:form.action});
+    // proofHash只供提交后查已消费method，不进入任何审计字段/返回值。
+    const proofHash=keyHash(String(req.headers['x-security-proof']));
+    // committed只在整个事务提交后提供零User响应与写前用户名，供安全postcommit审计使用。
+    const committed=await this.database.transaction(async client=>{
+      // demote会改规则，因此一开始取exclusive；禁止持user锁后再升级策略锁。
+      await this.authorization.lockPolicy(client,'exclusive');
+      // users是升序锁定的当前行；actor为同事务凭证复核结果；before/actorBefore保留目标和操作者完整原行。
+      const users=await this.lockUsers(client,[identity.user.id,form.userId]),actor=await this.auth.assertSecurityActor(client,identity),before=users.find(user=>Number(user.id)===form.userId),actorBefore=users.find(user=>Number(user.id)===identity.user.id);
+      this.assertAdmin(Number(actor.role));
+      await this.authorization.assertPermissions(client,{id:Number(actor.id),role:Number(actor.role)},[]);
+      if(!before||before.deleted_at)throw new UserAdministrationError('record not found',false);
+      // change完全由锁内当前层级计算，preflight后的actor/target变化不能沿用旧结论。
+      const change=decideUserManage(Number(actor.role),Number(before.role),form.action),role=change.role??Number(before.role),status=change.status??Number(before.status),changed=role!==Number(before.role)||status!==Number(before.status),version=Number(before.auth_version)+(changed?1:0);
+      if(!Number.isSafeInteger(version))throw new Error('User authentication version cannot advance safely');
+      // rulesSQL统一字段顺序且只绑定真实subject；会话/规则在目标DML之前固定，防UPDATE触发器先改保护事实。
+      const rulesSQL='SELECT ptype,subject,resource,action,effect,legacy_scope,legacy_extra,source_ordinal FROM authorization_policy_rules WHERE subject=$1 ORDER BY id',subject=`user:${form.userId}`,beforeRules=(await client.query(rulesSQL,[subject])).rows,beforeSessions=(await client.query('SELECT * FROM auth_sessions WHERE user_id=$1 ORDER BY id FOR UPDATE',[form.userId])).rows;
+      // updated必须证明目标实际一行写入；不以旧preflight或触发器抑制后的空RETURNING假成功。
+      const updated=await client.query('UPDATE users SET role=$2,status=$3,auth_version=$4,updated_at=now() WHERE id=$1 AND deleted_at IS NULL RETURNING *',[form.userId,role,status,version]);
+      if(updated.rowCount!==1||updated.rows.length!==1)throw new Error('User management update was not applied');
+      assertManagedUserState(before,updated.rows[0],role,status,version);
+      // permissionWrite绑定原client；末阶段复核不能只依赖clear当时的局部检查。
+      const permissionWrite=form.action==='demote'?await this.authorization.clearUserPermissions(client,form.userId):undefined;
+      // revoke仅真实认证变化或来源demote显式分支为true；同状态enable保留现有浏览器。
+      const revoke=changed||form.action==='demote';
+      if(revoke){const revoked=await client.query('UPDATE auth_sessions SET revoked=true WHERE user_id=$1 RETURNING id',[form.userId]);if(revoked.rowCount!==beforeSessions.length||revoked.rows.length!==beforeSessions.length)throw new Error('User sessions were not revoked');}
+      // final完整用户行、原始规则多重集合及会话记录全部在最后一次业务DML后核对。
+      const final=(await client.query('SELECT * FROM users WHERE id=$1',[form.userId])).rows[0],finalRules=(await client.query(rulesSQL,[subject])).rows,finalSessions=(await client.query('SELECT * FROM auth_sessions WHERE user_id=$1 ORDER BY id',[form.userId])).rows;
+      assertManagedUserState(before,final,role,status,version);
+      if(permissionWrite)await this.authorization.assertUserPermissionsWritten(client,permissionWrite);
+      // known来自服务端目录；demote仅清known p规则，其余重复/legacy/source事实必须保持。
+      const known=new Set(permissionCatalog().map(resource=>resource.resource)),expectedRules=form.action==='demote'?beforeRules.filter(rule=>rule.ptype!=='p'||!known.has(String(rule.resource))):beforeRules;
+      /** @param rows 真实原始记录数组。 @returns 保留重复行、字段值与日期但忽略结果行顺序的比较文本；不向日志输出。 */
+      const canonical=(rows:Record<string,unknown>[])=>JSON.stringify(rows.map(row=>JSON.stringify(row)).sort());
+      if(canonical(finalRules)!==canonical(expectedRules)||canonical(finalSessions)!==canonical(beforeSessions.map(session=>revoke?{...session,revoked:true}:session)))throw new Error('User management side effects were not applied');
+      // 目标副作用也不能改变操作者资料/凭证；Self Root enable仅允许本动作自己的updated_at差别。
+      await this.auth.assertSecurityActor(client,identity);
+      if(form.userId!==identity.user.id){const finalActor=(await client.query('SELECT * FROM users WHERE id=$1',[identity.user.id])).rows[0];if(!actorBefore||!finalActor||JSON.stringify(finalActor)!==JSON.stringify(actorBefore))throw new Error('User management actor was changed');}
+      return{data:projectManagedUser(role,status),username:String(before.username)};
     });
+    await recordUserManagementAudit(this.database,{actor:auditActor,action:'user.manage',targetUserId:form.userId,username:committed.username,manageAction:form.action,proofHash},{writer:this.audit,request:auditRequest});
+    return committed.data;
   }
 
   /**

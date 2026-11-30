@@ -146,8 +146,10 @@ test('root user management, quota atomicity, and account security', async (suite
       const enableProof = await proof('admin.user.manage', { user_id: userId, action: 'enable' });
       assert.equal((await request('/api/user/manage', { method: 'POST', token: root.access_token, proof: enableProof, body: { id: userId, action: 'enable' } })).status, 200);
       assert.equal((await request('/api/user/self', { token: normal.access_token })).status, 401);
-      assert.equal((await request('/api/user/manage', { method: 'POST', token: root.access_token, body: { id: root.user.id, action: 'disable' } })).status, 403);
-      assert.equal((await request('/api/user/manage', { method: 'POST', token: root.access_token, body: { id: userId, action: 'promote' } })).status, 501);
+      // rootBlocked证明来源Root保护先于proof，状态/翻译键不能继续沿旧403断言。
+      const rootBlocked=await request('/api/user/manage', { method: 'POST', token: root.access_token, body: { id: root.user.id, action: 'disable' } });
+      assert.equal(rootBlocked.status,200);assert.deepEqual(rootBlocked.body,{success:false,message:'Cannot disable super administrator user',message_key:'Cannot disable super administrator user'});
+      assert.equal((await request('/api/user/manage', { method: 'POST', token: root.access_token, body: { id: userId, action: 'promote' } })).status, 403);
       assert.equal((await request(`/api/user/${userId}/`, { method: 'DELETE', token: root.access_token })).status, 501);
       assert.equal((await database.query('SELECT count(*)::int AS count FROM users')).rows[0].count, 4);
     });

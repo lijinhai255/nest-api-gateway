@@ -1,0 +1,10 @@
+package model
+import("testing";"fmt";"github.com/QuantumNous/new-api/common")
+// TestU3ClearUserGolden只运行真实model.User和common.Marshal，不初始化数据库或监听服务。
+func TestU3ClearUserGolden(t *testing.T){
+ if DB!=nil||LOG_DB!=nil{t.Fatal("unexpected database init")}
+ for _,pair:=range[][2]int{{1,1},{1,2},{10,1},{100,1}}{
+ raw,err:=common.Marshal(User{Role:pair[0],Status:pair[1]});if err!=nil{t.Fatal(err)}
+ fmt.Printf("U3_MANAGE_GOLDEN %s\n",raw)
+ }
+}
