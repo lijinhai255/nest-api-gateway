@@ -1,0 +1,67 @@
+src/modules/security/access-tokens.service.ts
+  s_e6eaad37b04dd0::t_52cdf7725211bf 7-8,53-54,56,87-90,101-102,104,112,127,129-132,168-169,171,175,177,180,182
+src/modules/auth/auth.types.ts
+  s_862e82700784cc::t_919c3189e828c6 49-50
+src/modules/auth/README.md
+  s_862e82700784cc::t_b30bbbe9bb4335 33-44
+  s_862e82700784cc::t_7b35f6e70ff7bb 45-46
+  s_862e82700784cc::t_47cb4cf89b2301 47-48
+src/modules/auth/auth.service.ts
+  s_e6eaad37b04dd0::t_ddd38a39d78548 986
+  s_862e82700784cc::t_670707db47b8d3 28-29,135,146,419-420,453,455,626,628-629,670,762,929-933,948,960-961,970-971,984-985,987,989,993-994,997-998,1005,1009-1028,1059-1062,1081,1092,1096-1100,1145-1148,1150-1155,1165,1167-1168,1175,1187,1191,1193,1195-1199
+test/integration/auth-audit-producers.test.mjs
+  s_862e82700784cc::t_f1d3f7fb02c4b8 42-53,56,58
+  s_862e82700784cc::t_b30bbbe9bb4335 20-21,68-73,75-80
+  s_862e82700784cc::t_7b35f6e70ff7bb 74
+  s_862e82700784cc::t_2a87e7845cdb15 1-8,10-19,22-31,33,35-37,39-41,54-55,57,81-84
+  s_862e82700784cc::t_919c3189e828c6 32,34
+  s_862e82700784cc::t_47cb4cf89b2301 65
+  s_862e82700784cc::t_b76cad33283c59 59-63,67
+  s_862e82700784cc::t_cb05beaf92d20a 38
+  s_862e82700784cc::t_f62722b6e6667d 9,64,66
+src/modules/auth/auth.module.ts
+  s_862e82700784cc::t_919c3189e828c6 2,18
+test/unit/auth-audit.test.mjs
+  s_862e82700784cc::t_c436c000b4165f 1-2,4-5,7
+  s_e6eaad37b04dd0::t_d08d51dae80281 8
+  s_862e82700784cc::t_cb05beaf92d20a 6
+  s_862e82700784cc::t_b76cad33283c59 9
+  s_862e82700784cc::t_919c3189e828c6 3
+src/modules/oauth/github-oauth.service.ts
+  s_862e82700784cc::t_47cb4cf89b2301 106-117,224
+  s_862e82700784cc::t_2ca2930de5bc6d 10-11,30-31,40-47,74,76-80,82-83,86,100-101,206-207,209-216,225
+  s_e6eaad37b04dd0::t_ddd38a39d78548 120-124,139-140,154,196-198,217-223,227-228,241-242,244,284-312
+  s_862e82700784cc::t_19d66f08a3a152 104-105,118-119
+src/modules/security/access-token-auth.ts
+  s_862e82700784cc::t_919c3189e828c6 44
+src/modules/auth/auth-audit.ts
+  s_e6eaad37b04dd0::t_ddd38a39d78548 11,39-41
+  s_862e82700784cc::t_919c3189e828c6 2-10,12-35,37-38,42-54,67
+  s_862e82700784cc::t_670707db47b8d3 1,36,55-66,68-80
+src/modules/security/README.md
+  s_862e82700784cc::t_1d3e696ddaa149 49-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "217d57701e73ba3069dd40d5365dd7acbf0e42f6",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
