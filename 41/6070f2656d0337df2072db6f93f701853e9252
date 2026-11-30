@@ -1,0 +1,71 @@
+src/modules/billing/wallet-accounting.ts
+  s_e6eaad37b04dd0::t_1a2eb0e7b49fea 1-70
+src/infrastructure/database/entities/wallet.entities.ts
+  s_e6eaad37b04dd0::t_32ff9ed2f5fe68 1-28
+src/modules/wallet/wallet.module.ts
+  s_e6eaad37b04dd0::t_b436f333315ae0 1-12
+src/modules/billing/billing.service.ts
+  s_e6eaad37b04dd0::t_1a2eb0e7b49fea 14-15,60-64
+  s_e6eaad37b04dd0::t_4654bc541983b2 65
+database/migrations/021-wallet-redemptions.sql
+  s_e6eaad37b04dd0::t_32ff9ed2f5fe68 1-36,38-40,42-49
+  s_e6eaad37b04dd0::t_ac4cd65f72006f 37,41
+test/integration/wallet-redemptions.test.mjs
+  s_862e82700784cc::t_8c5167c90bfc84 30,50
+  s_e6eaad37b04dd0::t_9fa09f1fbc8560 1-29,31-49,51-70,81-105
+  s_e6eaad37b04dd0::t_f9df903b55d946 71-80
+src/modules/redemptions/redemptions.controller.ts
+  s_e6eaad37b04dd0::t_b436f333315ae0 1-52
+docs/superpowers/plans/2026-11-30-wallet-redemptions.md
+  s_e6eaad37b04dd0::t_dc6c6e7e24c0dd 1-2,4-21,25-31,35-39,45-47
+  s_e6eaad37b04dd0::t_56d8a7f46c798c 3,22-24,32-34,40-44,48-54
+test/unit/wallet.test.mjs
+  s_e6eaad37b04dd0::t_dc6c6e7e24c0dd 1-11,13-25
+  s_e6eaad37b04dd0::t_a9be7a416c3744 12
+src/modules/wallet/wallet.service.ts
+  s_e6eaad37b04dd0::t_bd3d23e577dde6 1-51
+src/modules/redemptions/redemptions.module.ts
+  s_e6eaad37b04dd0::t_b436f333315ae0 1-9
+src/modules/redemptions/redemptions.service.ts
+  s_e6eaad37b04dd0::t_bd3d23e577dde6 1-83
+src/modules/wallet/README.md
+  s_e6eaad37b04dd0::t_32cb297cd7788a 1-34
+src/modules/redemptions/redemption.input.ts
+  s_e6eaad37b04dd0::t_32ff9ed2f5fe68 1-8,12-18
+  s_e6eaad37b04dd0::t_b89c5fd14ca067 9-11
+src/modules/wallet/wallet.controller.ts
+  s_e6eaad37b04dd0::t_b436f333315ae0 1-39
+src/modules/billing/README.md
+  s_e6eaad37b04dd0::t_32cb297cd7788a 12-13
+src/modules/wallet/wallet.policy.ts
+  s_e6eaad37b04dd0::t_32ff9ed2f5fe68 1-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "416070f2656d0337df2072db6f93f701853e9252",
+  "prompts": {},
+  "humans": {
+    "h_490cfe78535d7b": {
+      "author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  },
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
