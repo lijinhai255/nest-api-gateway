@@ -1,0 +1,68 @@
+test/unit/plugin-session.test.mjs
+  s_862e82700784cc::t_2b82fe886d627b 1-32,36
+  s_862e82700784cc::t_970edc6373bead 33-35
+src/modules/plugins/runtime/plugin-call.ts
+  s_e6eaad37b04dd0::t_1540a5e9b298c2 1-9
+src/modules/plugins/runtime/isolated-runner.ts
+  s_e6eaad37b04dd0::t_1540a5e9b298c2 1,8
+test/unit/reply-transport.test.mjs
+  s_862e82700784cc::t_30e3dbe54aebb7 1-16
+src/modules/plugins/runtime/isolated-execution.ts
+  s_e6eaad37b04dd0::t_1540a5e9b298c2 1-40
+src/modules/plugins/runtime/isolated-session-runner.ts
+  s_e6eaad37b04dd0::t_1540a5e9b298c2 1-20
+docs/superpowers/plans/2026-11-30-reply-plugin-ipc.md
+  s_862e82700784cc::t_f2e94462a5a3e2 21-23,27-29,33-35,37
+  s_862e82700784cc::t_cbdf8740a3ff42 30,41-42
+  s_e6eaad37b04dd0::t_c0d9159b823a28 36,39-40
+  s_862e82700784cc::t_5b5fe111f56d44 38
+  s_e6eaad37b04dd0::t_1540a5e9b298c2 1-20,24-26,31-32
+src/modules/relay/relay.service.ts
+  s_862e82700784cc::t_1662b8a9358177 118,131,235
+src/modules/plugins/runtime/README.md
+  s_862e82700784cc::t_f2e94462a5a3e2 1-12,14-15
+  s_862e82700784cc::t_5b5fe111f56d44 13
+test/unit/plugin-capacity.test.mjs
+  s_e6eaad37b04dd0::t_1bdc98c5005c27 1-17
+src/modules/plugins/runtime/plugin-engine.service.ts
+  s_862e82700784cc::t_2e802cfa036cb7 4-5,26-27,29-44,46-47
+src/modules/request-processing/README.md
+  s_862e82700784cc::t_f2e94462a5a3e2 29
+  s_862e82700784cc::t_5b5fe111f56d44 33
+  s_e6eaad37b04dd0::t_7bf7b2b258760d 34
+src/modules/plugins/runtime/plugin-session.ts
+  s_e6eaad37b04dd0::t_fc531c0c8751d6 1-87
+src/modules/request-processing/reply-session.ts
+  s_e6eaad37b04dd0::t_5d443bc1c759eb 25,74-75,77
+src/modules/request-processing/request-plan.ts
+  s_e6eaad37b04dd0::t_28d964fc4adbd9 86-87,94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "523f4d46b82f198d28ca5707a0dc3fa85ff4475c",
+  "prompts": {},
+  "humans": {
+    "h_490cfe78535d7b": {
+      "author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  },
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
