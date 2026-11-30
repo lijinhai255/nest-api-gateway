@@ -284,3 +284,7 @@ Root Writer、来源激活与原渠道字符串backfill已完成固定树42项�
 ### U2 已受控发布，继续U3
 
 最终5cf9056完整验收474unit/16contract/742真实PGHTTP/5smoke，0失败/跳过/无OOM；对应c84032ee源码归档已公网核验。复制库先迁移028/029及170历史audit/5渠道原字符串基线再开producer；原财务、setting/remark/group/role/status/auth_version逐字未变，Go及独立Worker正常。现有27渠道/绑定/Root插件宿主真正消费当前权限，PAT保留源静态scope交集，Users矩阵与全部副作用后统一核。U3四动作已在隔离分支定向验收并正独立审，不算公开；U4删除/U5其它重置、其余厂商/协议/支付和总计划其它未勾项目继续。
+
+### U3 已发布，继续U4
+
+7ebbb38完整478unit/16contract/776PGHTTP/5smoke全绿并已公开，原财务与账户字段逐字保持，170审计/5基线重复verify无覆盖，Go/Worker正常。Admin四动作源层级、精确proof、版本/会话/规则、29字段零User、requestId关联与Swagger头部已完成独立审查。管理删除及self源对齐、金融身份/Key凭证销毁U4开始独立核心/宿主/查询接线，030尚未发布；U5及其余未勾项目继续。

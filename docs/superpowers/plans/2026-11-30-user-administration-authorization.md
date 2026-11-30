@@ -1,6 +1,6 @@
 # Go User Administration and Delegated Authorization Implementation Plan
 
-> **For agentic workers:** 使用 executing-plans 按独立分片执行；本文件记录来源审计与实施边界。U0/U1/U2已完成各自合同、独立审查与根整合验证，并已公开至5cf9056；U3四动作正在独立审查，U4/U5尚未实现。每片使用TDD与独立审核，精确提交各自路径，不并发修改共享装配。
+> **For agentic workers:** 使用 executing-plans 按独立分片执行；本文件记录来源审计与实施边界。U0/U1/U2已完成各自合同、独立审查与根整合验证，并已公开至5cf9056；U3四动作已随7ebbb38发布，U4独立核心与宿主实施中、U5尚未实现。每片使用TDD与独立审核，精确提交各自路径，不并发修改共享装配。
 
 **Goal:** 补齐Go用户管理与管理员资源授权，保持目标层级、proof、认证失效、权限撤销和写副作用在同一安全边界，绝不把025额度分支当作用户授权已完成。
 
@@ -201,10 +201,10 @@ assert.equal(canPermission(2,10,{resource:'channel',action:'unknown'},[]),false)
 
 **Files:** Users manage窄接、Authorization角色策略、认证会话撤销接口（由Auth所有者协作）、专属测试；不改025 quota分支。
 
-- [ ] 首RED逐动作测试scope/context精确绑定；enable proof不能disable，普通Admin不能promote，不能作用同级，Root不能disable/demote任何Root。
-- [ ] 目标实际role/status变化同Tx推进版本；demote同Tx清全部已知用户overrides，提交后浏览器旧session失效；PAT不无条件删除，但当前role及权限继续限制。原相同enable状态不重复推进版本。
-- [ ] 调用顺序是前置目标层级→消费proof→Tx稳定actor/target锁→重验原凭证/当前层级→状态/角色/授权副作用。测试等待中actor降权、session/PAT撤销、target升Root或软删，不得沿用旧快照；proof已消费但事务失败时不可复用。
-- [ ] Run新manage边界和旧025 manual-quota（Admin额度仍不要求manage proof）、会话/PAT/TOTP回归后commit `feat: align admin user state transitions and revocation`。
+- [x] 首RED逐动作测试scope/context精确绑定；enable proof不能disable，普通Admin不能promote，不能作用同级，Root不能disable/demote任何Root。
+- [x] 目标实际role/status变化同Tx推进版本；demote同Tx清全部已知用户overrides，提交后浏览器旧session失效；PAT不无条件删除，但当前role及权限继续限制。原相同enable状态不重复推进版本。
+- [x] 调用顺序是前置目标层级→消费proof→Tx稳定actor/target锁→重验原凭证/当前层级→状态/角色/授权副作用。测试等待中actor降权、session/PAT撤销、target升Root或软删，不得沿用旧快照；proof已消费但事务失败时不可复用。
+- [x] Run新manage边界和旧025 manual-quota（Admin额度仍不要求manage proof）、会话/PAT/TOTP回归后commit `feat: align admin user state transitions and revocation`。
 
 ### U4：软删除与财务留存；硬删除单独门控
 
@@ -248,3 +248,5 @@ Root冻结33bf6f407b1f22a752382e9365f7336cc5cdf16c使用实际AppModule，Admin�
 A独立核精确包12/12并fresh编译，7项输入/层级/Go prefs对抗通过，无确认P1/P2。8a5cfe7按12路径精确提交，parent bd9913d；Root新增user-admin-root.test.mjs与4旧fixture改动独立管理。后续密码/OAuth新建prefs由另外6路径接线，不把C helper单独存在冒称三入口都已接入。
 
 2026-12-01当前进度：U0/U1/U2已随5cf9056受控发布，完整474unit/16contract/742PGHTTP/5smoke；U2详细范围与实际来源激活见独立计划/发布记录。上方早期候选和冻结说明保留为历史证据，不代表当前仍未装配。U3已形成独立候选但尚未提交/发布，U4金融安全删除与U5其它安全重置继续。
+
+U3最终7ebbb38已完成独立审查及Root478unit/16contract/776PGHTTP/5smoke并公开，真库原金融/账户值不变。旧候选记录为历史证据；U4管理删除与self源语义/金融留存开始，030仅工作区开发，U5未完成。
