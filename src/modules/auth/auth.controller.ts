@@ -88,7 +88,7 @@ export class AuthController {
      */
     @Post("user/login")
     @HttpCode(200)
-    @ApiOperation({ summary: "Sign in with username and password; issue opaque Bearer and refresh Cookie" })
+    @ApiOperation({ summary: "Sign in with username and password; issue opaque Bearer and refresh Cookie", description: "The authenticated self user excludes administrator-only remarks." })
     @ApiBody({ schema: loginSchema })
     @ApiResponse({ status: 200, schema: successEnvelope })
     @ApiResponse({ status: 401, description: "Invalid username/password or disabled user" })
@@ -130,7 +130,7 @@ export class AuthController {
      */
     @Post("user/auth/refresh")
     @HttpCode(200)
-    @ApiOperation({ summary: "Rotate refresh Cookie and session; reject replay" })
+    @ApiOperation({ summary: "Rotate refresh Cookie and session; reject replay", description: "The rotated AuthBundle preserves the safe self user projection and excludes administrator-only remarks." })
     @ApiResponse({ status: 200, schema: successEnvelope })
     @ApiResponse({ status: 401, description: "Refresh Cookie missing, expired, revoked or reused" })
     @ApiResponse({ status: 403, description: "Browser Origin mismatch" })
@@ -162,7 +162,7 @@ export class AuthController {
     @Get("user/self")
     @Header("Cache-Control", "no-store")
     @ApiBearerAuth("session")
-    @ApiOperation({ summary: "Read authenticated user profile and capabilities" })
+    @ApiOperation({ summary: "Read authenticated user profile and capabilities", description: "Returns the safe self user DTO; administrator-only remarks are intentionally omitted." })
     @ApiResponse({ status: 200, schema: successEnvelope })
     async self(@Req() req: Request) {
         return { success: true, message: "", data: (await this.auth.requireUser(req)).user };

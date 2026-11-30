@@ -1,4 +1,4 @@
-/** 管理端可见用户字段，禁止向此类型加入密码或会话凭证。 */
+/** 本人认证资料白名单，禁止加入管理员备注、密码或会话凭证；管理字段须由独立DTO显式投影。 */
 export interface GatewayUser {
   /** 数据库主键，保证为 JS 安全整数。 */
   id: number;
@@ -27,8 +27,6 @@ export interface GatewayUser {
   /** 联系邮箱，不参与当前登录。 */
   email: string;
   /** 仅公开兼容绑定标识，不含GitHub token或凭证。 */ github_id: string;
-  /** 管理员备注，用于管理端列表。 */
-  remark: string;
   /** 已过滤通知凭证的 Go 兼容偏好 JSON。 */
   setting: string;
   /** 从 setting 提取的个人侧栏设置，不改变后端授权。 */

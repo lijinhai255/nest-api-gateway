@@ -22,3 +22,5 @@ Security切片A/B/C现提供真实会话列表/撤销、本人密码轮换与普
 GitHub 主认证使用独立 OAuthModule，复用本服务的 MFA/opaque 会话/proof；详情见 `../oauth/README.md`。GitHub-only 用户的 `has_password:false` 与 `account.password.set` 绑定原前端首次密码语义，不要求不存在的旧密码；OAuth公开开关由Root装配后配置。
 
 敏感事务的`assertSecurityActor`先锁当前用户及原browser/PAT，重验status/deleted/auth_version/scopes；拿到行锁后再用独立SQL与数据库`clock_timestamp()`校验已锁凭证的实际到期。不能用事务`now()`，也不能仅依赖FOR UPDATE之前WHERE计算的实时时钟：设置锁或未变化tuple行锁等待都可能跨过到期。browser同时要求access与绝对session未到期；PAT保留0永续、finite按Unix秒严格大于当前DB时钟。过期统一401，创建/奖励/审计不得继续，原login_method与绝对会话时间仍供安全轮换复用。独立`auth-actor-expiry.test.mjs`用真实PG锁等待事件与DB实际到期屏障验证上述竞态及有效凭证正例，全部为随机schema/合成身份。
+
+`GatewayUser`与`serializeUser`遵循Go `buildSelfUserData`的本人资料隐私边界，明确排除管理员`users.remark`。口令登录、self、refresh、密码轮换及GitHub认证共用该投影，不能把管理员备注随AuthBundle返给被备注用户；数据库原备注保持不变。管理列表/详情的备注须由Users独立DTO从原行显式投影，不通过本人DTO继承。`auth-self-privacy.test.mjs`用真实HTTP、随机PG和合成GitHub/邮件传输验证各认证输出不含管理员marker或remark键，且存储值不被隐私投影删除；不改变任何凭证策略。

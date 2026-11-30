@@ -152,7 +152,7 @@ export class AuthService implements OnModuleInit {
     /**
      * 把数据库记录转换成前端白名单资料，BIGINT 转换后必须仍然精确。
      * @param row users 表查询结果，可包含内部字段但不会被透传。
-     * @returns 不含密码和凭证的用户资料。
+     * @returns 不含密码、凭证和管理员备注的本人公开资料；管理字段必须在独立DTO显式投影。
      * @throws 任一整数字段超出 JS 安全范围时拒绝序列化。
      */
     serializeUser(row: Record<string, unknown>): GatewayUser {
@@ -193,7 +193,6 @@ export class AuthService implements OnModuleInit {
             aff_history_quota: integer("aff_history_quota"),
             email: String(row.email ?? ""),
             github_id: String(row.github_id ?? ""),
-            remark: String(row.remark ?? ""),
             has_password: Boolean(row.password_hash),
             setting: JSON.stringify(setting),
             sidebar_modules: typeof setting.sidebar_modules === "string" ? setting.sidebar_modules : "",
