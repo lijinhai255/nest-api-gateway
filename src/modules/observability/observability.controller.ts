@@ -6,7 +6,7 @@ import { PerformanceService } from './performance.service.js';
 import { SystemInfoService } from './system-info.service.js';
 import { summaryResponseSchema, detailResponseSchema, syncResponseSchema, instancesResponseSchema } from './observability.schemas.js';
 
-/** 当前 pricing requireAuth=true；模型性能按可用default组聚合，不能变成个人用量查询。 */
+/** 当前 pricing requireAuth=true；模型性能按可用组聚合，不能变成个人用量查询。 */
 @ApiTags('Performance and system information')
 @ApiBearerAuth('session')
 @Controller('api')
@@ -20,7 +20,7 @@ export class ObservabilityController {
   constructor(private readonly auth: AuthService, private readonly performance: PerformanceService, private readonly system: SystemInfoService) {}
 
   /**
-   * 读取默认可用组的模型性能摘要，权限遵循本站 pricing 登录要求。
+   * 读取当前可用组的模型性能摘要，权限遵循本站 pricing 登录要求。
    * @param req 当前会话。
    * @param hours Go兼容小时参数。
    * @param recent 重复 recent_model 参数，最多50个。
@@ -28,13 +28,13 @@ export class ObservabilityController {
    */
   @Get('perf-metrics/summary')
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Model performance summary for the currently usable default group' })
+  @ApiOperation({ summary: 'Model performance summary for the currently usable groups' })
   @ApiQuery({ name: 'hours', required: false, type: Number })
   @ApiQuery({ name: 'recent_model', required: false, type: String, isArray: true })
   @ApiResponse({ status: 200, schema: summaryResponseSchema })
   async summary(@Req() req: Request, @Query('hours') hours?: string, @Query('recent_model') recent?: string | string[]) {
-    await this.auth.requireUser(req);
-    return { success: true, data: await this.performance.all(hours, typeof recent === 'string' ? [recent] : recent ?? []) };
+    const context = await this.auth.requireUser(req);
+    return { success: true, data: await this.performance.all(hours, typeof recent === 'string' ? [recent] : recent ?? [], await this.performance.allowedGroups(context.user.group)) };
   }
 
   /**
@@ -53,7 +53,7 @@ export class ObservabilityController {
   async dashboard(@Req() req: Request, @Query('hours') hours?: string, @Query('recent_model') recent?: string | string[]) {
     const context = await this.auth.requireUser(req);
     if (context.user.role < 10) throw new ForbiddenException('Administrator permission required');
-    return { success: true, data: await this.performance.all(hours, typeof recent === 'string' ? [recent] : recent ?? []) };
+    return { success: true, data: await this.performance.all(hours, typeof recent === 'string' ? [recent] : recent ?? [], await this.performance.allowedGroups(context.user.group, true)) };
   }
 
   /**
@@ -61,7 +61,7 @@ export class ObservabilityController {
    * @param req 当前会话。
    * @param model 原始模型名，必填。
    * @param hours 统计小时数。
-   * @param group 可选组，未授权非default组得到无样本结果。
+   * @param group 可选组，未授权组得到无样本结果。
    * @returns Go QueryResult 信封。
    */
   @Get('perf-metrics')
@@ -72,8 +72,8 @@ export class ObservabilityController {
   @ApiQuery({ name: 'group', required: false, type: String })
   @ApiResponse({ status: 200, schema: detailResponseSchema })
   async detail(@Req() req: Request, @Query('model') model = '', @Query('hours') hours?: string, @Query('group') group?: string) {
-    await this.auth.requireUser(req);
-    return { success: true, data: await this.performance.detail(model, hours, group) };
+    const context = await this.auth.requireUser(req);
+    return { success: true, data: await this.performance.detail(model, hours, group, await this.performance.allowedGroups(context.user.group)) };
   }
 
   /**

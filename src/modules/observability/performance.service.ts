@@ -1,4 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { SecretsService } from '../../common/secrets.service.js';
+import { readGoOptions } from '../../infrastructure/settings/go-options.js';
+import { resolveGroupPolicy } from '../../infrastructure/settings/group-policy.js';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
 
 /** PerformanceMeasurement 必须由实际 Relay 结束路径提供，不能由用户 HTTP 输入。 */
@@ -9,9 +12,9 @@ export interface PerformanceMeasurement {
   /** Relay已验证的有效分组，不能由公开HTTP测量接口传入。 */ group?: string;
 }
 /** Bucket 是数据库按模型/小时聚合的计数；并非 Go Redis 指标副本。 */
-interface Bucket { model: string; ts: number; requests: number; successes: number; latency: number; ttft: number; ttftCount: number; output: number; generation: number }
+interface Bucket { group: string; model: string; ts: number; requests: number; successes: number; latency: number; ttft: number; ttftCount: number; output: number; generation: number }
 /** Counters 是窗口中所有实际样本的加权计数。 */
-type Counters = Omit<Bucket, 'model' | 'ts'>;
+type Counters = Omit<Bucket, 'group' | 'model' | 'ts'>;
 
 /**
  * 合并真实样本计数，不对逐小时百分比求平均。
@@ -45,8 +48,16 @@ export class PerformanceService {
   /**
    * 注入独立 Nest 数据库。
    * @param database usage_logs/ledger 所属唯一连接池。
+   * @param secrets 解密Go可见组配置，不向客户端输出凭证。
    */
-  constructor(private readonly database: DatabaseService) {}
+  constructor(private readonly database: DatabaseService, private readonly secrets: SecretsService) {}
+
+  /** @param userGroup 数据库所属组。 @param dashboard true允许配置的所有倍率组，管理员调用。 @returns Go相同的可见组集合，空数组表示不可读任何样本。 */
+  async allowedGroups(userGroup: string, dashboard = false): Promise<string[]> {
+    // policy与模型目录共用纯函数，不引入模块环依赖；root公开查询也不能绕过可见性。
+    const policy = resolveGroupPolicy(await readGoOptions(this.database, this.secrets), userGroup);
+    return dashboard ? [...Object.keys(policy.ratios), 'auto'] : [...policy.selectable, ...(Object.hasOwn(policy.groups,'auto') ? ['auto'] : [])];
+  }
 
   /**
    * 按 Go queryWindow 归一窗口：当前残缺小时加之前完整小时，最多30天。
@@ -85,55 +96,75 @@ export class PerformanceService {
    * @param start 查询起点 Unix 秒。
    * @param end 查询终点 Unix 秒。
    * @param model 可选精确模型过滤。
-   * @param allowed 当前只支持 default 组，外部未授权组只返回无样本。
+   * @param allowed 服务端已验证可见组；空集合返回无样本。
    * @returns 按模型、小时排序的非空桶。
    */
-  private async buckets(start: number, end: number, model?: string, allowed = true): Promise<Bucket[]> {
-    if (!allowed) return [];
-    // rows 使用真实记录聚合；流式 generation 未测量不以完整延迟冒充生成速度。
+  private async buckets(start: number, end: number, model?: string, allowed: string[] = ['default']): Promise<Bucket[]> {
+    if (!allowed.length) return [];
+    // rows仅合并真实Go桶与新Nest测量；历史日志没有ledger，且显式排除以免未来重建导致双计数。
     const rows = await this.database.query(`WITH samples AS (
       SELECT l.*,COALESCE(l.perf_outcome,CASE WHEN b.state='settled' AND l.type=2 THEN 'success' END) AS outcome,
       COALESCE(l.generation_ms,CASE WHEN NOT l.is_stream THEN round(l.use_time*1000) END) AS duration
-      FROM usage_logs l JOIN billing_ledger b USING(request_id) WHERE l.created_at >= $1 AND l.created_at <= $2 ${model !== undefined ? 'AND l.model_name=$3' : ''}
-    ) SELECT model_name AS model,(created_at-created_at%3600)::text AS ts,count(*)::text AS requests,
-    count(*) FILTER(WHERE outcome='success')::text AS successes,
-    COALESCE(sum(GREATEST(round(use_time*1000),0)),0)::text AS latency,
-    COALESCE(sum(ttft_ms),0)::text AS ttft,count(ttft_ms)::text AS ttft_count,
-    COALESCE(sum(CASE WHEN completion_tokens>0 AND duration>0 THEN completion_tokens ELSE 0 END),0)::text AS output,
-    COALESCE(sum(CASE WHEN completion_tokens>0 AND duration>0 THEN duration ELSE 0 END),0)::text AS generation
-    FROM samples WHERE outcome IN('success','failure') GROUP BY model_name,(created_at-created_at%3600) ORDER BY model_name,(created_at-created_at%3600)`, model !== undefined ? [start, end, model] : [start, end]);
-    return rows.rows.map((row) => ({ model: String(row.model), ts: Number(row.ts), requests: Number(row.requests), successes: Number(row.successes), latency: Number(row.latency), ttft: Number(row.ttft), ttftCount: Number(row.ttft_count), output: Number(row.output), generation: Number(row.generation) }));
+      FROM usage_logs l JOIN billing_ledger b USING(request_id) WHERE NOT l.is_historical AND l.created_at BETWEEN $1 AND $2 AND l.group_name=ANY($3::text[]) AND ($4::text IS NULL OR l.model_name=$4)
+    ), counters AS (
+      SELECT group_name,model_name,(created_at-created_at%3600) AS ts,count(*) AS requests,
+      count(*) FILTER(WHERE outcome='success') AS successes,COALESCE(sum(GREATEST(round(use_time*1000),0)),0) AS latency,
+      COALESCE(sum(ttft_ms),0) AS ttft,count(ttft_ms) AS ttft_count,
+      COALESCE(sum(CASE WHEN completion_tokens>0 AND duration>0 THEN completion_tokens ELSE 0 END),0) AS output,
+      COALESCE(sum(CASE WHEN completion_tokens>0 AND duration>0 THEN duration ELSE 0 END),0) AS generation
+      FROM samples WHERE outcome IN('success','failure') GROUP BY group_name,model_name,(created_at-created_at%3600)
+      UNION ALL
+      SELECT group_name,model_name,bucket_ts,request_count,success_count,total_latency_ms,ttft_sum_ms,ttft_count,output_tokens,generation_ms
+      FROM go_perf_metrics WHERE bucket_ts BETWEEN $1 AND $2 AND group_name=ANY($3::text[]) AND ($4::text IS NULL OR model_name=$4)
+    ) SELECT group_name,model_name AS model,ts,sum(requests) AS requests,sum(successes) AS successes,sum(latency) AS latency,sum(ttft) AS ttft,sum(ttft_count) AS ttft_count,sum(output) AS output,sum(generation) AS generation FROM counters GROUP BY group_name,model_name,ts HAVING sum(requests)>0 ORDER BY model_name,ts,group_name`,[start,end,allowed,model??null]);
+    return rows.rows.map(row => ({group:String(row.group_name),model:String(row.model),ts:Number(row.ts),requests:Number(row.requests),successes:Number(row.successes),latency:Number(row.latency),ttft:Number(row.ttft),ttftCount:Number(row.ttft_count),output:Number(row.output),generation:Number(row.generation)}));
+  }
+
+  /** @param rows 含组维度的真实桶。 @returns 按模型/小时合并，用计数加权而非平均组成功率。 */
+  private merged(rows: Bucket[]): Bucket[] {
+    // buckets以JSON数组为key避免模型名/组名的分隔符碰撞；所有计数均累计。
+    const buckets = new Map<string,Bucket>();
+    for (const row of rows) {
+      const key=JSON.stringify([row.model,row.ts]); const previous=buckets.get(key);
+      buckets.set(key,{...row,group:'',...totals(previous?[previous,row]:[row])});
+    }
+    return [...buckets.values()].sort((a,b)=>a.model.localeCompare(b.model)||a.ts-b.ts);
   }
 
   /**
-   * 模型明细，包括默认组小时曲线；空结果保持 summary:null、groups/series 空数组。
+   * 模型明细，包括可见组小时曲线；空结果保持 summary:null、groups/series 空数组。
    * @param model 精确模型名，必填。
    * @param rawHours 原 hours 参数。
-   * @param group 可选组；当前只有default能被授权。
+   * @param group 可选精确组过滤。
+   * @param allowed 当前身份可见组，默认只读default。
    * @returns Go QueryResult 相同字段。
    */
-  async detail(model: string, rawHours?: string, group?: string) {
+  async detail(model: string, rawHours?: string, group?: string, allowed: string[] = ['default']) {
     if (typeof model !== 'string' || !model) throw new BadRequestException('model is required');
+    // window/rows分别固定时钟边界和已授权桶；显式隐藏组不能扩大allowed。
     const window = this.window(rawHours);
-    const rows = await this.buckets(window.start, window.end, model, !group || group === 'default');
-    const count = totals(rows);
-    const series = rows.map(point);
-    return { model_name: model, series_schema: 'dbcd0a3c01b55203', summary: summary(count), series, window_start: window.start, window_end: window.end, groups: rows.length ? [{ group: 'default', avg_ttft_ms: count.ttftCount ? Math.floor(count.ttft / count.ttftCount) : 0, avg_latency_ms: Math.floor(count.latency / count.requests), success_rate: count.successes / count.requests * 100, avg_tps: count.generation > 0 ? count.output / count.generation * 1000 : 0, series }] : [] };
+    const rows = await this.buckets(window.start,window.end,model,group?allowed.filter(name=>name===group):allowed);
+    const groups = [...new Set(rows.map(row=>row.group))].sort().map(name=>{
+      const samples=rows.filter(row=>row.group===name); const count=totals(samples);
+      return {group:name,avg_ttft_ms:count.ttftCount?Math.floor(count.ttft/count.ttftCount):0,avg_latency_ms:Math.floor(count.latency/count.requests),success_rate:count.successes/count.requests*100,avg_tps:count.generation>0?count.output/count.generation*1000:0,series:samples.map(point)};
+    });
+    return {model_name:model,series_schema:'dbcd0a3c01b55203',summary:summary(totals(rows)),series:this.merged(rows).map(point),window_start:window.start,window_end:window.end,groups};
   }
 
   /**
    * 按 Go 最近非空小时语义汇总模型，模型按样本数降序。
    * @param rawHours 原 hours 参数。
    * @param recentModels 最近状态请求的模型，最多50项、7天内最后24个非空小时。
+   * @param allowed 当前身份可见组。
    * @returns Go SummaryAllResult 相同字段，空 recent map 按 omitempty 省略。
    */
-  async all(rawHours?: string, recentModels: string[] = []) {
+  async all(rawHours?: string, recentModels: string[] = [], allowed: string[] = ['default']) {
     if (!Array.isArray(recentModels) || recentModels.some((model) => typeof model !== 'string') || recentModels.length > 50) throw new BadRequestException('Invalid parameters');
     const window = this.window(rawHours);
     // recentStart 与主窗口共用同一服务器时钟快照，跨整点也不漂移。
     const recentStart = window.end - window.end % 3600 - 167 * 3600;
     const earliest = recentModels.length ? Math.min(window.start, recentStart) : window.start;
-    const rows = await this.buckets(earliest, window.end);
+    const rows = this.merged(await this.buckets(earliest, window.end, undefined, allowed));
     const recent: Record<string, Array<{ ts: number; success_rate: number }>> = {};
     const requested = new Set(recentModels.filter(Boolean));
     for (const model of requested) {

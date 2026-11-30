@@ -16,7 +16,7 @@ test('performance and local system information match Go response and authorizati
   const sourceURL = process.env.DATABASE_URL;
   assert.ok(sourceURL);
   const schema = `observability_test_${randomUUID().replaceAll('-', '')}`;
-  const pool = new Pool({ connectionString: sourceURL });
+  const pool = new Pool({ connectionString: sourceURL, connectionTimeoutMillis: 5000 });
   await pool.query(`CREATE SCHEMA "${schema}"`);
   const url = new URL(sourceURL); url.searchParams.set('options', `-c search_path=${schema}`);
   process.env.DATABASE_URL = url.href;
@@ -126,6 +126,24 @@ test('performance and local system information match Go response and authorizati
       assert.equal(JSON.stringify(response.json).includes(sourceURL), false);
       assert.equal(JSON.stringify(response.json).includes(process.env.ENCRYPTION_KEY), false);
       assert.equal((await request('/api/system-info/instances', tokens.root)).json.data[0].started_at, node.started_at);
+    });
+    await suite.test('imported counters and live groups merge by hour with usable-group authorization', async () => {
+      const { SecretsService } = await import(`${compiledRoot}/common/secrets.service.js`);
+      const { writeGoOptions } = await import(`${compiledRoot}/infrastructure/settings/go-options.js`);
+      await database.transaction(client => writeGoOptions(client, app.get(SecretsService), { GroupRatio: JSON.stringify({default:1,vip:1,'seed-test':1,'secret-group':1}), UserUsableGroups: JSON.stringify({default:'Default group'}), 'group_ratio_setting.group_special_usable_group': '{}' }));
+      await database.query("UPDATE users SET group_name='seed-test' WHERE id=$1", [ids.normal]);
+      await database.query("INSERT INTO go_perf_metrics(id,group_name,bucket_ts,model_name,ttft_count,ttft_sum_ms,generation_ms,output_tokens,request_count,success_count,total_latency_ms) VALUES(31,'seed-test',$1,'imported-model',1,25,1000,7,2,1,4000),(32,'secret-group',$1,'imported-model',1,900,1000,99,100,100,900000)", [hour]);
+      const live = await seed('imported-model','settled',2000,3,hour,'success',true,75,1000);
+      await database.query("UPDATE usage_logs SET group_name='seed-test' WHERE request_id=$1", [live]);
+      const own = await request('/api/perf-metrics?model=imported-model&hours=1', tokens.normal);
+      assert.equal(own.status,200); assert.deepEqual(own.json.data.summary,{avg_latency_ms:2000,success_rate:66.67,avg_tps:5});
+      assert.deepEqual(own.json.data.groups.map(row=>row.group),['seed-test']); assert.equal(own.json.data.groups[0].avg_ttft_ms,50); assert.equal(own.json.data.series.length,1);
+      assert.equal((await request('/api/perf-metrics?model=imported-model&group=secret-group&hours=1',tokens.normal)).json.data.summary,null);
+      const admin = await request('/api/data/perf-metrics/summary?hours=1',tokens.admin);
+      assert.ok(admin.json.data.models.find(row=>row.model_name==='imported-model').avg_latency_ms>8000);
+      assert.equal((await request('/api/perf-metrics?model=imported-model&hours=1',tokens.root)).json.data.summary,null,'root role does not bypass public group visibility');
+      const recent = await request('/api/perf-metrics/summary?hours=1&recent_model=imported-model',tokens.normal);
+      assert.equal(recent.json.data.recent_success_series['imported-model'].length,1);
     });
   } finally {
     await app.close(); process.env.DATABASE_URL = sourceURL;
