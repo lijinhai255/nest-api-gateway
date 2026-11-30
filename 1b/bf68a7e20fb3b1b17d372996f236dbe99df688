@@ -1,0 +1,24 @@
+test/integration/audit-app.test.mjs
+  s_e6eaad37b04dd0::t_5f1b77f23451a9 4,27-30
+  s_e6eaad37b04dd0::t_88ace063aa480f 31
+test/integration/audit-reader.test.mjs
+  s_e6eaad37b04dd0::t_bef28e83aa99eb 16-18
+src/modules/audit-reader/audit-reader.service.ts
+  s_e6eaad37b04dd0::t_64719b353beda1 30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1bbf68a7e20fb3b1b17d372996f236dbe99df688",
+  "prompts": {},
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
