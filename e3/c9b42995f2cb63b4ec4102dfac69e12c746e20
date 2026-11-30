@@ -1,0 +1,63 @@
+src/infrastructure/settings/go-options.ts
+  s_e6eaad37b04dd0::t_ae2cd41524a681 1-42
+src/infrastructure/database/go-snapshot-importer.ts
+  s_e6eaad37b04dd0::t_be84791b41c0db 1-10,12-133,135-136,144,147,149-159,161,163-166,168-172,174,176-185,187-191,193,195-204,206-210,212,214-217,219-221,262-269,280-282,300,309,316-326
+  s_e6eaad37b04dd0::t_d5840a5d61a616 137-143,145-146,160,162,167,173,175,186,192,194,205,211,213,218,225,227,243-258,270-279,283-293,295-299,301-308,310-315
+  s_e6eaad37b04dd0::t_b9f069b3256f7a 11,134,148,222-224,226,228-242,259-261
+  s_e6eaad37b04dd0::t_7b2818e0ec5c02 294
+scripts/migrate-go-snapshot.mjs
+  s_e6eaad37b04dd0::t_7b2818e0ec5c02 3-4,6-17,26-29
+  s_e6eaad37b04dd0::t_be84791b41c0db 1-2,5,18-25
+src/modules/observability/performance.service.ts
+  s_e6eaad37b04dd0::t_1fed1b9341912c 9,77,79
+  s_e6eaad37b04dd0::t_b16e42618ca597 1-8,10-76,78,80-165
+src/infrastructure/database/entities/index.ts
+  s_e6eaad37b04dd0::t_0f95fda27413a6 5
+  s_e6eaad37b04dd0::t_7f178ac0da590d 6-7,14
+src/modules/observability/system-info.service.ts
+  s_e6eaad37b04dd0::t_91f39f9bcd6e8a 54
+  s_e6eaad37b04dd0::t_8faead5807c4f9 1-53,55-62
+src/modules/observability/README.md
+  s_e6eaad37b04dd0::t_91f39f9bcd6e8a 1-28
+test/integration/observability.test.mjs
+  s_e6eaad37b04dd0::t_edefc08379949f 1-134
+database/migrations/009-go-snapshot.sql
+  s_e6eaad37b04dd0::t_be84791b41c0db 1-46
+src/infrastructure/database/entities/source.entities.ts
+  s_e6eaad37b04dd0::t_0f95fda27413a6 1-19
+src/modules/observability/observability.schemas.ts
+  s_e6eaad37b04dd0::t_91f39f9bcd6e8a 1-27
+src/infrastructure/database/entities/billing.entities.ts
+  s_e6eaad37b04dd0::t_0f95fda27413a6 19,23-28,31
+src/modules/observability/observability.controller.ts
+  s_e6eaad37b04dd0::t_8faead5807c4f9 1-6,8-33,35-51,53-72,74-86,88-97,99-100
+  s_e6eaad37b04dd0::t_91f39f9bcd6e8a 7,34,52,73,87,98
+test/unit/import-cli.test.mjs
+  s_e6eaad37b04dd0::t_3df9e483e2cd18 1-2,4-19,23-24
+  s_e6eaad37b04dd0::t_3c43431653730d 3,20-22
+test/integration/go-import.test.mjs
+  s_e6eaad37b04dd0::t_2b431099377bcf 1-15,17-22,24-62,66-79,103-110
+  s_e6eaad37b04dd0::t_4903aec6ddfb92 80-85,87-102
+  s_e6eaad37b04dd0::t_3c43431653730d 16,86
+  s_e6eaad37b04dd0::t_b27102e335bdfe 23,63-65
+src/modules/observability/observability.module.ts
+  s_e6eaad37b04dd0::t_8faead5807c4f9 1-9
+database/migrations/007-observability.sql
+  s_e6eaad37b04dd0::t_b16e42618ca597 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e3c9b42995f2cb63b4ec4102dfac69e12c746e20",
+  "prompts": {},
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
