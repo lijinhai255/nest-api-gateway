@@ -1,0 +1,4 @@
+{
+  "gotify_priority": 0,
+  "sidebar_modules": "{\"admin\":{\"channel\":true,\"enabled\":true,\"models\":true,\"redemption\":true,\"setting\":false,\"user\":true},\"chat\":{\"chat\":true,\"enabled\":true,\"playground\":true},\"console\":{\"detail\":true,\"enabled\":true,\"log\":true,\"midjourney\":true,\"task\":true,\"token\":true},\"personal\":{\"enabled\":true,\"personal\":true,\"topup\":true}}"
+}
