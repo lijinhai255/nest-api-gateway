@@ -2,6 +2,7 @@ import { Injectable, NotImplementedException, ServiceUnavailableException } from
 import { UpstreamError } from './provider.errors.js';
 import { applyChannelContext, applyParameterOverrides, protocolBaseUrl } from './provider.options.js';
 import { geminiRequest, geminiCompletion, geminiStream, readNativeJson } from './adapters/gemini/gemini.adapter.js';
+import { assertChatCapabilities } from './adapters/openai/chat-protocol.js';
 export { UpstreamError } from './provider.errors.js';
 
 /** 数据库渠道提供的上游配置，仅用于服务端出站请求。 */
@@ -80,6 +81,7 @@ export class ProviderService {
    * @throws 白名单/URL错误503；协议不支持由转换器明确拒绝，均不消耗预留额度。
    */
   preflight(channel:ProviderChannel,prepared:Record<string,unknown>):void {
+    assertChatCapabilities(channel.type, prepared);
     try { validateBaseUrl(protocolBaseUrl(channel)); }
     catch { throw new ServiceUnavailableException('Upstream channel configuration is not ready'); }
     if(channel.type===24)geminiRequest(prepared);
@@ -92,6 +94,7 @@ export class ProviderService {
    * @returns 可供late ingress/outbound读取和修改的实际协议JSON，无网络/账务副作用。
    */
   prepare(channel: ProviderChannel, body: Record<string, unknown>): PreparedCompletion {
+    assertChatCapabilities(channel.type, body);
     const payload = structuredClone(body); const stream = payload.stream === true;
     const model = channel.type === 24 ? String(payload.model).replace(/^models\//u, '') : String(payload.model);
     let wire = payload; let path: string;
@@ -121,7 +124,7 @@ export class ProviderService {
    * @param prepared egress之后实际将发送的厂商快照。
    * @returns 本地配置检查完成；没有网络副作用。
    */
-  preflightPrepared(prepared: PreparedCompletion, headers?: ProviderHeaders): void { validateBusinessHeaders(headers); try { validateBaseUrl(protocolBaseUrl(prepared.channel)); } catch { throw new ServiceUnavailableException('Upstream channel configuration is not ready'); } }
+  preflightPrepared(prepared: PreparedCompletion, headers?: ProviderHeaders): void { assertChatCapabilities(prepared.channel.type, prepared.body); validateBusinessHeaders(headers); try { validateBaseUrl(protocolBaseUrl(prepared.channel)); } catch { throw new ServiceUnavailableException('Upstream channel configuration is not ready'); } }
 
   /**
    * 只发送已经报价的实际厂商体，不重新映射/注入/覆盖；仅认证头来自宿主渠道。

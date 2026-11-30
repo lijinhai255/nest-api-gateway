@@ -3,6 +3,7 @@ import { object, type Input } from '../../common/input.js';
 import type { StageOutcome } from '../request-processing/request-plan.js';
 import type { PreparedCompletion } from '../providers/provider.service.js';
 import { parseChat } from './chat.input.js';
+import { assertChatCapabilities, chatExtensionFields } from '../providers/adapters/openai/chat-protocol.js';
 
 /** 明确的本地内容策略停止，不能归因厂商或触发自动禁用。 */
 export class RequestPolicyError extends HttpException {
@@ -14,7 +15,7 @@ export class RequestPolicyError extends HttpException {
 export function checkedStage(outcome: StageOutcome): StageOutcome { if (outcome.rejected) throw new RequestPolicyError('request_rejected', String(outcome.rejected.message || 'Request rejected by policy')); if (outcome.failed) throw new RequestPolicyError('request_plugin_failed', 'Request plugin could not complete', 503); return outcome; }
 /** @param body 实际文本消息对象。 @returns 保留原校验器边界的白名单投影，不能让未知模态绕过。 */
 function validateOpenAi(body: Input): void {
- const clientFields = ['model','messages','stream','max_tokens','max_completion_tokens','temperature','top_p','frequency_penalty','presence_penalty','seed','stop','stream_options','reasoning_effort'];
+ const clientFields = ['model','messages','stream','max_tokens','max_completion_tokens','temperature','top_p','frequency_penalty','presence_penalty','seed','stop','stream_options','reasoning_effort',...chatExtensionFields];
  const allowed = new Set([...clientFields,'top_k','thinking','response_format','web_search','search_model','enable_search']);
  if (Object.keys(body).some((key) => !allowed.has(key))) throw new NotImplementedException('Transformed chat modality or field is unsupported');
  parseChat(Object.fromEntries(Object.entries(body).filter(([key]) => clientFields.includes(key))));
@@ -29,6 +30,7 @@ function textParts(parts: unknown): void { if (!Array.isArray(parts) || parts.le
  */
 export function validateWireRequest(prepared: PreparedCompletion, originalOutputBudget: number): { promptBudget: number; outputBudget: number } {
  const body = object(prepared.body); let output: unknown;
+ assertChatCapabilities(prepared.channel.type, body);
  if (prepared.channel.type === 24) {
   if (Object.keys(body).some((key) => !['contents','systemInstruction','generationConfig'].includes(key))) throw new NotImplementedException('Transformed native field is unsupported');
   if (!Array.isArray(body.contents) || !body.contents.length || body.contents.length > 200) throw new BadRequestException('Invalid native text messages');

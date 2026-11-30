@@ -1,8 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import { integer, object, string, unsupported } from '../../common/input.js';
+import { chatExtensionFields, validateChatExtensions, validateChatMessages } from '../providers/adapters/openai/chat-protocol.js';
 
 /**
- * 校验本切片支持的纯文本聊天，建立明确输出上限及保守的输入预算。
+ * 校验文字/函数工具聊天与结构化输出格式，建立输出上限及保守输入预算。
  * @param input 来自 /v1 或 Playground 的请求体。
  * @returns 出站请求体、公开模型、组及按 UTF-8 字节数计算的 token 预算。
  * @throws BadRequestException 输入格式/边界错误；不支持的计费模态返回 501。
@@ -10,31 +11,35 @@ import { integer, object, string, unsupported } from '../../common/input.js';
 export function parseChat(input: unknown) {
   // body 为外部对象；allowed 是本次明确支持的 OpenAI 字段白名单。
   const body = object(input);
-  const allowed = new Set(['model', 'messages', 'group', 'stream', 'max_tokens', 'max_completion_tokens', 'temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'seed', 'stop', 'stream_options', 'reasoning_effort']);
+  const allowed = new Set(['model', 'messages', 'group', 'stream', 'max_tokens', 'max_completion_tokens', 'temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'seed', 'stop', 'stream_options', 'reasoning_effort', ...chatExtensionFields]);
   for (const field of Object.keys(body)) if (!allowed.has(field)) unsupported(`Chat field '${field}' is not supported in this preview`);
   // model/group 来自前端或SDK；组授权在身份解析后按Go策略验证，省略时继承所属组。
   const model = string(body, 'model');
   if (body.reasoning_effort !== undefined && (typeof body.reasoning_effort !== 'string' || !['none','minimal','low','medium','high','xhigh','max'].includes(body.reasoning_effort))) throw new BadRequestException('Invalid reasoning effort');
   const group = body.group === undefined ? undefined : string(body, 'group', undefined, 256);
-  if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 200) throw new BadRequestException('messages must contain 1..200 text messages');
-  // messages 严格只接收 text，避免未实现的图像/音频/工具调用产生无法预算的费用。
-  const messages = body.messages.map((value) => {
-    // message 是单条输入；role/content 逐项检查后形成最小协议对象。
-    const message = object(value);
-    if (!['system', 'user', 'assistant', 'developer'].includes(String(message.role))) unsupported('Only text chat roles are supported');
-    if (typeof message.content !== 'string') unsupported('Image, audio and tool content are not supported in this preview');
-    if (Object.keys(message).some((field) => field !== 'role' && field !== 'content')) unsupported('Additional message fields are not supported');
-    return { role: String(message.role), content: message.content };
-  });
-  // inputBudget 按序列化文本的 UTF-8 字节数加每消息 32 单位开销计算，不冒充精确 tokenizer。
-  const inputBudget = Buffer.byteLength(JSON.stringify(messages), 'utf8') + messages.length * 32 + 64;
-  if (inputBudget > 64 * 1024) throw new BadRequestException('Text input exceeds 64 KiB budget');
+  // messages 包含文本/工具历史，扩展声明与schema和消息共同纳入保守预算。
+  const messages = validateChatMessages(body.messages);
+  validateChatExtensions(body);
+  // inputBudget 覆盖完整输入结构，不冒充精确 tokenizer；最终注入内容另在 wire 边界重算。
+  const inputBudget = Buffer.byteLength(JSON.stringify(body), 'utf8') + messages.length * 32 + 64;
+  if (inputBudget > 64 * 1024) throw new BadRequestException('Chat input exceeds 64 KiB budget');
   if (body.stream !== undefined && typeof body.stream !== 'boolean') throw new BadRequestException('stream must be boolean');
   if (body.max_tokens !== undefined && body.max_completion_tokens !== undefined) throw new BadRequestException('Choose one output token limit');
   // outputBudget 默认限制 1024 个输出 token，最多 8192，实际传给上游保证预算可执行。
   const outputBudget = integer(body.max_completion_tokens ?? body.max_tokens, 1024, 1, 8192);
   // outgoing 删除仅用于网关路由的 group，不把内部选择字段传给上游。
-  const outgoing: Record<string, unknown> = { ...body, messages, stream: body.stream ?? false };
+  const outgoing: Record<string, unknown> = { ...structuredClone(body), messages, stream: body.stream ?? false };
+  // Go现代FunctionRequest把parameters:null转nil并省略；仅归一独立出站副本，legacy RawMessage/嵌套null及计费原文不变。
+  if (Array.isArray(outgoing.tools)) for (const value of outgoing.tools) {
+    // definition是已校验的现代函数声明，不触碰functions字段或schema内部内容。
+    const definition = object(object(value).function);
+    if (definition.parameters === null) {
+      // normalized隔离内部JS共享引用，不能通过同一声明对象误删legacy RawMessage的null。
+      const normalized = { ...definition };
+      delete normalized.parameters;
+      object(value).function = normalized;
+    }
+  }
   delete outgoing.group;
   if (body.max_completion_tokens !== undefined) outgoing.max_completion_tokens = outputBudget;
   else outgoing.max_tokens = outputBudget;

@@ -5,9 +5,10 @@ import { RelayService } from './relay.service.js';
 import { ModelsService } from '../models/models.service.js';
 import { ApiKeysService } from '../api-keys/api-keys.service.js';
 import { projectModelAllowed } from '../api-keys/key-project-policy.js';
+import type { RawBodyRequest } from '@nestjs/common';
+import { validateRawSchemaNumbers } from '../providers/adapters/openai/schema-numbers.js';
 
-/** chatSchema 描述真实支持的纯文本 OpenAI 子集与预算边界。 */
-const chatSchema = { type: 'object' as const, required: ['model', 'messages'], properties: { model: { type: 'string' as const, description: '启用渠道中的对外模型名' }, messages: { type: 'array' as const, minItems: 1, maxItems: 200, items: { type: 'object' as const, required: ['role', 'content'], properties: { role: { type: 'string' as const, enum: ['system', 'user', 'assistant', 'developer'] }, content: { type: 'string' as const } } } }, stream: { type: 'boolean' as const, default: false }, max_tokens: { type: 'integer' as const, minimum: 1, maximum: 8192, default: 1024 }, max_completion_tokens: { type: 'integer' as const, minimum: 1, maximum: 8192 }, temperature: { type: 'number' as const, minimum: 0, maximum: 2 }, top_p: { type: 'number' as const, minimum: 0, maximum: 1 }, frequency_penalty: { type: 'number' as const, minimum: -2, maximum: 2 }, presence_penalty: { type: 'number' as const, minimum: -2, maximum: 2 }, seed: { type: 'integer' as const }, reasoning_effort: { type: 'string' as const, enum: ['none','minimal','low','medium','high','xhigh','max'], description: '文本协议推理档位；原生Gemini当前仅支持none，其它档位在扣费前拒绝' }, stop: { oneOf: [{ type: 'string' as const }, { type: 'array' as const, items: { type: 'string' as const }, maxItems: 4 }] } } };
+import { chatSchema } from './chat.schema.js';
 
 /** SDK 与前端 Playground 入口分别使用专用鉴权，不接受凭证混用。 */
 @Controller()
@@ -45,12 +46,12 @@ export class RelayController {
    */
   @Post('v1/chat/completions')
   @ApiBearerAuth('api-key')
-  @ApiOperation({ summary: 'OpenAI 兼容纯文本聊天', description: '支持普通JSON及SSE；默认输出上限1024 token，输入按UTF-8字节数预留。图像/音频/工具调用暂不支持。缺失usage或断流保留预算等待对账。' })
+  @ApiOperation({ summary: 'OpenAI 兼容文本与函数工具聊天', description: '支持普通JSON及SSE；OpenAI渠道支持工具协议转发和json_object/json_schema，不执行用户工具。其他厂商本片新协议返回501。默认输出上限1024 token，输入含声明/schema/工具结果按UTF-8字节数预留。图像/音频暂不支持。缺失usage或断流保留预算等待对账。' })
   @ApiBody({ schema: chatSchema })
   @ApiProduces('application/json', 'text/event-stream')
   @ApiResponse({ status: 200, description: 'OpenAI completion 或 SSE data 帧，最后在账务提交后发送 [DONE]' })
   @ApiResponse({ status: 402, description: '用户或令牌不足以预留本次最大预算；不会调用上游' })
-  async chat(@Req() req: Request, @Res() response: Response): Promise<void> { return this.relay.handle(req, response, false); }
+  async chat(@Req() req: RawBodyRequest<Request>, @Res() response: Response): Promise<void> { validateRawSchemaNumbers(req.rawBody); return this.relay.handle(req, response, false); }
 
   /**
    * 为提取的 New API 前端提供同协议 Playground，费用记在登录用户下。
@@ -63,5 +64,5 @@ export class RelayController {
   @ApiOperation({ summary: '前端 Playground 聊天（登录用户额度）' })
   @ApiBody({ schema: { ...chatSchema, properties: { ...chatSchema.properties, group: { type: 'string', description: '当前用户被授权的具体组；省略继承用户所属组' } } } })
   @ApiProduces('application/json', 'text/event-stream')
-  async playground(@Req() req: Request, @Res() response: Response): Promise<void> { return this.relay.handle(req, response, true); }
+  async playground(@Req() req: RawBodyRequest<Request>, @Res() response: Response): Promise<void> { validateRawSchemaNumbers(req.rawBody); return this.relay.handle(req, response, true); }
 }

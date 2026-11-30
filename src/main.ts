@@ -13,8 +13,8 @@ import { configureTrustedProxies } from './common/trusted-proxies.js';
  * @throws 端口无效、依赖初始化失败或端口监听失败时拒绝启动。
  */
 async function bootstrap(): Promise<void> {
-  // app 是 HTTP 入口容器；业务模块由 AppModule 统一装配。
-  const app = await NestFactory.create(AppModule);
+  // app保存原始JSON供schema数字精度核对；Nest默认JSON解析/100KiB上限保持不变，业务仍读取req.body。
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   // config 读取环境文件或启动参数中的监听地址与端口。
   const config = app.get(ConfigService);
   // port 是 HTTP 监听端口，省略配置时为 3100。

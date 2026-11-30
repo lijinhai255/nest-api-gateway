@@ -16,6 +16,8 @@ import { RequestProcessingService } from '../request-processing/request-processi
 import { checkedStage, validateWireRequest, RequestPolicyError } from './request-policy.js';
 import { nonstreamReply, OpenAIReplyStream } from './reply-adapter.js';
 import { readSseFrames } from './sse-reader.js';
+import { ToolStreamState, validateCompletionTools } from './completion-protocol.js';
+import { ToolPricingPolicyService } from './tool-pricing-policy.service.js';
 
 /**
  * 只接受上游完整、受界限约束的 token 数，不把缺失值补零。
@@ -53,8 +55,9 @@ export class RelayService {
    * @param performance 只记录真实上游观测，不修改财务。
    * @param pricing Go十进制/缓存/按次费率及出站前价格快照。
    * @param processing 真实固定实例/源码计划，所有适用hook在出站前检查。
+   * @param toolPricing 未迁移自定义函数按次收费时的真实配置准入，不能缺省伪装成免费。
    */
-  constructor(private readonly auth: AuthService, private readonly keys: ApiKeysService, private readonly channels: ChannelService, private readonly providers: ProviderService, private readonly models: ModelsService, private readonly billing: BillingService, private readonly performance: PerformanceService, private readonly pricing: PricingService, private readonly processing: RequestProcessingService) {}
+  constructor(private readonly auth: AuthService, private readonly keys: ApiKeysService, private readonly channels: ChannelService, private readonly providers: ProviderService, private readonly models: ModelsService, private readonly billing: BillingService, private readonly performance: PerformanceService, private readonly pricing: PricingService, private readonly processing: RequestProcessingService, private readonly toolPricing: ToolPricingPolicyService) {}
 
   /**
    * 处理完整聊天调用；取消传播到上游，所有结束路径都执行一次幂等账务收尾。
@@ -118,6 +121,8 @@ export class RelayService {
     const replies = plan.replySession(pluginChannel,cancellation.signal);
     this.providers.preflightPrepared(prepared, egress.headers);
     const { promptBudget, outputBudget } = validateWireRequest(prepared, originalOutputBudget);
+    // 自定义工具按次费尚未迁移，正价配置在任何OpenAI预留/出站前拒绝，覆盖未声明的返回调用名。
+    await this.toolPricing.assertSupported(channel.type);
     // token预算仍覆盖最终wire，表达式事实单独固定Go early-ingress输入；持久快照不保存正文/认证头。
     const snapshot = await this.pricing.snapshot(parsed.model, identity.group, identity.user.group);
     const quote = this.pricing.quote(snapshot, { promptTokens: promptBudget, maxOutputTokens: outputBudget, request: { body: billingBody, headers: admissionHeaders } });
@@ -158,6 +163,8 @@ export class RelayService {
           response.status(200).set({ 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
           // 解析器独立限制真实UTF8帧/总量；取消或尾部非法均不能完成物理EOF证明。
           const streamReplies = new OpenAIReplyStream(replies, () => cancellation.abort());
+          // toolState只验证SDK拼接身份/真实终态，原始工具碎片不被替换或执行。
+          const toolState = new ToolStreamState();
           let completed = false;
           for await (const frame of readSseFrames(reader,cancellation.signal)) {
             const data = frame.split(/\r?\n/u).filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n');
@@ -169,6 +176,7 @@ export class RelayService {
                 // event 是一帧 JSON；usage 只能从结构正确的完整对象中提取。
                 event = JSON.parse(data) as Record<string, unknown>;
                 if (event.error) throw new Error('Upstream stream error');
+                toolState.observe(event);
                 // hasContent识别新增生成内容；只有更晚的有效usage才能覆盖这些token，角色/停止元数据不算新内容。
                 const hasContent = Array.isArray(event.choices) && event.choices.some((choice: unknown) => {
                   if (!choice || typeof choice !== 'object') return false;
@@ -184,6 +192,7 @@ export class RelayService {
             }
           }
           if (!completed || !usage) throw new Error('Incomplete upstream stream or missing usage');
+          toolState.finalize();
           usageConfirmed = true;
           upstreamCompletedAt = Date.now();
           // 此时才做EOF final检查；即使策略停止，原始可信usage已固定，catch仍真实扣费。
@@ -207,6 +216,7 @@ export class RelayService {
           // body 仅作必要协议校验，成功后原结构返回，不包装管理端信封。
           const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
           if (!Array.isArray(body.choices)) throw new Error('Invalid upstream completion');
+          validateCompletionTools(body);
           usage = readUsage(body.usage);
           if (!usage) throw new Error('Missing upstream token usage');
           usageConfirmed = true;

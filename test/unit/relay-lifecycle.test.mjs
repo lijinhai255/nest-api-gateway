@@ -16,10 +16,10 @@ class ResponseBoundary extends EventEmitter {
 }
 /** @param billing 账务边界与记录器。 @param provider 网络边界或真实预检实现。 @param channel 已选渠道，默认无网络的合成配置。 @returns 保留真实取消/终态编排的Relay。 */
 function createRelay(billing, provider, channel = { id: 1, name: 'fixture' }) {
-  // 生命周期测试复用真实准备逻辑，仅将网络/账务/分组作为外部边界，避免省略新增阶段。
+  // 生命周期测试复用真实准备逻辑；网络/账务/分组与明确空工具价格为外部边界，生产配置由专属PG样本覆盖。
   const defaults = new ProviderService();
   const preparedProvider = typeof provider.prepare === 'function' ? provider : { prepare: defaults.prepare.bind(defaults), applyOverrides: defaults.applyOverrides.bind(defaults), preflightPrepared: (prepared) => provider.preflight?.(prepared.channel, prepared.body), completePrepared: (prepared, signal) => provider.complete(prepared.channel, prepared.body, signal) };
-  return new RelayService({ requireUser: async () => ({ user: { id: 1, group: 'default' }, sessionId: 'test' }) }, {}, { select: async () => channel, recordFailure: async () => {} }, preparedProvider, { assertGroup: async () => {} }, billing, { recordPerformance: async () => true }, { snapshot: async () => ({}), quote: () => ({ amount: 1000, snapshot: {} }) }, { prepare: async (input) => new RequestPluginPlan([], input, {}, {}), record: async () => undefined });
+  return new RelayService({ requireUser: async () => ({ user: { id: 1, group: 'default' }, sessionId: 'test' }) }, {}, { select: async () => channel, recordFailure: async () => {} }, preparedProvider, { assertGroup: async () => {} }, billing, { recordPerformance: async () => true }, { snapshot: async () => ({}), quote: () => ({ amount: 1000, snapshot: {} }) }, { prepare: async (input) => new RequestPluginPlan([], input, {}, {}), record: async () => undefined }, { assertSupported: async () => undefined });
 }
 const request = { headers: {}, body: { model: 'fixture', messages: [{ role: 'user', content: 'hello' }], stream: true, max_tokens: 32 } };
 
