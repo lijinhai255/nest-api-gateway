@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { allocateAccountAffiliateCode } from '../../common/account-affiliate.js';
+import { ordinaryAccountPreferencesJSON } from '../../common/account-preferences.js';
 import type { Request, Response } from 'express';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
 import type { SqlTransaction } from '../../infrastructure/database/database.types.js';
@@ -151,6 +152,11 @@ export class GithubOAuthService {
                 return { kind: 'bind' as const, user };
             }
             const resolved = await this.loginUser(tx, profile, flow, options, emails), login = await this.auth.completePrimaryLogin(tx, req, resolved.user, resolved.facts);
+            // 只有本事务新建账号携带expectedNewPreferences；Auth最后写last_login_at/会话后再核真正持久值。
+            if ('expectedNewPreferences' in resolved) {
+                const persisted = (await tx.query('SELECT setting FROM users WHERE id=$1', [resolved.user.id])).rows[0];
+                if (persisted?.setting !== resolved.expectedNewPreferences) throw new Error('New account preferences were not persisted');
+            }
             return { kind: 'login' as const, login, user: resolved.user, migrated: resolved.migrated };
         });
         if (result.kind === 'verify')
@@ -192,19 +198,25 @@ export class GithubOAuthService {
         // 邀请代码分配锁先于inviter/新用户锁；与密码注册共用同事务分配器。
         const affiliateCode = await allocateAccountAffiliateCode(tx);
         const inviter = flow.payload.aff ? (await tx.query('SELECT id FROM users WHERE aff_code=$1 AND deleted_at IS NULL ORDER BY id LIMIT 1 FOR UPDATE', [flow.payload.aff])).rows[0] : undefined;
+        // preferences仅在新role1分支生成；existing/legacy登录、绑定、Root和导入行不会经过这里。
+        const preferences = ordinaryAccountPreferencesJSON();
         let user: Record<string, unknown> | undefined;
         for (let attempt = 0; attempt < 8 && !user; attempt++) {
             const id = Number((await tx.query("SELECT nextval(pg_get_serial_sequence('users','id')) AS id")).rows[0]!.id);
             if (!Number.isSafeInteger(id) || id < 1)
                 throw new Error('User sequence limit exceeded');
             const username = attempt === 0 && Buffer.byteLength(profile.login) <= 20 ? profile.login : `github_${id}`;
-            user = (await tx.query("INSERT INTO users(id,username,password_hash,display_name,email,role,status,quota,aff_code,inviter_id,setting)VALUES($1,$2,'',$3,$4,1,1,0,$5,$6,'{}')ON CONFLICT(username)DO NOTHING RETURNING *", [id, username, profile.displayName || profile.login || 'GitHub User', email, affiliateCode, inviter?.id ?? 0])).rows[0];
+            user = (await tx.query("INSERT INTO users(id,username,password_hash,display_name,email,role,status,quota,aff_code,inviter_id,setting)VALUES($1,$2,'',$3,$4,1,1,0,$5,$6,$7)ON CONFLICT(username)DO NOTHING RETURNING *", [id, username, profile.displayName || profile.login || 'GitHub User', email, affiliateCode, inviter?.id ?? 0, preferences])).rows[0];
         }
         if (!user)
             oauthError('OAUTH_USERNAME_UNAVAILABLE', 'Unable to allocate an available username');
+        if (user.setting !== preferences) throw new Error('New account preferences were not persisted');
         await bindGithubIdentity(tx, Number(user.id), profile.subject);
         await this.billing.applyAccountCreationCredits({ creationId: randomUUID(), userId: Number(user.id), entrypoint: 'oauth_create', ...(inviter ? { inviterId: Number(inviter.id) } : {}) }, tx, this.secrets);
-        return { user: (await tx.query('SELECT * FROM users WHERE id=$1', [user.id])).rows[0]!, facts: { method: 'github' } as PrimaryLoginFacts, migrated: false };
+        // createdUser同时读取真实入账后额度与最终setting；触发器改写时不发会话，整笔身份/奖励回滚。
+        const createdUser = (await tx.query('SELECT * FROM users WHERE id=$1', [user.id])).rows[0];
+        if (!createdUser || createdUser.setting !== preferences) throw new Error('New account preferences were not persisted');
+        return { user: createdUser, facts: { method: 'github' } as PrimaryLoginFacts, migrated: false, expectedNewPreferences: preferences };
     }
     /** @param tx 当前provider锁事务。 @param id 唯一owner。 @returns 活跃且锁定用户，软删/禁用不重建。 */
     private async activeUser(tx: SqlTransaction, id: number) { const user = (await tx.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [id])).rows[0]; if (!user || user.deleted_at)

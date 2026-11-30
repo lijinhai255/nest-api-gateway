@@ -11,3 +11,7 @@
 邮箱绑定使用 scope `account.binding.bind` 和规范 `{provider:'email',email}` 的一分钟单次proof；消费后创建专用10分钟 `auth_flows/email_binding`，保留目标、原邮箱、原actor/版本、授权方法与bcrypt数字码，payload整体加密。口令proof且原有邮箱时需旧/新两码，TOTP只需新码并通知旧邮箱。60秒后重发不延长期限或重置五次失败计数；部分投递失败废弃整个流程。每次事务在新邮箱锁之后重验actor、当前原邮箱和factor方法，锁定TOTP不能继续使用先前proof/flow；撤销actor不能在等锁后创建流程。旧新邮箱争抢、root用户创建/修改采用同一规范邮箱锁；固定顺序email→actor/目标用户，保留历史重复邮箱。成功变更按Go不推进版本或轮换会话；PAT也不产生浏览器凭证，流程不能跨浏览器/PAT或不同actor复用。已认证业务成功与失败均记录去敏审计；后置审计存储故障只记固定警告，不掩盖已提交业务。通知失败如实返回 `notification_warning`。
 
 验证使用专属Node24容器与临时verification-pg随机schema，投递边界在HTTP测试中捕获服务端邮件，不访问外部SMTP/Resend。实际SMTP/TLS/PLAIN/LOGIN和Resend协议另由notifications单测验证。真实邮件送达、模板全部语言、NTLM、国际化/quoted邮箱、OAuth/Passkey与其绑定授权方法、历史流程迁移和后台清理仍不能据此宣称完整通过。
+
+## 新普通账号偏好
+
+密码注册只在新role1插入分支复用`ordinaryAccountPreferencesJSON()`，按固定Go `UserSetting`零值与`FinishInsert`最终状态保存`gotify_priority:0`及chat/console/personal三块sidebar JSON串，不包含admin。请求中的setting/role不能覆盖该默认值；菜单偏好不赋予HTTP权限或保证每项宿主能力都启用。最终偏好与账号、022额度收据、可选023默认Key和验证码消费在同一事务，RETURNING与真实回读不符时全部回滚。既有、Root、历史/导入账号不会回填或被重置；本片不改密码/邮件/凭证策略。Go原收尾位于创建之后，Nest将同样的最终值原子写入；来源golden由C固定helper及fixture维护。

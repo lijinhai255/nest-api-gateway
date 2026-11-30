@@ -53,3 +53,5 @@ GitHub已验证的公开显示名按Go原列语义完整保留，026将`users.di
 两个批量OAuth场景fixture在创建模块前保存并关闭共享CT，在finally恢复，避免20次/1200秒默认限流掩盖身份场景；生产CT完全保留，专属限流测试仍验证真实429。本片新增显示名128/129/1024、确定性邀请码碰撞/耗尽、Recovery验证码回滚、跨入口并发重试、软删唯一约束及历史重复迁移失败测试，均为合成协议/随机schema。
 
 匿名nonce Cookie创建与清理的Path均为`/api/oauth`，真实浏览器会同时向state和callback投递，16项pending上限由按Path投递的Cookie jar协议样本验证；不是手工将callback-only Cookie塞给state。
+
+GitHub首次创建普通账号时同样复用`ordinaryAccountPreferencesJSON()`，与密码注册/管理普通账号共用固定Go最终prefs（gotify_priority0和三块非admin sidebar）。只在确认需要新role1后绑定INSERT参数，真实入账后回读仍须一致；该新建分支携带私有expectedNewPreferences标记，在Auth最后写last_login_at与会话之后再查实际setting，否则账号/claim/奖励/会话同事务回滚且不写认证Cookie。已有数字身份、legacy迁移、bind/verify、重复登录和历史/导入行不会回填；已个性化偏好不被登录覆盖。此存储偏好不改变模型/分组/菜单权限或原凭证与计费策略。

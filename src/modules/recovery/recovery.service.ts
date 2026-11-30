@@ -6,6 +6,7 @@ import { readGoOptions } from '../../infrastructure/settings/go-options.js';
 import { SecretsService } from '../../common/secrets.service.js';
 import { object } from '../../common/input.js';
 import { allocateAccountAffiliateCode } from '../../common/account-affiliate.js';
+import { ordinaryAccountPreferencesJSON } from '../../common/account-preferences.js';
 import { AuthService } from '../auth/auth.service.js';
 import { AccountMailService } from '../notifications/account-mail.service.js';
 import { CriticalRateLimitService } from '../security/critical-rate-limit.service.js';
@@ -71,13 +72,20 @@ export class RecoveryService {
    const affiliateCode = await allocateAccountAffiliateCode(client);
    // inviter仅取未删除账户并锁至提交；停用仍按Go允许。删除若先提交视作无邀请码，锁后删除等待本次资金完成。
    const inviter = typeof body.aff_code === 'string' && body.aff_code ? (await client.query('SELECT id FROM users WHERE aff_code=$1 AND deleted_at IS NULL ORDER BY id LIMIT 1 FOR UPDATE', [body.aff_code])).rows[0] : undefined;
-   // created只包含刚插入主键，quota始终0；所有正额度及aff_count变化由Billing在本事务完成。
-   const created = (await client.query('INSERT INTO users(username,password_hash,display_name,email,role,status,quota,aff_code,inviter_id,setting) VALUES($1,$2,$7,$3,1,1,0,$4,$5,$6) RETURNING id', [username, passwordHash, email, affiliateCode, inviter?.id ?? 0, '{}', username])).rows[0]!;
+   // preferences只供本次新role1账号；Go UserSetting零值和最终普通侧栏与创建同事务落盘，不回填旧用户。
+   const preferences = ordinaryAccountPreferencesJSON();
+   // created保留刚插入主键及实际setting，quota始终0；正额度仍只由Billing在本事务完成。
+   const inserted = await client.query('INSERT INTO users(username,password_hash,display_name,email,role,status,quota,aff_code,inviter_id,setting) VALUES($1,$2,$7,$3,1,1,0,$4,$5,$6) RETURNING id,setting', [username, passwordHash, email, affiliateCode, inviter?.id ?? 0, preferences, username]);
+   const created = inserted.rows[0];
+   if (inserted.rowCount !== 1 || !created || created.setting !== preferences) throw new Error('New account preferences were not persisted');
    // creationId同时关联资金收据与可选默认Key；不把Key余额作为钱包奖励。
    const creationId = randomUUID(), userId = Number(created.id);
    await this.billing.applyAccountCreationCredits({ creationId, userId, entrypoint: 'password_signup', inviterId: inviter ? Number(inviter.id) : undefined }, client, this.secrets);
    if (generateDefault) await issueDefaultRegistrationToken(this.database, client, this.secrets, { creationId, userId, enabled: true, acceptLanguage: req.get('Accept-Language') ?? '' });
    if (email) await client.query("UPDATE account_verifications SET consumed_at=now() WHERE purpose='email_verification' AND email=$1", [email]);
+   // stored核对AFTER触发器或迟阶段改写，失败连同验证码/收据/钱包/默认Key一起回滚。
+   const stored = (await client.query('SELECT setting FROM users WHERE id=$1', [userId])).rows[0];
+   if (stored?.setting !== preferences) throw new Error('New account preferences were not persisted');
   });
  }
 
