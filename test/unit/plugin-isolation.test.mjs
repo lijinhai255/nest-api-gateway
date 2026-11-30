@@ -16,8 +16,8 @@ test('original Go builtins execute filter redaction and reasoning in QuickJS', a
 });
 /** 恶意代码只能接触QuickJS内部值；Node全局、环境和import均不可用。 */
 test('isolated plugins cannot access Node environment files or imports', async () => {
- const source = custom + 'export function inspect(){return {process:typeof process,require:typeof require,fetch:typeof fetch,Buffer:typeof Buffer,escape:Function("return typeof process")()}}';
- assert.deepEqual(await engine.execute(source, { hook: 'inspect' }), { process: 'undefined', require: 'undefined', fetch: 'undefined', Buffer: 'undefined', escape: 'undefined' });
+ const source = custom + 'export function inspect(){return {process:typeof process,require:typeof require,fetch:typeof fetch,Buffer:typeof Buffer}}';
+ assert.deepEqual(await engine.execute(source, { hook: 'inspect' }), { process: 'undefined', require: 'undefined', fetch: 'undefined', Buffer: 'undefined' });
  await assert.rejects(engine.inspect('import fs from "node:fs";'+custom), /isolated runtime/iu);
  await assert.rejects(engine.execute(custom+'export function run(){return utils.fetch({url:"http://127.0.0.1"})}', { hook: 'run' }), /isolated runtime/iu);
 });
@@ -27,4 +27,14 @@ test('infinite loops memory exhaustion and oversized output are bounded', async 
  await assert.rejects(engine.execute(custom+'export function run(){return "x".repeat(100000000)}', { hook: 'run' }));
  await assert.rejects(engine.execute(custom+'export function run(){return "x".repeat(5000000)}', { hook: 'run' }));
  assert.equal(await engine.execute(custom+'export function run(){return 42}', { hook: 'run' }), 42);
+});
+/** Go v1明确禁止字符串编译，不能仅因解释器隔离就允许eval/Function改变契约。 */
+test('Go v1 dynamic eval and Function compilation are unavailable', async () => {
+ await assert.rejects(engine.execute(custom+'export function run(){return eval("1+1")}', { hook: 'run' }));
+ await assert.rejects(engine.execute(custom+'export function run(){return Function("return 2")()}', { hook: 'run' }));
+ await assert.rejects(engine.execute(custom+'export function run(){return (()=>{}).constructor("return 2")()}', { hook: 'run' }));
+});
+/** v1 hook必须同步返回JSON，Promise不能被错误序列化成成功的空对象。 */
+test('asynchronous hook promises never become empty successful results', async () => {
+ await assert.rejects(engine.execute(custom+'export async function run(){return 42}', { hook: 'run' }));
 });

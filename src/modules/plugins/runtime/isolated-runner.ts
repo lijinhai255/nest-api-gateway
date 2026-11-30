@@ -33,7 +33,7 @@ async function execute(input: RunnerInput): Promise<unknown> {
    }
    // hook/member只作为JSON字符串常量索引，不能拼接出任意宿主代码。
    const access = input.member ? `__pluginModule[${JSON.stringify(input.hook)}][${JSON.stringify(input.member)}]` : `__pluginModule[${JSON.stringify(input.hook)}]`;
-   const result = context.unwrapResult(context.evalCode(`JSON.stringify({value:(${access})(...${JSON.stringify(input.args ?? [])})})`));
+   const result = context.unwrapResult(context.evalCode(`(() => { const value = (${access})(...${JSON.stringify(input.args ?? [])}); if (value && (typeof value === 'object' || typeof value === 'function') && typeof value.then === 'function') throw new TypeError('Async hook results are unavailable'); return JSON.stringify({value}); })()`));
    try { return JSON.parse(context.getString(result)).value ?? null; } finally { result.dispose(); }
   } finally { namespace.dispose(); }
  } finally { context.dispose(); runtime.dispose(); }

@@ -18,7 +18,7 @@ root导入历史任务应保留id/created_at/updated_at/task_id/platform/user_id
 
 ## 解释器边界
 
-Node24子进程只运行受信宿主，QuickJS WASM运行插件；无node:vm、无Node对象/模块/文件/网络桥。每次新解释器，32MiB堆、256KiB栈、500ms计算期限；父进程5秒总期限、最大12MiB输入/4MiB输出、每进程最多4个子解释器；子进程环境不继承DATABASE_URL/ENCRYPTION_KEY/凭证。
+Node24子进程只运行受信宿主，QuickJS WASM运行插件；无node:vm、无Node对象/模块/文件/网络桥，禁用Go v1不允许的eval/Function及对应构造器。每次新解释器，32MiB堆、256KiB栈、500ms计算期限；父进程5秒总期限、最大12MiB输入/4MiB输出、每进程最多4个子解释器；子进程环境不继承DATABASE_URL/ENCRYPTION_KEY/凭证。
 
 参考执行器官方API：https://github.com/justjake/quickjs-emscripten 。QuickJS显式内存和中断限制配合父进程终止用于有界执行，不能据此宣称已通过恶意插件多租户安全审计。图片接口带CSP sandbox和nosniff，SVG不允许脚本及事件处理器。
 
