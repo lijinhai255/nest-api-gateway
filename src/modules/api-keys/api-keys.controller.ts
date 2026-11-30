@@ -11,7 +11,7 @@ import { ApiKeysService } from './api-keys.service.js';
 const envelope: SchemaObject = { type: 'object', properties: { success: { type: 'boolean', enum: [true] }, message: { type: 'string' }, data: {} } };
 /** GET/创建/更新均返回完整前端令牌字段；key 永远为掩码。 */
 const keySchema: SchemaObject = { type: 'object', required: ['id', 'name', 'key', 'status', 'remain_quota', 'used_quota', 'unlimited_quota', 'expired_time', 'created_time', 'accessed_time', 'model_limits_enabled'], properties: {
-  id: { type: 'integer', minimum: 1 }, name: { type: 'string' }, key: { type: 'string', description: 'Masked secret without sk- prefix' }, status: { type: 'integer', enum: [1, 2] }, remain_quota: { type: 'integer' }, used_quota: { type: 'integer' }, unlimited_quota: { type: 'boolean' }, expired_time: { type: 'integer' }, created_time: { type: 'integer' }, accessed_time: { type: 'integer' }, group: { type: 'string', enum: ['default'] }, auto_groups: { type: 'array', items: { type: 'string' }, nullable: true }, cross_group_retry: { type: 'boolean', enum: [false] }, default_model: { type: 'string', enum: [''] }, last_used_model: { type: 'string' }, last_model_used_at: { type: 'integer' }, model_limits_enabled: { type: 'boolean' }, model_limits: { type: 'string' }, allow_ips: { type: 'string', enum: [''] }, allow_user_quota_query: { type: 'boolean', enum: [false] },
+  id: { type: 'integer', minimum: 1 }, name: { type: 'string' }, key: { type: 'string', description: 'Masked secret without sk- prefix' }, status: { type: 'integer', enum: [1, 2, 3, 4] }, remain_quota: { type: 'integer' }, used_quota: { type: 'integer' }, unlimited_quota: { type: 'boolean' }, expired_time: { type: 'integer' }, created_time: { type: 'integer' }, accessed_time: { type: 'integer' }, group: { type: 'string', maxLength: 64 }, auto_groups: { type: 'array', items: { type: 'string' }, nullable: true }, cross_group_retry: { type: 'boolean' }, default_model: { type: 'string' }, last_used_model: { type: 'string' }, last_model_used_at: { type: 'integer' }, model_limits_enabled: { type: 'boolean' }, model_limits: { type: 'string' }, allow_ips: { type: 'string' }, allow_user_quota_query: { type: 'boolean' },
 } };
 /**
  * 为每个成功响应声明具体 data，避免 Swagger 把令牌或批量响应标成任意对象。
@@ -23,7 +23,7 @@ function success(data: SchemaObject): SchemaObject { return { ...envelope, prope
 const listSchema = success({ type: 'object', properties: { items: { type: 'array', items: keySchema }, total: { type: 'integer' }, page: { type: 'integer' }, page_size: { type: 'integer' } } });
 /** 前端策略表单；未实现的非默认选项会返回 501，不静默忽略。 */
 const policySchema: SchemaObject = { type: 'object', additionalProperties: false, required: ['name'], properties: {
-  name: { type: 'string', minLength: 1, maxLength: 256 }, remain_quota: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER, default: 0 }, expired_time: { type: 'integer', minimum: -1, maximum: Number.MAX_SAFE_INTEGER, default: -1 }, unlimited_quota: { type: 'boolean', default: false }, status: { type: 'integer', enum: [1, 2], default: 1 }, group: { type: 'string', enum: ['default'], default: 'default' }, auto_groups: { type: 'array', items: { type: 'string' }, nullable: true, maxItems: 0 }, cross_group_retry: { type: 'boolean', enum: [false] }, default_model: { type: 'string', enum: [''] }, model_limits_enabled: { type: 'boolean', default: false }, model_limits: { type: 'string', maxLength: 65536, description: 'Exact model names separated by commas; required nonempty when limits are enabled' }, allow_ips: { type: 'string', enum: [''] }, allow_user_quota_query: { type: 'boolean', enum: [false] },
+  name: { type: 'string', minLength: 1, maxLength: 256 }, remain_quota: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER, default: 0 }, expired_time: { type: 'integer', minimum: -1, maximum: Number.MAX_SAFE_INTEGER, default: -1 }, unlimited_quota: { type: 'boolean', default: false }, status: { type: 'integer', enum: [1, 2], default: 1 }, group: { type: 'string', maxLength: 64, default: 'default' }, auto_groups: { type: 'array', items: { type: 'string' }, nullable: true, maxItems: 0 }, cross_group_retry: { type: 'boolean', enum: [false] }, default_model: { type: 'string', enum: [''] }, model_limits_enabled: { type: 'boolean', default: false }, model_limits: { type: 'string', maxLength: 65536, description: 'Exact model names separated by commas; required nonempty when limits are enabled' }, allow_ips: { type: 'string', enum: [''] }, allow_user_quota_query: { type: 'boolean', enum: [false] },
 } };
 /** 批量请求最多 100 个唯一正整数 ID，整批拥有才执行。 */
 const batchSchema: SchemaObject = { type: 'object', required: ['ids'], additionalProperties: false, properties: { ids: { type: 'array', minItems: 1, maxItems: 100, uniqueItems: true, items: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER } } } };
@@ -82,7 +82,7 @@ export class ApiKeysController {
   @Get('auto-groups')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Read available token groups; only default is implemented' })
-  @ApiResponse({ status: 200, schema: success({ type: 'object', properties: { groups: { type: 'array', items: { type: 'string', enum: ['default'] } }, max_count: { type: 'integer', enum: [1] } } }) })
+  @ApiResponse({ status: 200, schema: success({ type: 'object', properties: { groups: { type: 'array', items: { type: 'string', maxLength: 64 } }, max_count: { type: 'integer', enum: [1] } } }) })
   async groups(@Req() req: Request) { await this.auth.requireUser(req); return { success: true, message: '', data: { groups: ['default'], max_count: 1 } }; }
 
   /**
@@ -95,12 +95,12 @@ export class ApiKeysController {
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'List enabled default-group channel models for the policy selector' })
   @ApiResponse({ status: 200, schema: success({ type: 'array', items: { type: 'string' } }) })
-  @ApiQuery({ name: 'group', required: false, enum: ['default'] })
+  @ApiQuery({ name: 'group', required: false, maxLength: 64 })
   async models(@Req() req: Request, @Query() query: Record<string, string>) {
-    await this.auth.requireUser(req);
-    if (string(query, 'group', 'default', 128) !== 'default') unsupported('Only the default group is implemented');
+    const owner = await this.auth.requireUser(req);
+    const group = string(query, 'group', 'default', 64);
     if (query.auto_group !== undefined) unsupported('Explicit automatic groups are not implemented');
-    return { success: true, message: '', data: await this.keys.policyModels() };
+    return { success: true, message: '', data: await this.keys.policyModels(owner.user.id, group) };
   }
 
   /**
@@ -141,7 +141,7 @@ export class ApiKeysController {
   @ApiOperation({ summary: 'Update owned key policy or status only; accounting fields are read-only' })
   @ApiResponse({ status: 200, schema: success(keySchema) })
   @ApiQuery({ name: 'status_only', required: false, enum: ['true', 'false'] })
-  @ApiBody({ schema: { oneOf: [{ ...policySchema, required: ['id', 'name'], properties: { ...policySchema.properties, id: { type: 'integer', minimum: 1 }, status: { type: 'integer', enum: [1, 2], description: 'Omit to preserve current status' } } }, { type: 'object', additionalProperties: false, required: ['id', 'status'], properties: { id: { type: 'integer', minimum: 1 }, status: { type: 'integer', enum: [1, 2] } } }] } })
+  @ApiBody({ schema: { oneOf: [{ ...policySchema, required: ['id', 'name'], properties: { ...policySchema.properties, id: { type: 'integer', minimum: 1 }, status: { type: 'integer', enum: [1, 2], description: 'Omit to preserve current status' }, default_model: { type: 'string', description: 'Existing imported value may be preserved or cleared' }, allow_user_quota_query: { type: 'boolean', description: 'Existing imported value may be preserved or disabled' } } }, { type: 'object', additionalProperties: false, required: ['id', 'status'], properties: { id: { type: 'integer', minimum: 1 }, status: { type: 'integer', enum: [1, 2] } } }] } })
   async update(@Req() req: Request, @Body() body: unknown, @Query('status_only') statusOnly?: string) {
     const owner = await this.auth.requireUser(req);
     if (statusOnly !== undefined && statusOnly !== 'true' && statusOnly !== 'false') throw new BadRequestException('Invalid status_only');
@@ -175,7 +175,7 @@ export class ApiKeysController {
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Reveal owned bare secrets; the frontend adds sk- to each value' })
-  @ApiResponse({ status: 200, schema: success({ type: 'object', properties: { keys: { type: 'object', additionalProperties: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' } } } }) })
+  @ApiResponse({ status: 200, schema: success({ type: 'object', properties: { keys: { type: 'object', additionalProperties: { type: 'string', pattern: '^(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9]{48})$' } } } }) })
   @ApiBody({ schema: batchSchema })
   async revealBatch(@Req() req: Request, @Body() body: unknown) { const owner = await this.auth.requireUser(req); return { success: true, message: '', data: await this.keys.batch(owner.user.id, batchIDs(body), true) }; }
 
@@ -189,7 +189,7 @@ export class ApiKeysController {
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Reveal one owned bare secret; callers must prepend sk- for relay use' })
-  @ApiResponse({ status: 200, schema: success({ type: 'object', properties: { key: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' } } }) })
+  @ApiResponse({ status: 200, schema: success({ type: 'object', properties: { key: { type: 'string', pattern: '^(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9]{48})$' } } }) })
   async reveal(@Req() req: Request, @Param('id') keyId: string) { const owner = await this.auth.requireUser(req); const tokenId = id(keyId); const data = await this.keys.batch(owner.user.id, [tokenId], true); return { success: true, message: '', data: { key: data.keys[tokenId] } }; }
 
   /**

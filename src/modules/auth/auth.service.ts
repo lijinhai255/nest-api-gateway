@@ -1,9 +1,10 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, UnauthorizedException } from '@nestjs/common';
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { Request, Response } from 'express';
 import type { SqlTransaction } from '../../infrastructure/database/database.types.js';
 import { DatabaseService } from '../../infrastructure/database/database.service.js';
 import type { AuthBundle, AuthContext, GatewayUser } from './auth.types.js';
+import { deriveScryptPassword, verifyAccountPassword } from './account-password.js';
 
 /** accessLifetime 是访问凭证有效期，单位秒。 */
 const accessLifetime = 600;
@@ -87,11 +88,16 @@ export class AuthService {
       if (!Number.isSafeInteger(value)) throw new Error(`Unsafe database integer: ${field}`);
       return value;
     };
+    // setting 是来源偏好对象；删除外部通知凭证后才允许进入浏览器用户对象。
+    let setting: Record<string, unknown> = {};
+    try { const parsed: unknown = JSON.parse(String(row.setting || '{}')); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) setting = { ...parsed as Record<string, unknown> }; } catch { /* 来源损坏设置不覆盖数据库，只返回空视图。 */ }
+    for (const secret of ['webhook_secret', 'gotify_token', 'webhook_url', 'bark_url', 'gotify_url']) delete setting[secret];
     return {
       id: integer('id'), username: String(row.username), display_name: String(row.display_name), role: integer('role'), status: integer('status'),
       quota: integer('quota'), used_quota: integer('used_quota'), request_count: integer('request_count'), group: String(row.group_name),
       email: String(row.email ?? ''), remark: String(row.remark ?? ''), has_password: true,
-      permissions: { sidebar_settings: false, admin_permissions: Number(row.role) === 100 ? { channel: { read: true, operate: true, write: true, sensitive_write: true, secret_view: true }, audit: { read: true }, task_plugin: {} } : {} },
+      setting: JSON.stringify(setting), sidebar_modules: typeof setting.sidebar_modules === 'string' ? setting.sidebar_modules : '',
+      permissions: { sidebar_settings: Number(row.role) !== 100, admin_permissions: Number(row.role) === 100 ? { channel: { read: true, operate: true, write: true, sensitive_write: true, secret_view: true }, audit: { read: true }, task_plugin: {} } : {} },
     };
   }
 
@@ -105,37 +111,17 @@ export class AuthService {
     if (typeof password !== 'string' || [...password].length < 15 || [...password].length > 128) throw new BadRequestException('Password must contain 15 to 128 characters');
     // salt 是每次设定口令生成的独立随机盐；key 是内存中的派生结果。
     const salt = randomBytes(16).toString('hex');
-    const key = await this.derivePassword(password, salt);
+    const key = await deriveScryptPassword(password, salt);
     return `scrypt$131072$8$1$${salt}$${key.toString('hex')}`;
   }
 
   /**
-   * 固定资源参数派生 scrypt，防止存储值操控成本。
-   * @param password 用户输入原口令。
-   * @param salt 数据库保存的随机盐。
-   * @returns 64 字节派生值。
+   * 验证来源 Argon2id 或既有 scrypt，不改变已保存密码。
+   * @param password 原始登录输入。
+   * @param stored 数据库派生值；缺失时执行原有 dummy 校验。
+   * @returns 是否匹配受支持格式。
    */
-  private derivePassword(password: string, salt: string): Promise<Buffer> {
-    return new Promise((resolve, reject) => {
-      scrypt(password, salt, 64, { N: 131072, r: 8, p: 1, maxmem: 192 * 1024 * 1024 }, (error, key) => error ? reject(error) : resolve(key));
-    });
-  }
-
-  /**
-   * 恒定时间比较口令派生值；未知账户仍执行相同成本派生。
-   * @param password 外部登录/验证输入。
-   * @param stored 数据库派生值；不存在时使用固定假值执行同样工作。
-   * @returns true 代表口令匹配，false 代表错误或未支持的存储格式。
-   */
-  private async passwordMatches(password: string, stored?: string): Promise<boolean> {
-    // parts 是受支持格式字段；未知用户的 dummy 仍具有合法盐/摘要长度。
-    const parts = (stored ?? `scrypt$131072$8$1$${'0'.repeat(32)}$${'0'.repeat(128)}`).split('$');
-    if (parts.length !== 6 || parts.slice(0, 4).join('$') !== 'scrypt$131072$8$1' || !/^[a-f0-9]{32}$/.test(parts[4]!) || !/^[a-f0-9]{128}$/.test(parts[5]!)) return false;
-    // actual 为本次派生，expected 为已存派生，长度一致后使用恒定时间比较。
-    const actual = await this.derivePassword(password, parts[4]!);
-    const expected = Buffer.from(parts[5]!, 'hex');
-    return timingSafeEqual(actual, expected) && stored !== undefined;
-  }
+  private passwordMatches(password: string, stored?: string): Promise<boolean> { return verifyAccountPassword(password, stored); }
 
   /**
    * 限制每个 IP 和账户的认证尝试；计数原子存储，不依赖单进程内存。
@@ -252,11 +238,12 @@ export class AuthService {
     if (typeof input.username !== 'string' || input.username.length > 64 || typeof input.password !== 'string' || [...input.password].length > 128) throw new BadRequestException('Invalid login request');
     await this.throttle(req, input.username, 'login');
     // result/row 为用户名精确查询结果，尚不代表认证成功。
-    const result = await this.database.query('SELECT * FROM users WHERE username=$1', [input.username]);
+    const result = await this.database.query('SELECT * FROM users WHERE username=$1 AND deleted_at IS NULL', [input.username]);
     const row = result.rows[0];
     // matched 是恒定成本口令校验结果，仍需要同时检查账户启用状态。
     const matched = await this.passwordMatches(input.password, row?.password_hash as string | undefined);
-    if (!matched || !row || Number(row.status) !== 1) throw new UnauthorizedException('Invalid username or password');
+    if (!matched || !row || Number(row.status) !== 1 || row.deleted_at) throw new UnauthorizedException('Invalid username or password');
+    await this.database.query('UPDATE users SET last_login_at=$2 WHERE id=$1', [row.id, Math.floor(Date.now() / 1000)]);
     await this.database.query('DELETE FROM auth_throttles WHERE bucket=$1', [digest(`login:account:${input.username.toLowerCase()}`)]);
     // issued 在数据库提交成功后才用于设置 Cookie。
     const issued = await this.database.transaction((client) => this.issueSession(client, req, row));
@@ -293,7 +280,7 @@ export class AuthService {
     // issued 仅在撤销旧会话和创建新会话都提交后返回。
     const issued = await this.database.transaction(async (client) => {
       // result 使用行锁保证同一 refresh 仅能成功轮换一次。
-      const result = await client.query('SELECT u.*,s.id AS session_id,s.expires_at FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.refresh_hash=$1 AND NOT s.revoked AND s.expires_at>now() AND u.status=1 FOR UPDATE OF s', [digest(refresh)]);
+      const result = await client.query('SELECT u.*,s.id AS session_id,s.expires_at FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.refresh_hash=$1 AND NOT s.revoked AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL FOR UPDATE OF s', [digest(refresh)]);
       const row = result.rows[0];
       if (!row) throw new UnauthorizedException('Authentication required');
       if (req.headers['x-auth-session'] !== undefined && req.headers['x-auth-session'] !== row.session_id) throw new ConflictException({ success: false, code: 'AUTH_SESSION_MISMATCH', message: 'Authentication session changed' });
@@ -340,7 +327,7 @@ export class AuthService {
     const authorization = req.headers.authorization;
     if (!authorization || !/^Bearer [A-Za-z0-9_-]{43}$/.test(authorization)) throw new UnauthorizedException('Authentication required');
     // result/row 关联会话及最新用户状态，避免缓存权限导致禁用不生效。
-    const result = await this.database.query('SELECT u.*,s.id AS session_id FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.access_hash=$1 AND NOT s.revoked AND s.access_expires_at>now() AND s.expires_at>now() AND u.status=1', [digest(authorization.slice(7))]);
+    const result = await this.database.query('SELECT u.*,s.id AS session_id FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.access_hash=$1 AND NOT s.revoked AND s.access_expires_at>now() AND s.expires_at>now() AND u.status=1 AND u.deleted_at IS NULL', [digest(authorization.slice(7))]);
     const row = result.rows[0];
     if (!row) throw new UnauthorizedException('Authentication required');
     return { user: this.serializeUser(row), sessionId: String(row.session_id) };

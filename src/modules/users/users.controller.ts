@@ -25,6 +25,19 @@ export class UsersController {
   constructor(private readonly users: UsersService) {}
 
   /**
+   * 修改当前用户自己的语言、侧栏偏好或显示资料；敏感密码变更明确 501。
+   * @param req 本人管理会话。
+   * @param body 偏好白名单对象，不接受 id/role/quota 等字段。
+   * @returns 保存后的当前用户白名单资料。
+   */
+  @Put('user/self')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Update own language/sidebar preferences and non-sensitive profile; password flows are not implemented' })
+  @ApiBody({ schema: { type: 'object', additionalProperties: false, properties: { language: { type: 'string', enum: ['zh', 'zh-CN', 'zh-TW', 'zhCN', 'zhTW', 'en', 'fr', 'ru', 'ja', 'vi'] }, sidebar_modules: { type: 'string', maxLength: 32768 }, username: { type: 'string', maxLength: 64 }, display_name: { type: 'string', maxLength: 128 }, password: { type: 'string', enum: [''] }, original_password: { type: 'string', enum: [''] } } } })
+  @ApiResponse({ status: 200, schema: userResponse })
+  async updateSelf(@Req() req: Request, @Body() body: unknown) { return { success: true, message: 'Update successful', data: await this.users.updateSelf(req, body) }; }
+
+  /**
    * 分页查询用户。
    * @param req root 请求。
    * @param query HTTP 分页与排序参数。

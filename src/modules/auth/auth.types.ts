@@ -22,6 +22,10 @@ export interface GatewayUser {
   email: string;
   /** 管理员备注，用于管理端列表。 */
   remark: string;
+  /** 已过滤通知凭证的 Go 兼容偏好 JSON。 */
+  setting: string;
+  /** 从 setting 提取的个人侧栏设置，不改变后端授权。 */
+  sidebar_modules: string;
   /** 当前密码已配置，允许前端选择口令验证。 */
   has_password: boolean;
   /** 前端展示权限，后端授权仍使用 requireRoot/requireUser。 */

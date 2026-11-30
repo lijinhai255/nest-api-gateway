@@ -61,6 +61,45 @@ export class UsersService {
   }
 
   /**
+   * 更新本人的语言/侧栏或显示资料，行锁合并 Go setting，绝不接受角色/余额赋值。
+   * @param req 当前有效管理会话。
+   * @param input 前端自助表单，仅允许明确支持的偏好和非敏感资料。
+   * @returns 已过滤通知凭证的当前用户资料；保留未涉及的来源设置。
+   */
+  async updateSelf(req: Request, input: unknown): Promise<GatewayUser> {
+    const current = await this.auth.requireUser(req);
+    const body = object(input);
+    const allowed = ['language', 'sidebar_modules', 'display_name', 'username', 'password', 'original_password'];
+    if (Object.keys(body).some((key) => !allowed.includes(key)) || Object.keys(body).length === 0) throw new BadRequestException('Unsupported self profile field');
+    if (body.password !== undefined && body.password !== '') unsupported('Self-service password change requires its own session rotation and verification flow');
+    if (body.original_password !== undefined && body.original_password !== '') unsupported('Self-service password change is not implemented');
+    if (body.language !== undefined && !['zh', 'zh-CN', 'zh-TW', 'zhCN', 'zhTW', 'en', 'fr', 'ru', 'ja', 'vi'].includes(string(body, 'language', undefined, 16))) throw new BadRequestException('Unsupported interface language');
+    if (body.sidebar_modules !== undefined) {
+      const text = string(body, 'sidebar_modules', '', 32768);
+      if (text) {
+        let parsed: unknown;
+        try { parsed = JSON.parse(text); } catch { throw new BadRequestException('Invalid sidebar_modules JSON'); }
+        const sections = object(parsed);
+        for (const [section, options] of Object.entries(sections)) {
+          if (!['chat', 'console', 'personal', 'admin'].includes(section)) throw new BadRequestException('Invalid sidebar section');
+          if (Object.values(object(options)).some((value) => typeof value !== 'boolean')) throw new BadRequestException('Sidebar preferences must be booleans');
+        }
+      }
+    }
+    return this.database.transaction(async (client) => {
+      const row = (await client.query('SELECT * FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [current.user.id])).rows[0];
+      if (!row) throw new NotFoundException('User not found');
+      let setting: Input = {};
+      try { setting = object(JSON.parse(String(row.setting || '{}'))); } catch { throw new ConflictException('Stored user settings must be repaired before modification'); }
+      for (const key of ['language', 'sidebar_modules']) if (body[key] !== undefined) setting[key] = body[key];
+      const username = body.username === undefined ? String(row.username) : this.username(body);
+      const displayName = string(body, 'display_name', String(row.display_name), 128);
+      const updated = await client.query('UPDATE users SET username=$2,display_name=$3,setting=$4,updated_at=now() WHERE id=$1 AND deleted_at IS NULL RETURNING *', [current.user.id, username, displayName, JSON.stringify(setting)]);
+      return this.auth.serializeUser(updated.rows[0]!);
+    });
+  }
+
+  /**
    * 查询分页用户；所有过滤值参数化，排序使用固定列白名单。
    * @param req root 认证请求。
    * @param query HTTP 查询参数，包含分页和可选搜索过滤。
@@ -158,7 +197,7 @@ export class UsersService {
     try {
       return await this.database.transaction(async (client) => {
         // result/row 锁定用户，避免资料写入覆盖并发状态变更。
-        const result = await client.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [userId]);
+        const result = await client.query('SELECT * FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [userId]);
         const row = result.rows[0];
         if (!row) throw new NotFoundException('User not found');
         if (body.role !== undefined && body.role !== Number(row.role)) throw new BadRequestException('Changing roles is not supported');
@@ -196,7 +235,7 @@ export class UsersService {
     if (action !== 'add_quota') await this.auth.consumeProof(req, 'admin.user.manage', { user_id: userId, action });
     return this.database.transaction(async (client) => {
       // result/row 是行锁保护的当前余额和状态，所有额度算术在此事务内执行。
-      const result = await client.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [userId]);
+      const result = await client.query('SELECT * FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [userId]);
       const row = result.rows[0];
       if (!row) throw new NotFoundException('User not found');
       if (action !== 'add_quota') {
@@ -232,7 +271,7 @@ export class UsersService {
    * @param req root 请求。
    * @returns default 分组数组。
    */
-  async groups(req: Request): Promise<string[]> { await this.auth.requireRoot(req); return ['default']; }
+  async groups(req: Request): Promise<string[]> { await this.auth.requireRoot(req); const rows = await this.database.query("SELECT group_name AS name FROM users WHERE deleted_at IS NULL UNION SELECT unnest(group_names) AS name FROM channels"); return [...new Set(['default', ...rows.rows.map((row) => String(row.name))])].sort(); }
 
   /**
    * 返回当前实际角色目录，不伪造委派权限矩阵。

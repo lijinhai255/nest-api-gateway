@@ -6,7 +6,7 @@ export interface UserRow extends Record<string, unknown> {
   /** 用户安全整数主键。 */ id: number;
   /** 唯一登录名。 */ username: string;
   /** 前端显示名称。 */ display_name: string;
-  /** scrypt 派生值，仅服务端使用。 */ password_hash: string;
+  /** scrypt/Go Argon2id 派生值，仅服务端使用。 */ password_hash: string;
   /** 1 普通、10 管理、100 root。 */ role: number;
   /** 1 启用、2 禁用。 */ status: number;
   /** 可用整数额度，500000 单位/USD。 */ quota: number;
@@ -15,6 +15,22 @@ export interface UserRow extends Record<string, unknown> {
   /** SQL 分组名，HTTP 映射为 group。 */ group_name: string;
   /** 联系邮箱。 */ email: string;
   /** 管理员备注。 */ remark: string;
+  /** 原始 Go 用户设置 JSON；HTTP 出口单独过滤通知秘密。 */ setting: string;
+  /** 软删除时刻；ORM 普通查询自动排除。 */ deleted_at: Date | null;
+  /** 最后成功登录 Unix 秒。 */ last_login_at: number;
+  /** 来源认证版本，仅保留元数据，不导入 Go 会话。 */ auth_version: number;
+  /** 来源外部绑定标识，当前不意味着 OAuth 登录可用。 */ github_id: string;
+  /** 来源 Discord 绑定标识。 */ discord_id: string;
+  /** 来源 OIDC 绑定标识。 */ oidc_id: string;
+  /** 来源微信绑定标识。 */ wechat_id: string;
+  /** 来源 Telegram 绑定标识。 */ telegram_id: string;
+  /** 来源 LinuxDO 绑定标识。 */ linux_do_id: string;
+  /** 支付客户元数据，默认不由 ORM 选出。 */ stripe_customer: string;
+  /** 来源邀请代码，不新增邀请奖励计算。 */ aff_code: string;
+  /** 来源邀请人数。 */ aff_count: number;
+  /** 来源邀请剩余额度。 */ aff_quota: number;
+  /** 来源邀请历史额度，对应 Go aff_history 列。 */ aff_history_quota: number;
+  /** 来源邀请人 ID，0 表示未指定。 */ inviter_id: number;
   /** 数据库创建时刻。 */ created_at: Date;
   /** 最近资料更新时间。 */ updated_at: Date;
 }
@@ -30,6 +46,10 @@ export const UserEntity = new EntitySchema<UserRow>({
     role: { type: 'integer', default: 1 }, status: { type: 'integer', default: 1 },
     quota: bigintColumn({ default: 0 }), used_quota: bigintColumn({ default: 0 }), request_count: bigintColumn({ default: 0 }),
     group_name: { type: 'text', default: 'default' }, email: { type: 'text', default: '' }, remark: { type: 'text', default: '' },
+    setting: { type: 'text', default: '' }, deleted_at: { type: 'timestamptz', nullable: true, deleteDate: true },
+    last_login_at: bigintColumn({ default: 0 }), auth_version: bigintColumn({ default: 1, select: false }),
+    github_id: { type: 'text', default: '' }, discord_id: { type: 'text', default: '' }, oidc_id: { type: 'text', default: '' }, wechat_id: { type: 'text', default: '' }, telegram_id: { type: 'text', default: '' }, linux_do_id: { type: 'text', default: '' }, stripe_customer: { type: 'text', default: '', select: false },
+    aff_code: { type: 'text', default: '' }, aff_count: bigintColumn({ default: 0 }), aff_quota: bigintColumn({ default: 0 }), aff_history_quota: bigintColumn({ default: 0 }), inviter_id: bigintColumn({ default: 0 }),
     created_at: { type: 'timestamptz', default: () => 'now()' }, updated_at: { type: 'timestamptz', default: () => 'now()' },
   },
 });

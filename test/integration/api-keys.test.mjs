@@ -59,7 +59,7 @@ test('API key management and relay authentication are isolated by owner and cred
       const document = SwaggerModule.createDocument(app, new DocumentBuilder().addBearerAuth({ type: 'http', scheme: 'bearer' }, 'session').build());
       assert.deepEqual(document.paths['/api/token'].post.security, [{ session: [] }]);
       assert.equal(document.paths['/api/token'].post.requestBody.content['application/json'].schema.additionalProperties, false);
-      assert.equal(document.paths['/api/token/{id}/key'].post.responses['200'].content['application/json'].schema.properties.data.properties.key.pattern, '^[A-Za-z0-9_-]{43}$');
+      assert.equal(document.paths['/api/token/{id}/key'].post.responses['200'].content['application/json'].schema.properties.data.properties.key.pattern, '^(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9]{48})$');
     });
     await suite.test('full frontend form creates a masked key and preserves owner quota', async () => {
       const result = await request('/api/token/', { method: 'POST', token: root.access_token, body: form });
@@ -134,7 +134,7 @@ test('API key management and relay authentication are isolated by owner and cred
     });
     await suite.test('strict inputs reject mass assignment unsafe values and unsupported security policies', async () => {
       for (const field of [{ used_quota: 2 }, { user_id: Number(second.id) }, { key_hash: 'override' }, { remain_quota: Number.MAX_SAFE_INTEGER + 1 }, { remain_quota: -1 }, { unlimited_quota: 'false' }, { name: 'x'.repeat(257) }, { model_limits_enabled: 'true' }]) assert.equal((await request('/api/token', { method: 'POST', token: root.access_token, body: { ...form, ...field } })).status, 400);
-      for (const field of [{ group: 'vip' }, { allow_ips: '192.0.2.1' }, { auto_groups: ['default'] }, { cross_group_retry: true }, { default_model: 'model-alpha' }, { allow_user_quota_query: true }]) assert.equal((await request('/api/token', { method: 'POST', token: root.access_token, body: { ...form, ...field } })).status, 501);
+      for (const field of [{ group: 'auto' }, { allow_ips: '192.0.2.1' }, { auto_groups: ['default'] }, { cross_group_retry: true }, { default_model: 'model-alpha' }, { allow_user_quota_query: true }]) assert.equal((await request('/api/token', { method: 'POST', token: root.access_token, body: { ...form, ...field } })).status, 501);
       assert.equal((await request('/api/token?status_only=true', { method: 'PUT', token: root.access_token, body: { id: keyId, status: 3 } })).status, 400);
       assert.equal((await request('/api/token?status_only=true', { method: 'PUT', token: root.access_token, body: { id: keyId, status: 2, used_quota: 999 } })).status, 400);
     });
