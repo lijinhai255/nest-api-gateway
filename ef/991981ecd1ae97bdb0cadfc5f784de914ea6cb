@@ -1,0 +1,57 @@
+test/integration/api-keys.test.mjs
+  s_e6eaad37b04dd0::t_981f2d92d9cef5 111-117,146
+src/modules/api-keys/key-project-policy.ts
+  s_e6eaad37b04dd0::t_3f63f7346677ab 1-112
+src/modules/api-keys/api-keys.service.ts
+  s_e6eaad37b04dd0::t_b9edc51afe28ed 1,10-11,13,16-17,25,27,113-117,119-167,169-176,179,181-182,188-193,195-212,248-252,254-259,285-287,296,307,310
+test/integration/identity-parity.test.mjs
+  s_e6eaad37b04dd0::t_7519c8cd53669d 103-108
+test/unit/api-key-project-policy.test.mjs
+  s_e6eaad37b04dd0::t_94bef6331fc7bd 1-27,29
+  s_862e82700784cc::t_ccfeb639ed94c1 30-37
+  s_e6eaad37b04dd0::t_981f2d92d9cef5 44-50
+  s_e6eaad37b04dd0::t_292c7af352eb0c 28
+  s_e6eaad37b04dd0::t_ff3b5422fd994c 38-43
+src/modules/api-keys/api-keys.controller.ts
+  s_e6eaad37b04dd0::t_981f2d92d9cef5 75-82,104,107,112,212,214,219,222,225,227-231,259,263,276,288,316
+src/modules/api-keys/README.md
+  s_862e82700784cc::t_ab3a352469afe9 9,13,15-17,26-27
+src/modules/relay/relay.controller.ts
+  s_e6eaad37b04dd0::t_2c88ded52dab25 7,36-37
+docs/superpowers/plans/2026-11-30-api-key-auto-project-policy.md
+  s_862e82700784cc::t_c430ab5c582c98 1-2,4,6-55
+  s_e6eaad37b04dd0::t_51f2c48f98a35e 3,5,56-68
+test/integration/api-key-project-policy.test.mjs
+  s_862e82700784cc::t_ccfeb639ed94c1 1-36,38-40
+  s_e6eaad37b04dd0::t_2c88ded52dab25 37
+src/modules/api-keys/api-keys.input.ts
+  s_862e82700784cc::t_96f7e65f829583 14,16,22,63-64,77
+src/modules/pricing/pricing.config.ts
+  s_e6eaad37b04dd0::t_562d8e69005389 128-144
+test/integration/api-key-network-policy.test.mjs
+  s_862e82700784cc::t_8335058b8fa351 38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ef991981ecd1ae97bdb0cadfc5f784de914ea6cb",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
