@@ -154,7 +154,10 @@ export function geminiStream(response: Response, model: string, thinkingToConten
       const reason = finishReason(candidate.finishReason); if (reason) finished = true;
       return { index: candidate.index ?? index, delta: messageFrom(candidate, thinkingToContent), finish_reason: reason };
     });
-    const usage = usageFrom(document.usageMetadata); if (usage) latestUsage = usage;
+    // 新增正文/思考token使早期计数失效；同帧有效usage随后可成为覆盖全部内容的新候选。
+    if (choices.some(choice => Object.values(choice.delta).some(value => typeof value === 'string' && value.length > 0))) latestUsage = undefined;
+    // 厂商显式提供的非法最新计数也必须替换旧候选，不能在flush时把旧usage重排到新内容之后。
+    if (document.usageMetadata !== undefined && document.usageMetadata !== null) latestUsage = usageFrom(document.usageMetadata);
     if (choices.length) controller.enqueue(encoder.encode(`data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices })}\n\n`));
   };
   /** 按SSE空行边界取事件，单个未完成事件最多2MiB。 */
