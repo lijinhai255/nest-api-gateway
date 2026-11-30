@@ -1,0 +1,116 @@
+docs/superpowers/plans/2026-12-01-admin-user-security-protocol.md
+  s_e6eaad37b04dd0::t_f45d91feb19429 23-24,28-32,36-37,47-54
+  s_862e82700784cc::t_f397efb1a90345 1-22,25-27,33-35,38-46
+test/fixtures/go-admin-user-security-golden_test.go.txt
+  s_862e82700784cc::t_f397efb1a90345 1-57
+src/modules/security/README.md
+  s_e6eaad37b04dd0::t_0677fff7858037 55-60
+src/common/api-error.filter.ts
+  s_e6eaad37b04dd0::t_6262aa26833a74 26-27,29
+  s_e6eaad37b04dd0::t_e3b854e2ad4e6f 24-25,28,30-32,37-38,45
+  s_e6eaad37b04dd0::t_b61f5312a73ec4 33-36,39
+docs/superpowers/plans/2026-11-30-user-administration-authorization.md
+  s_e6eaad37b04dd0::t_cff15b6c01daf0 253-261
+src/modules/security/two-factor.controller.ts
+  s_e6eaad37b04dd0::t_62092b5593a9e1 2,4,6,51-52,54-56
+  s_e6eaad37b04dd0::t_0677fff7858037 50,53
+src/modules/auth/README.md
+  s_e6eaad37b04dd0::t_0677fff7858037 55-60
+docs/auth-security.md
+  s_e6eaad37b04dd0::t_cff15b6c01daf0 83-93
+src/modules/oauth/github-oauth.service.ts
+  s_862e82700784cc::t_fc37b462c3832b 2,299-301
+  s_e6eaad37b04dd0::t_62092b5593a9e1 3,287-291,293-298,302-321,323-324
+  s_e6eaad37b04dd0::t_266f00398c42f2 1
+test/unit/admin-user-security.protocol.test.mjs
+  s_862e82700784cc::t_f397efb1a90345 1-28
+test/integration/plugin-binding-authorization.test.mjs
+  s_862e82700784cc::t_b7fb493555c5e2 30,34,47
+test/integration/audit-reader.test.mjs
+  s_862e82700784cc::t_870fef28bc5c50 45
+docs/compatibility/baseline.md
+  s_e6eaad37b04dd0::t_cff15b6c01daf0 19
+test/fixtures/go-admin-user-security-primitives_test.go.txt
+  s_862e82700784cc::t_f397efb1a90345 1-45
+src/modules/oauth/github-binding.controller.ts
+  s_e6eaad37b04dd0::t_0677fff7858037 2,6-7,12,16-17
+  s_e6eaad37b04dd0::t_62092b5593a9e1 1,5,13,15,19-22
+src/modules/auth/auth.service.ts
+  s_e6eaad37b04dd0::t_37fe0732fb776a 6-7,13-15,85-90,92,1088-1096,1098-1105,1109-1111,1113-1135,1137-1138
+  s_e6eaad37b04dd0::t_0030da0777cecb 91,1097,1112
+  s_862e82700784cc::t_3d90510cb0dea3 1107
+  s_e6eaad37b04dd0::t_0677fff7858037 99
+  s_e6eaad37b04dd0::t_6cd9446362831b 1106,1108
+test/integration/channel-authorization.test.mjs
+  s_862e82700784cc::t_b7fb493555c5e2 23,38
+test/fixtures/go-admin-user-security-stats-rounding_test.go.txt
+  s_862e82700784cc::t_f397efb1a90345 1-40
+test/unit/go-security-errors.test.mjs
+  s_e6eaad37b04dd0::t_e3b854e2ad4e6f 35
+  s_862e82700784cc::t_8245531734a004 20-27
+  s_e6eaad37b04dd0::t_6262aa26833a74 6-7,9,36-38
+  s_e6eaad37b04dd0::t_5d7578f8cfdca5 1-5,8,10-19,28-34,39-44
+test/integration/plugin-writer-authorization.test.mjs
+  s_862e82700784cc::t_b7fb493555c5e2 17
+test/unit/oauth-swagger.test.mjs
+  s_862e82700784cc::t_10024e06436a95 8
+src/modules/security/admin-user-security.integrity.ts
+  s_e6eaad37b04dd0::t_b0f9479c77c279 1-81
+src/modules/security/two-factor.service.ts
+  s_e6eaad37b04dd0::t_62092b5593a9e1 1,189
+  s_e6eaad37b04dd0::t_0677fff7858037 185
+src/modules/oauth/README.md
+  s_e6eaad37b04dd0::t_0677fff7858037 60-65
+test/fixtures/go-admin-user-security-golden.json
+  s_862e82700784cc::t_f397efb1a90345 1-371
+test/fixtures/go-admin-user-security-stats-rounding.json
+  s_862e82700784cc::t_f397efb1a90345 1-15
+test/integration/channel-authorization-locks.test.mjs
+  s_862e82700784cc::t_b7fb493555c5e2 42
+test/integration/user-security-u5-atomicity.test.mjs
+  s_862e82700784cc::t_35f87b5bbefeaa 1-31,33-49,52,54-73
+  s_862e82700784cc::t_e0dde9f4787aa1 32,50-51,53
+test/integration/user-security-u5.test.mjs
+  s_862e82700784cc::t_89e375f82e7796 1-7,9-21,23-27,29-34,43-45
+  s_862e82700784cc::t_35f87b5bbefeaa 28
+  s_862e82700784cc::t_fc37b462c3832b 42
+  s_862e82700784cc::t_99a757d02494a7 8,22
+  s_862e82700784cc::t_f658d5c1321a9e 35-40
+  s_e6eaad37b04dd0::t_458826114cfc3d 41
+test/integration/audit-app.test.mjs
+  s_862e82700784cc::t_870fef28bc5c50 24,29
+docs/superpowers/plans/2026-12-01-user-security-u5-host.md
+  s_e6eaad37b04dd0::t_df560dafb03dee 1-10
+README.md
+  s_e6eaad37b04dd0::t_cff15b6c01daf0 13,30,36
+docs/superpowers/plans/2026-11-30-go-nest-full-parity.md
+  s_e6eaad37b04dd0::t_cff15b6c01daf0 301-307
+test/fixtures/go-admin-user-security-primitives.json
+  s_862e82700784cc::t_f397efb1a90345 1-9163
+src/modules/security/admin-user-security.protocol.ts
+  s_862e82700784cc::t_cda439bb6fd293 1-467
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ca8fbcd036b44622ca66fcff3c4990a47a0d903a",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
