@@ -1,0 +1,75 @@
+test/unit/pricing.test.mjs
+  s_e6eaad37b04dd0::t_0c3be9ea625ba9 55-66
+  s_e6eaad37b04dd0::t_66605c978d44eb 1-48,50-54
+  s_e6eaad37b04dd0::t_6717d92d55bdd3 73-81
+  s_e6eaad37b04dd0::t_146b3c6b3ed9b6 49
+  s_e6eaad37b04dd0::t_c0c82e9974ee7f 67-72
+test/fixtures/pricing/frontend_simulation.json
+  s_862e82700784cc::t_0e87bd6558dfb9 1-423
+src/modules/pricing/pricing.module.ts
+  s_e6eaad37b04dd0::t_090b75aa5a4f00 1-10
+src/modules/pricing/pricing.expression-budget.ts
+  s_e6eaad37b04dd0::t_c9668c85daf7f3 55
+  s_e6eaad37b04dd0::t_9e5383ed8c6b7b 1-54,56-125
+src/modules/pricing/pricing.service.ts
+  s_e6eaad37b04dd0::t_2c4484646de8ca 1-54,56-132
+  s_862e82700784cc::t_aac88e1b2f6413 55
+src/modules/pricing/pricing.controller.ts
+  s_e6eaad37b04dd0::t_090b75aa5a4f00 1-45
+src/modules/pricing/expression/types.ts
+  s_862e82700784cc::t_4cdeae19b7a284 1-213
+src/modules/pricing/pricing.decimal.ts
+  s_e6eaad37b04dd0::t_c0e8004eaf2877 1-30
+src/modules/pricing/pricing.engine.ts
+  s_e6eaad37b04dd0::t_881af331600e6e 79-85
+  s_e6eaad37b04dd0::t_c9668c85daf7f3 13,27,40,42-43,77,86-99,121,123
+  s_e6eaad37b04dd0::t_5b04c848c590b7 1-12,14-26,28-39,41,44-76,78,100-120,122,124-153
+src/modules/pricing/pricing.types.ts
+  s_e6eaad37b04dd0::t_c0e8004eaf2877 1-11,13-48
+  s_e6eaad37b04dd0::t_c9668c85daf7f3 12
+src/modules/pricing/expression/parser.ts
+  s_862e82700784cc::t_4cdeae19b7a284 1-541
+src/modules/pricing/pricing.defaults.ts
+  s_862e82700784cc::t_4cdeae19b7a284 1-417
+database/migrations/014-pricing.sql
+  s_e6eaad37b04dd0::t_090b75aa5a4f00 1-14
+src/modules/pricing/expression/runtime.ts
+  s_862e82700784cc::t_4cdeae19b7a284 1-573
+src/modules/pricing/UPSTREAM-LICENSE.txt
+  s_862e82700784cc::t_4cdeae19b7a284 1-661
+src/modules/pricing/pricing.plugins.ts
+  s_e6eaad37b04dd0::t_2c4484646de8ca 1-31
+test/unit/pricing-expression.test.mjs
+  s_862e82700784cc::t_bff7d57c3d592f 1-16
+src/modules/pricing/pricing.config.ts
+  s_e6eaad37b04dd0::t_cff946aa7586fa 1-18,21-56,58-127
+  s_e6eaad37b04dd0::t_6717d92d55bdd3 19-20,57
+src/modules/pricing/README.md
+  s_e6eaad37b04dd0::t_6717d92d55bdd3 1-13
+test/integration/pricing.test.mjs
+  s_862e82700784cc::t_dd0617235a9eea 1-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6f004ee1b3547acefd35e99ba2548c9b52398be6",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
