@@ -1,0 +1,42 @@
+docs/superpowers/plans/2026-11-30-go-nest-full-parity.md
+  s_862e82700784cc::t_aa08f0abcc42e9 27,29,37-38,57,78-79,105-106,108-109,118-120,132-133,145-146,162-163
+  s_862e82700784cc::t_cffc58c3b39d72 212-216
+test/integration/root-setup-assembly.test.mjs
+  s_e6eaad37b04dd0::t_25af1de443940e 1-42
+test/integration/api-keys.test.mjs
+  s_e6eaad37b04dd0::t_0bb497a5fbc4a6 65-66,78
+README.md
+  s_862e82700784cc::t_575be6e3958bfc 31,192
+docs/auth-security.md
+  s_e6eaad37b04dd0::t_cc599e08e1ae3a 9
+docs/verification.md
+  s_862e82700784cc::t_96d36475eb8f08 89-95
+src/infrastructure/database/entities/index.ts
+  s_e6eaad37b04dd0::t_bd40fe3c479560 1-2,18,23
+src/modules/auth/README.md
+  s_e6eaad37b04dd0::t_50e421e3efda92 18-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "19030e41b829be7bb8b4d5717808789c0039fd33",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
