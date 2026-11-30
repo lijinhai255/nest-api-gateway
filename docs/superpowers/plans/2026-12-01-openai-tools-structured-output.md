@@ -106,3 +106,10 @@
 - Same25 paths, basecc342781; fresh isolated typecheck/build263/263 unit (32 new cases) +16/16 contracts.
 - Final v3 source independently copied to the dedicated synthetic container: fresh typecheck/build,23/23 PG/HTTP group+tool-policy+Relay-plugin tests,5/5 startup smoke, no failures/skips.
 - Source stopped; original v1/v2 artifacts retained. Final manifest work/openai-tools-v3.sha256; no stage/commit/push. Reviewer will recheck modern-null delta after its v2 P1/P2 closure.
+
+
+## Root production assembly verification
+
+3f98e47已精确提交25路径，并经独立复核关闭终态类型、RawMessage重排与现代null差异。Root把`openai-tool-pricing.test.mjs`改用实际AppModule与rawBody捕获，保持真实加密设置/额度账本/loopback provider，不再只用RelayModule的合成Host。冻结树e4646dea7bdc3879af55476f0ba8da828050abf9仅基于3f98e47加此fixture，fresh typecheck/build、21项真实PG/HTTP（tool policy/GitHub根装配/Key usage/manual wallet）及5启动烟测全部通过，0失败/跳过。fixture blob2bc9d3e017774752e27362132f8d98cbd31931c8已核对冻结树。
+
+工具按次收费、任意RawMessage词法保真、多模态及其它厂商工具协议仍未完成。正价custom工具费必须在预留/出站前拒绝，不能把本切片当全量工具计费或全Go转发完成。当前公开版本86ccbef仍不含本切片，待下次统一发布。

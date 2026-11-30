@@ -16,7 +16,7 @@
 
 ## 当前状态
 
-2026-11-30独立预览已切换至后端`86ccbefaa3b345837cf4de837c54a925b2db8c78`、前端`4b59886b99f1beb0c7971c8253de887ed7cf14ff`，地址https://api-docs.allstack.me，Swagger为`/docs`。API与显式独立Worker使用复制库`gateway_go_compare_20261130`；原Go仍为https://ai.allstack.me，旧Nest库gateway保留。旧Nest账号不自动迁入比较库，预览使用Go快照中的用户名及原密码哈希；实际账号登录仍待用户验证。
+2026-12-01独立预览已切换至后端`86ccbefaa3b345837cf4de837c54a925b2db8c78`、前端`4b59886b99f1beb0c7971c8253de887ed7cf14ff`，地址https://api-docs.allstack.me，Swagger为`/docs`。API与显式独立Worker使用复制库`gateway_go_compare_20261130`；原Go仍为https://ai.allstack.me，旧Nest库gateway保留。旧Nest账号不自动迁入比较库，预览使用Go快照中的用户名及原密码哈希；实际账号登录仍待用户验证。
 
 切换前逐字段核对真实复制库，结果`ok:true,differences:[]`。Go源快照未保存ServerAddress（使用进程默认值），Nest独立库额外保存加密的`ServerAddress=https://api-docs.allstack.me`作为唯一部署环境差异。除明确的环境适配外，快照值未变。快照不是实时同步，新操作只改变独立库。
 

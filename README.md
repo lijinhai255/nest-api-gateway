@@ -17,7 +17,7 @@ NestJS 12 / TypeORM 1.1.3 / TypeScript ESM / Node.js 24 实现的 AI 网关兼�
 | 钱包 | 有符号钱包、管理员精确加减/覆盖与原子journal；兑换/推广转入可部分抵债、退款结算保留负数；在线支付待实现 |
 | 目录 | 模型/厂商/预填组CRUD、搜索、引用关系、元数据同步预览/选择应用；按可用组过滤 |
 | API Key | 48字符Go凭证与Nest凭证、所有者隔离、期限/模型/分组与额度；IP白名单、可计费模型pin；专用只读Key用量/日志与可控owner额度；自动分组待补齐 |
-| 调用 | `/v1/models`、OpenAI纯文本普通/SSE聊天、前端Playground；真实取消、有效usage终态和测量 |
+| 调用 | `/v1/models`、OpenAI文本普通/SSE聊天、前端Playground；有界function tools/旧functions与结构化response_format；真实取消、有效usage终态和测量 |
 | 持久化 | TypeORM唯一DataSource、显式EntitySchema与QueryRunner事务；SQL内容校验迁移、禁止synchronize |
 | 账务 | Go倍率/按次/表达式与缓存细分、不可变价格快照、零价请求；预留/结算/退款/未知保留，可信任务终态对账 |
 | 插件 | 21份原版内置工厂真实编译，隔离QuickJS进程、版本/摘要/启停/市场校验；请求实例与真实dry-run。目录明确标识尚未注册的宿主能力 |

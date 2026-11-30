@@ -91,7 +91,8 @@
 
 - [ ] 优先完成已有 4 类真实渠道的普通/SSE 请求、模型映射、参数覆盖、错误映射、取消与 usage。
 - [ ] 按基线实现剩余厂商适配及协议转换；不能对所有厂商套用 OpenAI 请求。
-- [ ] 工具调用、多模态、Responses/流式事件、Gemini/Anthropic 兼容协议，以及基线已有的 embedding、rerank、图片、音频等入口。
+- [x] OpenAI Chat有界function tools/旧functions、developer/tool/function消息及结构化response_format；JSON/SSE可信终态，正价custom工具费在预留前明确拒绝。
+- [ ] 完整工具按次计费/任意RawMessage透传、多模态、Responses/流式事件、Gemini/Anthropic 兼容协议，以及基线已有的 embedding、rerank、图片、音频等入口。
 - [ ] WebSocket/realtime、异步提交/轮询/取消等按 Go 实际支持范围落实，并记录原版不支持的分支。
 - [ ] 对每类协议使用本地样本服务器验证请求体、鉴权、错误、终态、usage 和客户端中断；真实厂商测试单独记录费用。
 
@@ -254,3 +255,8 @@ OpenAI用户function/structured协议为后续独立切片：工具按次收费�
 ### 86ccbef已部署
 
 026/027及a16锁后到期修复已在预览发布，GitHub依源配置关闭。真实财务字段无变化、旧bootstrap0/marker1，迁移指纹、索引、内部seed与源码下载/浏览器页脚验证通过。OpenAI有界工具/structured切片3f98e47已单独提交尚待根整合；U1 Admin普通操作和Auth self备注排除仍独立实现验证，未纳此线上版本。
+
+
+### OpenAI工具与结构化输出完成根装配验证
+
+3f98e47已完成受限SDK协议与JSON/SSE、原始schema精度/顺序拒绝和强制工具价门控。独立263单测/16契约/23PG与HTTP/5烟测全绿，Root e4646dea生产AppModule另21项真实PG/HTTP及5烟测通过；514ae4f本人资料备注隐私修复独立77关联/最终8标记测试通过，管理备注投影不受影响。均未宣称已在86ccbef公开版启用；U1普通Admin管理继续冻结/独立审查，后续与新账户prefs合批验证。
