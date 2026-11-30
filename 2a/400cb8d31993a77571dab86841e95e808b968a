@@ -1,0 +1,32 @@
+test/integration/key-usage-root.test.mjs
+  s_862e82700784cc::t_a075ea9024acfe 1-38,40-42
+  s_862e82700784cc::t_151b5e34b71ee3 39
+src/app.module.ts
+  s_862e82700784cc::t_a075ea9024acfe 1,30
+README.md
+  s_862e82700784cc::t_25b772ef285ba2 19,29,48
+docs/superpowers/plans/2026-11-30-go-nest-full-parity.md
+  s_862e82700784cc::t_6b6dc620933425 234-238
+docs/verification.md
+  s_862e82700784cc::t_dbb44076335835 117-123
+src/modules/key-usage/README.md
+  s_862e82700784cc::t_45cf2f49241df1 5
+src/modules/usage/usage.service.ts
+  s_862e82700784cc::t_0701cf4b6e1b72 37-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2a400cb8d31993a77571dab86841e95e808b968a",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
