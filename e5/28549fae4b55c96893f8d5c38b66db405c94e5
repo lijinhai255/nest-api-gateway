@@ -1,0 +1,61 @@
+test/integration/security-sessions.test.mjs
+  s_862e82700784cc::t_42cf10edb0beaf 1-74,76-101
+  s_e6eaad37b04dd0::t_a0de76f8cbd4bf 75
+test/integration/identity-parity.test.mjs
+  s_e6eaad37b04dd0::t_c5875f4a0245ac 81-85
+src/modules/auth/auth.controller.ts
+  s_e6eaad37b04dd0::t_dbaaa57f3b9fe3 125
+src/modules/users/README.md
+  s_e6eaad37b04dd0::t_dbaaa57f3b9fe3 23,25-27
+src/modules/users/users.service.ts
+  s_e6eaad37b04dd0::t_dbaaa57f3b9fe3 40-41,190,203
+test/unit/account-password.test.mjs
+  s_e6eaad37b04dd0::t_dbaaa57f3b9fe3 5,19-25
+  s_862e82700784cc::t_3470133fdf077f 26
+src/modules/users/users.controller.ts
+  s_e6eaad37b04dd0::t_dbaaa57f3b9fe3 9
+  s_862e82700784cc::t_5fce96f9d692c8 1,3,5,26,29,36-37,39-42
+src/modules/auth/auth.service.ts
+  s_e6eaad37b04dd0::t_a0de76f8cbd4bf 488-495
+  s_e6eaad37b04dd0::t_ae560a4674de0a 1,7,14,32-33,37,211,284,331,358,371,396,407-487,496-523
+src/modules/auth/README.md
+  s_e6eaad37b04dd0::t_dbaaa57f3b9fe3 5,11,14-15
+database/migrations/011-security.sql
+  s_e6eaad37b04dd0::t_60a63cb5a4d218 1-12
+src/infrastructure/database/entities/identity.entities.ts
+  s_e6eaad37b04dd0::t_a7de364bc6a0c1 65,76
+src/modules/auth/account-password.ts
+  s_e6eaad37b04dd0::t_1ad0a0959677e9 1,37-48
+src/modules/auth/auth.module.ts
+  s_e6eaad37b04dd0::t_f5d53d1d5ae280 4,8
+src/modules/security/README.md
+  s_e6eaad37b04dd0::t_ea66da0574f618 1-15
+src/modules/security/security-audit.entity.ts
+  s_e6eaad37b04dd0::t_afa01399643247 1-7
+src/modules/security/session.controller.ts
+  s_e6eaad37b04dd0::t_b1597c1a5d7468 1-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e528549fae4b55c96893f8d5c38b66db405c94e5",
+  "prompts": {},
+  "sessions": {
+    "s_862e82700784cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "unknown"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    },
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
