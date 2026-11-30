@@ -1,0 +1,43 @@
+src/modules/pricing/pricing.engine.ts
+  s_e6eaad37b04dd0::t_d8c187c6a40741 153-156
+  s_e6eaad37b04dd0::t_035b7faf36cc4f 21,24-25,27,29-47,81,127
+  s_e6eaad37b04dd0::t_ebb55459ec5c78 150
+test/unit/pricing.test.mjs
+  s_e6eaad37b04dd0::t_b64d9e975589bc 83-89
+  s_e6eaad37b04dd0::t_bdf49ee6b1588f 60
+  s_e6eaad37b04dd0::t_88bb32dc3886d2 90-94
+src/modules/billing/README.md
+  s_e6eaad37b04dd0::t_ebb55459ec5c78 5-9
+src/modules/pricing/README.md
+  s_e6eaad37b04dd0::t_ebb55459ec5c78 5
+src/modules/pricing/pricing.expression-budget.ts
+  s_e6eaad37b04dd0::t_d8c187c6a40741 74-75
+src/infrastructure/database/entities/billing.entities.ts
+  s_e6eaad37b04dd0::t_2a4a893ae4180f 14-17
+test/integration/billing-pricing.test.mjs
+  s_e6eaad37b04dd0::t_b64d9e975589bc 33,36,38-44
+  s_e6eaad37b04dd0::t_0131135f4dbfa8 1-32,34-35,37,45-68
+src/modules/billing/billing.service.ts
+  s_e6eaad37b04dd0::t_2a4a893ae4180f 1,5-9,12,26-33,54-73,76,81,89,108-118,120,142-143,145-146
+  s_e6eaad37b04dd0::t_035b7faf36cc4f 144
+src/modules/pricing/pricing.decimal.ts
+  s_e6eaad37b04dd0::t_ebb55459ec5c78 24,29
+src/modules/pricing/pricing.types.ts
+  s_e6eaad37b04dd0::t_035b7faf36cc4f 12,14,17-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dbb4d233d8a3aab4c386c3c620d6d881921af79d",
+  "prompts": {},
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
