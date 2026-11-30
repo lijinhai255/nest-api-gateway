@@ -251,7 +251,7 @@ const declaredRoutes: Record<string, AccessTokenRouteRule> = {
   "GET /api/task_plugin_options": { kind: 'scope', scope: 'task_plugin:bind' },
   "GET /api/models": {
     "kind": "scope",
-    "scope": "model:read"
+    "scope": "profile:read"
   },
   "GET /api/status/test": {
     "kind": "scope",
@@ -1393,5 +1393,8 @@ const routeRules = Object.entries(declaredRoutes).map(([key, rule]) => {
  * @returns 静态声明的scope/session/any规则。
  */
 export function accessTokenRouteRule(req: Pick<Request, 'method' | 'path'>): AccessTokenRouteRule | undefined {
+  // Go按完整route key区分参考目录(UserAuth/profile:read)与元数据(AdminAuth/model:read)。
+  // 只覆盖这两个精确GET；其余路由仍沿既有trailing别名匹配，不全局改变normalize规则。
+  if (req.method === 'GET' && (req.path === '/api/models' || req.path === '/api/models/')) return declaredRoutes[`GET ${req.path}`];
   return routeRules.find((entry) => entry.method === req.method && entry.pattern.test(req.path))?.rule;
 }

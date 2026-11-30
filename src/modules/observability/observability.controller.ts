@@ -53,7 +53,8 @@ export class ObservabilityController {
   @ApiQuery({ name: 'recent_model', required: false, type: String, isArray: true })
   @ApiResponse({ status: 200, schema: summaryResponseSchema })
   async dashboard(@Req() req: Request, @Query('hours') hours?: string, @Query('recent_model') recent?: string | string[]) {
-    const context = await this.auth.requireUser(req);
+    // 全站仪表盘先当前Admin10角色门，后PAT log:read；公开性能分支不经过这里。
+    const context = await this.auth.requireUser(req, 10);
     if (context.user.role < 10) throw new ForbiddenException('Administrator permission required');
     return { success: true, data: await this.performance.all(hours, typeof recent === 'string' ? [recent] : recent ?? [], await this.performance.allowedGroups(context.user.group, true)) };
   }

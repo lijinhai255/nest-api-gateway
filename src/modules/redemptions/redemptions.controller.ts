@@ -20,8 +20,8 @@ function response(data:SchemaObject):SchemaObject{return{type:'object',required:
 export class RedemptionsController {
  /** @param auth 真实会话/PAT认证。 @param codes 原子管理代码存储。 */
  constructor(private readonly auth:AuthService,private readonly codes:RedemptionsService){}
- /** @param req 当前凭证。 @returns 当前管理员id，普通用户403，不信任客户端role。 */
- private async admin(req:Request):Promise<number>{const actor=await this.auth.requireUser(req);if(actor.user.role<10)throw new ForbiddenException('Administrator permission required');return actor.user.id;}
+ /** @param req 当前凭证。 @returns 先当前Admin10角色门再PAT静态scope，普通用户403且不更新访问元数据；返回真实管理员id。 */
+ private async admin(req:Request):Promise<number>{const actor=await this.auth.requireUser(req,10);if(actor.user.role<10)throw new ForbiddenException('Administrator permission required');return actor.user.id;}
  /** @param req 管理凭证。 @param query 原版分页。 @returns 完整授权码列表及准确总数。 */
  @Get()@Header('Cache-Control','no-store')@ApiOperation({summary:'List redemption codes as administrator'})
  @ApiQuery({name:'p',required:false,type:Number})@ApiQuery({name:'page_size',required:false,type:Number})

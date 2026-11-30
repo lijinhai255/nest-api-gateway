@@ -24,9 +24,9 @@ export class WalletController {
  /** @param req 本人会话/PAT。 @param query 原版分页和trade_no受限LIKE搜索。 @returns 本人最近30天，不使用请求中的user_id。 */
  @Get('topup/self')@Header('Cache-Control','no-store')@ApiOperation({summary:'Read only the current user’s top-up records within the original 30-day window'})@ApiResponse({status:200,schema:historySchema})
  async selfHistory(@Req()req:Request,@Query()query:Record<string,string>){const actor=await this.auth.requireUser(req);return{success:true,message:'',data:await this.wallet.history(query,actor.user.id)};}
- /** @param req 至少role10管理员凭证，PAT需billing:read。 @param query 分页/订单搜索。 @returns 全平台全部时间的真实充值历史。 */
+ /** @param req 先当前role10角色门再PAT billing:read；本人历史另保留User1。 @param query 分页/订单搜索。 @returns 全平台全部时间的真实充值历史。 */
  @Get('topup')@Header('Cache-Control','no-store')@ApiOperation({summary:'Read full historical top-up records as administrator (no credit replay)'})@ApiResponse({status:200,schema:historySchema})
- async allHistory(@Req()req:Request,@Query()query:Record<string,string>){const actor=await this.auth.requireUser(req);if(actor.user.role<10)throw new ForbiddenException('Administrator permission required');return{success:true,message:'',data:await this.wallet.history(query)};}
+ async allHistory(@Req()req:Request,@Query()query:Record<string,string>){const actor=await this.auth.requireUser(req,10);if(actor.user.role<10)throw new ForbiddenException('Administrator permission required');return{success:true,message:'',data:await this.wallet.history(query)};}
  /** @param req 当前本人，Go CT/IP限流。 @param input 兑换key，任何owner/余额字段均不参与记账。 @returns 原子实际增加的额度，500000=1USD。 */
  @Post('topup')@HttpCode(200)@Header('Cache-Control','no-store')@ApiOperation({summary:'Redeem a code exactly once per explicit generation with atomic wallet credit'})@ApiBody({schema:{type:'object',required:['key'],properties:{key:{type:'string',maxLength:256}}}})@ApiResponse({status:200,description:'success/data is credited integer quota; no model reservation or used quota is fabricated'})
  async redeem(@Req()req:Request,@Body()input:unknown){const actor=await this.auth.requireUser(req);await this.critical.check(req);const key=string(object(input),'key',undefined,256);return{success:true,message:'',data:await this.billing.redeemWalletCode(actor.user.id,keyHash(key),this.secrets)};}

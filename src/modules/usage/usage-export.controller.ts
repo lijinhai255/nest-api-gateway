@@ -19,7 +19,9 @@ export class UsageExportController{
  @Get(['export','self/export']) @ApiProduces('application/x-ndjson') @ApiOperation({summary:'逐行导出Go日志，末行返回完整行数'})
  async export(@Req()req:Request,@Res()res:Response,@Query()query:Record<string,string>):Promise<void>{
   // identity/ownerId只由服务端身份和已匹配self路由决定，role10才允许全站。
-  const identity=await this.auth.requireUser(req),ownerId=req.path.split('/').includes('self')?identity.user.id:undefined;
+  // self仅由匹配路径决定；第一次认证即执行正确角色门，避免scope先拒绝低角色。
+  const self=req.path.split('/').includes('self');
+  const identity=await this.auth.requireUser(req,self?1:10),ownerId=self?identity.user.id:undefined;
   if(ownerId===undefined&&identity.user.role<10)throw new ForbiddenException('Administrator permission required');
   const abort=new AbortController();
   /** @returns 只在客户端提前关闭时中断读取，正常res.end不变成取消。 */

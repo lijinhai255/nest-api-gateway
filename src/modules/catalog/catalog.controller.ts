@@ -58,7 +58,8 @@ export class CatalogController {
     ) {}
     /** @param req 当前请求。 @returns 已验证管理员角色，普通用户403。 */
     private async admin(req: Request): Promise<number> {
-        const auth = await this.auth.requireUser(req);
+        // Admin入口先由Auth执行Go角色门，再执行PAT静态scope；无slash参考目录不走此helper。
+        const auth = await this.auth.requireUser(req, 10);
         if (auth.user.role < 10) throw new ForbiddenException("Administrator permission required");
         return auth.user.role;
     }
