@@ -1,0 +1,35 @@
+src/infrastructure/database/go-snapshot-importer.ts
+  s_e6eaad37b04dd0::t_f1e2ec821815d1 11,153-154,165-167,172,300-333,352
+  s_e6eaad37b04dd0::t_d08020273d2a86 79-98,370
+test/integration/go-snapshot-wallet.test.mjs
+  s_e6eaad37b04dd0::t_f0bccc4c77a797 16,39-40,43,47-54
+  s_e6eaad37b04dd0::t_8a8608a259db32 1-15,17-21,23-38,41-42,44-46,55-84,91-97
+  s_e6eaad37b04dd0::t_1417adfad86255 22
+  s_e6eaad37b04dd0::t_ea2219decd51f8 85-90
+src/infrastructure/database/WALLET_HISTORY_IMPORT.md
+  s_e6eaad37b04dd0::t_5a646e6941cf70 1-18
+docs/superpowers/plans/2026-11-30-wallet-history-import.md
+  s_e6eaad37b04dd0::t_866bf83a0a29a5 3,20-27
+  s_e6eaad37b04dd0::t_8a8608a259db32 1-2,4-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fd0dbdaf9722deff7f39dc46e5c3fb72d2f7faee",
+  "prompts": {},
+  "humans": {
+    "h_490cfe78535d7b": {
+      "author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  },
+  "sessions": {
+    "s_e6eaad37b04dd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a98-35a6-7063-b956-e3eab8398faa",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "lijinhai255 <47961590+lijinhai255@users.noreply.github.com>"
+    }
+  }
+}
