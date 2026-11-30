@@ -1,0 +1,246 @@
+{
+  "boundary": "model.Channel Insert/Update with real Gorm in-memory SQLite; not controller validation or live Go DB",
+  "cases": [
+    {
+      "case": "create_omitted",
+      "request": {},
+      "stored": {
+        "base_url": "",
+        "header_override": null,
+        "openai_organization": null,
+        "other": "",
+        "param_override": null,
+        "setting": null,
+        "settings": ""
+      }
+    },
+    {
+      "case": "create_null",
+      "request": {
+        "base_url": null,
+        "openai_organization": null,
+        "header_override": null,
+        "param_override": null,
+        "setting": null,
+        "other": null,
+        "settings": null
+      },
+      "stored": {
+        "base_url": "",
+        "header_override": null,
+        "openai_organization": null,
+        "other": "",
+        "param_override": null,
+        "setting": null,
+        "settings": ""
+      }
+    },
+    {
+      "case": "create_empty",
+      "request": {
+        "base_url": "",
+        "openai_organization": "",
+        "header_override": "",
+        "param_override": "",
+        "setting": "",
+        "other": "",
+        "settings": ""
+      },
+      "stored": {
+        "base_url": "",
+        "header_override": "",
+        "openai_organization": "",
+        "other": "",
+        "param_override": "",
+        "setting": "",
+        "settings": ""
+      }
+    },
+    {
+      "case": "create_nonempty",
+      "request": {
+        "base_url": "https://example.invalid/v1/",
+        "openai_organization": "org-x",
+        "header_override": " {\"x\":\"y\"} ",
+        "param_override": "{\"temperature\":0.1}",
+        "setting": " {\"system_prompt\":\"x\"} ",
+        "other": "x",
+        "settings": " {\"value\":false} "
+      },
+      "stored": {
+        "base_url": "https://example.invalid/v1/",
+        "header_override": " {\"x\":\"y\"} ",
+        "openai_organization": "org-x",
+        "other": "x",
+        "param_override": "{\"temperature\":0.1}",
+        "setting": " {\"system_prompt\":\"x\"} ",
+        "settings": " {\"value\":false} "
+      }
+    },
+    {
+      "case": "create_unicode",
+      "request": {
+        "openai_organization": "\ud800",
+        "other": "\udc00"
+      },
+      "stored": {
+        "base_url": "",
+        "header_override": null,
+        "openai_organization": "�",
+        "other": "�",
+        "param_override": null,
+        "setting": null,
+        "settings": ""
+      }
+    },
+    {
+      "before": {
+        "base_url": "https://example.invalid/v1/",
+        "header_override": " {\"x\":\"y\"} ",
+        "openai_organization": "org-x",
+        "other": "x",
+        "param_override": "{\"temperature\":0.1}",
+        "setting": " {\"system_prompt\":\"x\"} ",
+        "settings": " {\"value\":false} "
+      },
+      "case": "update_omitted",
+      "decoded": {
+        "base_url": null,
+        "header_override": null,
+        "openai_organization": null,
+        "other": "",
+        "param_override": null,
+        "setting": null,
+        "settings": ""
+      },
+      "request": {},
+      "stored": {
+        "base_url": "https://example.invalid/v1/",
+        "header_override": " {\"x\":\"y\"} ",
+        "openai_organization": "org-x",
+        "other": "x",
+        "param_override": "{\"temperature\":0.1}",
+        "setting": " {\"system_prompt\":\"x\"} ",
+        "settings": " {\"value\":false} "
+      }
+    },
+    {
+      "before": {
+        "base_url": "https://example.invalid/v1/",
+        "header_override": " {\"x\":\"y\"} ",
+        "openai_organization": "org-x",
+        "other": "x",
+        "param_override": "{\"temperature\":0.1}",
+        "setting": " {\"system_prompt\":\"x\"} ",
+        "settings": " {\"value\":false} "
+      },
+      "case": "update_null",
+      "decoded": {
+        "base_url": null,
+        "header_override": null,
+        "openai_organization": null,
+        "other": "",
+        "param_override": null,
+        "setting": null,
+        "settings": ""
+      },
+      "request": {
+        "base_url": null,
+        "openai_organization": null,
+        "header_override": null,
+        "param_override": null,
+        "setting": null,
+        "other": null,
+        "settings": null
+      },
+      "stored": {
+        "base_url": "https://example.invalid/v1/",
+        "header_override": " {\"x\":\"y\"} ",
+        "openai_organization": "org-x",
+        "other": "x",
+        "param_override": "{\"temperature\":0.1}",
+        "setting": " {\"system_prompt\":\"x\"} ",
+        "settings": " {\"value\":false} "
+      }
+    },
+    {
+      "before": {
+        "base_url": "https://example.invalid/v1/",
+        "header_override": " {\"x\":\"y\"} ",
+        "openai_organization": "org-x",
+        "other": "x",
+        "param_override": "{\"temperature\":0.1}",
+        "setting": " {\"system_prompt\":\"x\"} ",
+        "settings": " {\"value\":false} "
+      },
+      "case": "update_empty",
+      "decoded": {
+        "base_url": "",
+        "header_override": "",
+        "openai_organization": "",
+        "other": "",
+        "param_override": "",
+        "setting": "",
+        "settings": ""
+      },
+      "request": {
+        "base_url": "",
+        "openai_organization": "",
+        "header_override": "",
+        "param_override": "",
+        "setting": "",
+        "other": "",
+        "settings": ""
+      },
+      "stored": {
+        "base_url": "",
+        "header_override": "",
+        "openai_organization": "",
+        "other": "x",
+        "param_override": "",
+        "setting": "",
+        "settings": " {\"value\":false} "
+      }
+    },
+    {
+      "before": {
+        "base_url": "https://example.invalid/v1/",
+        "header_override": " {\"x\":\"y\"} ",
+        "openai_organization": "org-x",
+        "other": "x",
+        "param_override": "{\"temperature\":0.1}",
+        "setting": " {\"system_prompt\":\"x\"} ",
+        "settings": " {\"value\":false} "
+      },
+      "case": "update_nonempty",
+      "decoded": {
+        "base_url": "https://new.invalid/",
+        "header_override": " {\"new\":true} ",
+        "openai_organization": "org-new",
+        "other": "new",
+        "param_override": "{\"temperature\":1}",
+        "setting": " {\"system_prompt\":\"new\"} ",
+        "settings": " {\"new\":null} "
+      },
+      "request": {
+        "base_url": "https://new.invalid/",
+        "openai_organization": "org-new",
+        "header_override": " {\"new\":true} ",
+        "param_override": "{\"temperature\":1}",
+        "setting": " {\"system_prompt\":\"new\"} ",
+        "other": "new",
+        "settings": " {\"new\":null} "
+      },
+      "stored": {
+        "base_url": "https://new.invalid/",
+        "header_override": " {\"new\":true} ",
+        "openai_organization": "org-new",
+        "other": "new",
+        "param_override": "{\"temperature\":1}",
+        "setting": " {\"system_prompt\":\"new\"} ",
+        "settings": " {\"new\":null} "
+      }
+    }
+  ],
+  "source": "f7561205e2b0da1ce72b885cd917b8baf07ffac0"
+}
