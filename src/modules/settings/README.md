@@ -13,3 +13,6 @@
 隔离真实 PostgreSQL/HTTP 测试覆盖加密与去敏、CAS、权限、PAT范围、session-only操作、审计故障整笔回滚、弱缓存、公开数据类型与导航语义。未进行真实邮件投递或支付。
 
 公开status的log_export_enabled现由真实导出开关决定；active Resend切换/修改密钥与From验证合并配置，草稿不触发发信；ResendKeyConfigured按去空白后的非空状态返回。公开价格/性能保留已知过期PAT的ACCESS_TOKEN_EXPIRED，未知或无有效grant的PAT才按Go匿名。
+
+
+默认Key发现复用真实发行函数的纯能力判断：ENV=true且具体继承组可注册；未实现auto不伪装可用。DefaultUseAutoGroup布尔设置与Go default_use_auto_group公开字段一致，ENV关闭时不影响注册。DemoSiteEnabled在当前Go基线只是页脚/署名显示flag（源码无写保护宿主），持久化及status均按真实值返回，不代表安全只读模式。

@@ -7,7 +7,7 @@ export const SETTING_DEFAULTS: Readonly<Record<string,string>> = Object.freeze({
   EmailProvider:'smtp',SMTPServer:'',SMTPFrom:'',SMTPPort:'587',SMTPAccount:'',SMTPToken:'',SMTPSSLEnabled:'false',SMTPStartTLSEnabled:'false',SMTPInsecureSkipVerify:'false',SMTPForceAuthLogin:'false',ResendApiKey:'',ResendFrom:'',
   GroupRatio:'{"default":1,"vip":1,"svip":1}',UserUsableGroups:'{"default":"Default group","vip":"VIP group"}',GroupGroupRatio:'{"vip":{"edit_this":0.9}}',AutoGroups:'["default"]','group_ratio_setting.group_special_usable_group':'{}',
   QuotaForNewUser:'0',QuotaForInviter:'0',QuotaForInvitee:'0',QuotaPerUnit:'500000',USDExchangeRate:'7.3',Price:'7.3',MinTopUp:'1',
-  TaskPluginEnabled:'true',SelfUseModeEnabled:'false',AutomaticDisableChannelEnabled:'false',AutomaticDisableStatusCodes:'401',
+  DefaultUseAutoGroup:'false',DemoSiteEnabled:'false',TaskPluginEnabled:'true',SelfUseModeEnabled:'false',AutomaticDisableChannelEnabled:'false',AutomaticDisableStatusCodes:'401',
   'log_setting.user_export_enabled':'true','log_setting.max_range_days':'365',
   'general_setting.docs_link':'https://docs.newapi.pro','general_setting.quota_display_type':'USD','general_setting.custom_currency_symbol':'¤','general_setting.custom_currency_exchange_rate':'1',
   'console_setting.api_info':'','console_setting.announcements':'','console_setting.faq':'','console_setting.uptime_kuma_groups':'',
@@ -20,6 +20,6 @@ export const SETTING_DEFAULTS: Readonly<Record<string,string>> = Object.freeze({
 /** 布尔值采用Go已序列化的true/false，不把任意非空字符串误当true。 */
 export const BOOLEAN_SETTINGS = new Set([
   'PasswordLoginEnabled','PasswordRegisterEnabled','RegisterEnabled','EmailVerificationEnabled','EmailDomainRestrictionEnabled','EmailAliasRestrictionEnabled',
-  'TaskPluginEnabled','SMTPSSLEnabled','SMTPStartTLSEnabled','SMTPInsecureSkipVerify','SMTPForceAuthLogin','SelfUseModeEnabled','AutomaticDisableChannelEnabled','log_setting.user_export_enabled',
+  'DefaultUseAutoGroup','DemoSiteEnabled','TaskPluginEnabled','SMTPSSLEnabled','SMTPStartTLSEnabled','SMTPInsecureSkipVerify','SMTPForceAuthLogin','SelfUseModeEnabled','AutomaticDisableChannelEnabled','log_setting.user_export_enabled',
   'console_setting.api_info_enabled','console_setting.announcements_enabled','console_setting.faq_enabled','console_setting.uptime_kuma_enabled',
 ]);

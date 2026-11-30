@@ -6,7 +6,7 @@
 
 找回请求不枚举邮箱存在性、重复邮箱或邮件投递失败；重复邮箱不选择任意账号。每个purpose/email只保留最新一代验证记录，发送失败仅撤销自己那代，不能撤销并发的新邮件。密码重置POST只接收email/token，成功返回服务端生成的12字符密码，不采用客户端新口令。事务原子消费token并更新Argon2id口令、推进认证版本、撤销原浏览器会话；待二次验证的旧登录flow也失效，TOTP保持启用。reset token额外绑定签发时的原user/version/email，邮箱换主或认证版本变化不能让旧链接重置其它账号。短验证码保存加主密钥的域隔离HMAC，不保存可用明文。
 
-邮件验证码EV桶为每IP2次/30秒，独立于Go CT配置；注册及reset采用原共享CT桶。发注册码邮件失败以Go HTTP200+success:false返回，内部传输仍真实失败，不假成功。可信IP由入口Express配置决定，不手动信任XFF。`QuotaForNewUser`及两项邀请奖励已接Billing原子收据；基础奖励独立，两项邀请奖励仅在当前v1声明已确认且邀请人有效时分别执行，只有正邀请人奖励增加aff_count。`GENERATE_DEFAULT_TOKEN=true`和未装配Turnstile仍明确501，不静默丢失默认令牌或验证码策略。历史迁移不创建收据或补发奖励。
+邮件验证码EV桶为每IP2次/30秒，独立于Go CT配置；注册及reset采用原共享CT桶。发注册码邮件失败以Go HTTP200+success:false返回，内部传输仍真实失败，不假成功。可信IP由入口Express配置决定，不手动信任XFF。`QuotaForNewUser`及两项邀请奖励已接Billing原子收据；基础奖励独立，两项邀请奖励仅在当前v1声明已确认且邀请人有效时分别执行，只有正邀请人奖励增加aff_count。`GENERATE_DEFAULT_TOKEN=true`且DefaultUseAutoGroup为false时，密码注册同事务签发一把Go格式48位初始Key，链接原收据且软删后不补发，HTTP注册不返回凭证。DefaultUseAutoGroup=true而生成默认Key、或未装配Turnstile仍明确501；ENV关闭时auto偏好不阻止无Key注册。历史迁移不创建收据或补发奖励。
 
 邮箱绑定使用 scope `account.binding.bind` 和规范 `{provider:'email',email}` 的一分钟单次proof；消费后创建专用10分钟 `auth_flows/email_binding`，保留目标、原邮箱、原actor/版本、授权方法与bcrypt数字码，payload整体加密。口令proof且原有邮箱时需旧/新两码，TOTP只需新码并通知旧邮箱。60秒后重发不延长期限或重置五次失败计数；部分投递失败废弃整个流程。每次事务在新邮箱锁之后重验actor、当前原邮箱和factor方法，锁定TOTP不能继续使用先前proof/flow；撤销actor不能在等锁后创建流程。旧新邮箱争抢、root用户创建/修改采用同一规范邮箱锁；固定顺序email→actor/目标用户，保留历史重复邮箱。成功变更按Go不推进版本或轮换会话；PAT也不产生浏览器凭证，流程不能跨浏览器/PAT或不同actor复用。已认证业务成功与失败均记录去敏审计；后置审计存储故障只记固定警告，不掩盖已提交业务。通知失败如实返回 `notification_warning`。
 

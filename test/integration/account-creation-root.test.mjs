@@ -42,8 +42,25 @@ test('root assembly exposes supported account creation policy with registered fi
    assert.equal((await db.query('SELECT count(*)FROM usage_logs WHERE wallet_transaction_id IS NOT NULL AND type=4')).rows[0].count,'3');
    assert.equal((await req('/api/user/register','POST',{username:'creation-child',password,aff_code:'root-ref'})).body.success,false);assert.equal((await db.query('SELECT count(*)FROM wallet_transactions')).rows[0].count,'3');
   });
-  await suite.test('unimplemented default token capability remains closed even with reward settings enabled',async()=>{
-   process.env.GENERATE_DEFAULT_TOKEN='true';try{assert.equal((await req('/api/status')).body.data.register_enabled,false);assert.equal((await req('/api/user/register','POST',{username:'blocked-key',password})).status,501);assert.equal((await db.query("SELECT count(*)FROM users WHERE username='blocked-key'")).rows[0].count,'0');}finally{process.env.GENERATE_DEFAULT_TOKEN='false';}
+  await suite.test('default-token discovery supports the real concrete-group issuer and production receipt relation',async()=>{
+   assert.equal((await put('DefaultUseAutoGroup',false)).status,200);process.env.GENERATE_DEFAULT_TOKEN='true';
+   try{
+    const status=(await req('/api/status')).body.data;assert.equal(status.register_enabled,true);assert.equal(status.default_use_auto_group,false);
+    const registered=await req('/api/user/register','POST',{username:'default-key-child',password});assert.equal(registered.status,200);assert.equal(registered.body.success,true);assert.ok(!JSON.stringify(registered.body).includes('sk-'));
+    const child=(await db.query("SELECT id,quota FROM users WHERE username='default-key-child'")).rows[0];assert.equal(child.quota,'37');
+    const receipt=await db.dataSource.getRepository('AccountCreationReceipt').findOneOrFail({where:{new_user_id:Number(child.id)},relations:{defaultKey:true}});assert.ok(receipt.default_key_id);assert.equal(receipt.defaultKey.user_id,Number(child.id));assert.equal(receipt.defaultKey.group_name,'');assert.equal(receipt.defaultKey.unlimited_quota,true);
+    assert.equal((await db.query('SELECT count(*)FROM api_keys')).rows[0].count,'1');
+   }finally{process.env.GENERATE_DEFAULT_TOKEN='false';}
+  });
+  await suite.test('unsupported automatic group only disables registrations that actually need a default token',async()=>{
+   assert.equal((await put('DefaultUseAutoGroup',true)).status,200);process.env.GENERATE_DEFAULT_TOKEN='true';
+   try{assert.equal((await req('/api/status')).body.data.register_enabled,false);assert.equal((await req('/api/user/register','POST',{username:'blocked-key',password})).status,501);assert.equal((await db.query("SELECT count(*)FROM users WHERE username='blocked-key'")).rows[0].count,'0');}finally{process.env.GENERATE_DEFAULT_TOKEN='false';}
+   assert.equal((await req('/api/status')).body.data.register_enabled,true);assert.equal((await req('/api/user/register','POST',{username:'no-default-key',password})).body.success,true);assert.equal((await db.query('SELECT count(*)FROM api_keys')).rows[0].count,'1');
+   await put('DefaultUseAutoGroup',false);
+  });
+  await suite.test('Go demo flag is a real persistent footer flag and does not invent a read-only host',async()=>{
+   assert.equal((await put('DemoSiteEnabled',true)).status,200);assert.equal((await req('/api/status')).body.data.demo_site_enabled,true);
+   assert.equal((await put('SystemName','Synthetic footer fixture')).status,200);assert.equal((await put('DemoSiteEnabled',false)).status,200);assert.equal((await req('/api/status')).body.data.demo_site_enabled,false);
   });
  }finally{await app.close();await admin.query(`DROP SCHEMA "${schema}" CASCADE`);await admin.end();process.env.DATABASE_URL=original;delete process.env.GENERATE_DEFAULT_TOKEN;delete process.env.CRITICAL_RATE_LIMIT_ENABLE;}
 });

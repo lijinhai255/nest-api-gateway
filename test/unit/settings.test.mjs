@@ -73,3 +73,8 @@ test('account creation amounts are supported and invitation activation requires 
   assert.equal(validation.normalizeOption(key,'7',{'payment_setting.compliance_confirmed':'true','payment_setting.compliance_terms_version':'v1'}),'7');
  }
 });
+
+/** 两个Go已接线布尔选项不接受字符串真值之外的输入。 */
+test('default-token group preference and demo footer are persisted scalar options',()=>{
+ for(const key of ['DefaultUseAutoGroup','DemoSiteEnabled']){assert.equal(validation.normalizeOption(key,true,{}),'true');assert.equal(validation.normalizeOption(key,false,{}),'false');assert.throws(()=>validation.normalizeOption(key,'yes',{}));}
+});

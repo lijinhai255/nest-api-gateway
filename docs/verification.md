@@ -81,3 +81,8 @@
 2026-11-30，金融提交468eff7与根冻结树b97feb99（不含后续默认Key/IP WIP）在512MiB Node24独立容器、临时PG随机schema通过typecheck/build、206单测、8静态契约、305PG/HTTP集成、5启动烟测，0失败/跳过。新增根HTTP覆盖真实Settings更新、邀请声明gate、基础37+邀请5=42、邀请人推广7及count+1、三笔事件/日志、生产Repository关系、重复请求及默认Key501无部分用户。
 
 独立审查冻结金融468eff7另跑22/22，包含真实001..021旧钱包/历史日志升级原022后余额/事件不变、无历史收据；根冻结b97feb99编译与9项设置单测通过，元数据关系/nullable actor/NO ACTION也核对。当前公开运行1cf9不含022，后续部署另记。
+
+
+## 023能力声明与Key安全策略整合
+
+根固定树7e4130f5（基于79f6d08，排除024/下一selector WIP）通过typecheck/编译、64项实际设置/生产根HTTP/默认Key/创建/PG元数据/IP策略/TypeORM及5启动烟测，0失败/跳过。RED先观察DefaultUseAutoGroup/Demo未知501；GREEN验证ENV true+auto false真实签Key且生产Receipt.defaultKey可查询、ENV true+auto true不留用户、ENV false不受auto影响及Demo真实显示语义。Root独立核对023密码注册同事务/唯一链接/原Go生成字段及6e8 IP/地址族和decoder后模型pin。当前公开4971已验证，023/IP及本根声明未混入该镜像。
