@@ -1,7 +1,11 @@
-# Tasks 模块
+# Tasks 装配边界
 
-`tasks.module.ts`：共享任务业务规则与状态，API 和 Worker 都可使用。
-`tasks-api.module.ts`：提交任务、查询任务、获取结果、接收回调的 HTTP 入口。
-`tasks-worker.module.ts`：队列消费、上游提交与轮询、结果落库和最终结算。
+这里保留早期模块划分，目前三个文件均为装配壳：
 
-数据库保存任务状态和上游任务 ID；队列负责调度。提交上游之前标记提交阶段，避免超时后盲目重试导致重复收费。回调和轮询共同经过幂等的终态更新与结算。
+| 文件 | 当前实际状态 |
+| --- | --- |
+| `tasks.module.ts` | 空模块，没有 providers 或 controllers。 |
+| `tasks-api.module.ts` | 仅导入 TasksModule，没有真实任务 HTTP handler。 |
+| `tasks-worker.module.ts` | 仅导入 TasksModule，没有真实队列消费者。 |
+
+当前任务提交、查询、持久状态、后台消费、受控产物与结算接线位于 [TaskRuntime](../task-runtime/README.md)。HTTP 主入口和 Worker 分别显式装配该真实模块。任务在 PostgreSQL 中持久化，不能因这里存在 API/Worker 文件名就宣称已接入 Redis、任意回调或全部厂商任务。

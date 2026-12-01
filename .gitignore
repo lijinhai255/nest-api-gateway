@@ -7,3 +7,15 @@ coverage/
 *.log
 .DS_Store
 work/
+
+# 本机协作资料、私有快照和凭证不进入公共源码。
+.superpowers/
+api.env
+go-snapshot.json
+*.dump
+*.dump.gz
+*.sql.gz
+*.pem
+*.key
+*.p12
+*.pfx
